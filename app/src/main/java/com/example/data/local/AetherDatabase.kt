@@ -31,7 +31,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SupportTicketEntity::class,
         CycleRunEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AetherDatabase : RoomDatabase() {
@@ -150,6 +150,16 @@ abstract class AetherDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE api_slots ADD COLUMN lastSuccessAtMs INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE api_slots ADD COLUMN lastErrorDetail TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE api_slots ADD COLUMN successCount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE api_slots ADD COLUMN errorCount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE api_slots ADD COLUMN discoveredModelsSummary TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): AetherDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -157,7 +167,7 @@ abstract class AetherDatabase : RoomDatabase() {
                     AetherDatabase::class.java,
                     "aether_ai_empire.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

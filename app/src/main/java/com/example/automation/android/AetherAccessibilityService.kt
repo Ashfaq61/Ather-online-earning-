@@ -2,8 +2,12 @@ package com.example.automation.android
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.graphics.Bitmap
 import android.graphics.Path
+import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -24,9 +28,7 @@ class AetherAccessibilityService : AccessibilityService() {
         if (!AutomationTelemetryBus.state.value.automationArmedByUser) return
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: event?.packageName?.toString() ?: "unknown"
-        val nodes = mutableListOf<UiNodeSummary>()
-        collectNodes(root, nodes, limit = 30)
-        AutomationTelemetryBus.updateVisibleUiTree(pkg, nodes)
+        captureTree(pkg, root)
     }
 
     override fun onInterrupt() {
@@ -41,11 +43,46 @@ class AetherAccessibilityService : AccessibilityService() {
 
     fun refreshSnapshot(): Int {
         val root = rootInActiveWindow ?: return 0
-        val nodes = mutableListOf<UiNodeSummary>()
-        collectNodes(root, nodes, limit = 30)
-        AutomationTelemetryBus.updateVisibleUiTree(root.packageName?.toString() ?: "active", nodes)
-        AutomationTelemetryBus.updateLastActionStatus("Captured ${nodes.size} visible UI nodes")
-        return nodes.size
+        val pkg = root.packageName?.toString() ?: "active"
+        val count = captureTree(pkg, root)
+        AutomationTelemetryBus.updateLastActionStatus("Captured $count visible UI nodes from $pkg")
+        return count
+    }
+
+    fun captureScreenSnapshot(onComplete: (Boolean, String) -> Unit = { _, _ -> }) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            val msg = "Accessibility takeScreenshot requires Android 11+ (API 30)."
+            AutomationTelemetryBus.updateLastActionStatus(msg)
+            onComplete(false, msg)
+            return
+        }
+        takeScreenshot(
+            Display.DEFAULT_DISPLAY,
+            mainExecutor,
+            object : TakeScreenshotCallback {
+                override fun onSuccess(screenshot: ScreenshotResult) {
+                    val hwBuffer = screenshot.hardwareBuffer
+                    val colorSpace = screenshot.colorSpace
+                    val raw = Bitmap.wrapHardwareBuffer(hwBuffer, colorSpace)
+                    hwBuffer.close()
+                    val previewBitmap = raw?.copy(Bitmap.Config.ARGB_8888, false)
+                    raw?.recycle()
+                    val msg = if (previewBitmap != null) {
+                        "Captured verified Accessibility screenshot (${previewBitmap.width}x${previewBitmap.height})"
+                    } else {
+                        "Screenshot captured empty buffer."
+                    }
+                    AutomationTelemetryBus.updateScreenshotBitmap(previewBitmap, msg)
+                    onComplete(previewBitmap != null, msg)
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    val msg = "Screenshot failed with error code $errorCode."
+                    AutomationTelemetryBus.updateLastActionStatus(msg)
+                    onComplete(false, msg)
+                }
+            }
+        )
     }
 
     fun clickNodeByText(targetText: String): Boolean {
@@ -68,12 +105,23 @@ class AetherAccessibilityService : AccessibilityService() {
 
     fun inputTextInFocusedField(text: String): Boolean {
         val root = rootInActiveWindow ?: return false
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: run {
+            AutomationTelemetryBus.updateLastActionStatus("No focused editable input field found.")
+            return false
+        }
+        if (focused.isPassword) {
+            AutomationTelemetryBus.updateLastActionStatus("Blocked: password fields require manual human input.")
+            return false
+        }
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
         val ok = focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-        AutomationTelemetryBus.updateLastActionStatus("Input text into focused field: ${if (ok) "verified" else "failed"}")
+        focused.refresh()
+        val verified = ok && focused.text?.toString()?.contains(text.take(12)) == true
+        AutomationTelemetryBus.updateLastActionStatus(
+            "Input text into focused field: ${if (verified) "verified" else if (ok) "dispatched (unverified)" else "failed"}"
+        )
         return ok
     }
 
@@ -86,37 +134,92 @@ class AetherAccessibilityService : AccessibilityService() {
         return ok
     }
 
-    fun performSwipeUpGesture(): Boolean {
+    fun performSwipeUpGesture(): Boolean = performSwipeGesture(up = true)
+
+    fun performSwipeGesture(up: Boolean): Boolean {
         val metrics = resources.displayMetrics
         val x = metrics.widthPixels * 0.5f
-        val startY = metrics.heightPixels * 0.72f
-        val endY = metrics.heightPixels * 0.28f
+        val startY = if (up) metrics.heightPixels * 0.72f else metrics.heightPixels * 0.28f
+        val endY = if (up) metrics.heightPixels * 0.28f else metrics.heightPixels * 0.72f
         val path = Path().apply {
             moveTo(x, startY)
             lineTo(x, endY)
         }
         val stroke = GestureDescription.StrokeDescription(path, 0L, 320L)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
-        return dispatchGesture(gesture, null, null)
+        val ok = dispatchGesture(gesture, null, null)
+        AutomationTelemetryBus.updateLastActionStatus("Swipe ${if (up) "up" else "down"} gesture: ${if (ok) "dispatched" else "failed"}")
+        return ok
     }
 
-    private fun collectNodes(node: AccessibilityNodeInfo?, out: MutableList<UiNodeSummary>, limit: Int) {
-        if (node == null || out.size >= limit) return
-        val label = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
-        if (label.isNotBlank() || node.isClickable || node.isEditable) {
+    fun performGlobalNavigation(actionId: Int, label: String): Boolean {
+        val ok = performGlobalAction(actionId)
+        AutomationTelemetryBus.updateLastActionStatus("Global navigation $label: ${if (ok) "verified" else "failed"}")
+        return ok
+    }
+
+    private fun captureTree(pkg: String, root: AccessibilityNodeInfo): Int {
+        val nodes = mutableListOf<UiNodeSummary>()
+        val textLines = mutableListOf<String>()
+        var hasPasswordOrLogin = false
+        var hasCaptchaHint = false
+
+        collectNodes(root, nodes, textLines, limit = 35) { node, label ->
+            if (node.isPassword) hasPasswordOrLogin = true
+            val low = label.lowercase()
+            if ("captcha" in low || "verify you are human" in low || "i'm not a robot" in low) {
+                hasCaptchaHint = true
+            }
+            if ("one-time password" in low || "enter otp" in low || "two-factor" in low) {
+                hasPasswordOrLogin = true
+            }
+        }
+
+        val barrier = when {
+            hasCaptchaHint -> "CAPTCHA / Human Verification detected — pause automation for manual operator resolution."
+            hasPasswordOrLogin -> "Login / Password / OTP field detected — manual operator input required."
+            else -> null
+        }
+
+        AutomationTelemetryBus.updateVisibleUiTree(
+            packageName = pkg,
+            nodes = nodes,
+            screenTextPreview = textLines.distinct().joinToString("\n"),
+            securityBarrierDetected = barrier
+        )
+        return nodes.size
+    }
+
+    private fun collectNodes(
+        node: AccessibilityNodeInfo?,
+        out: MutableList<UiNodeSummary>,
+        textLines: MutableList<String>,
+        limit: Int,
+        onInspect: (AccessibilityNodeInfo, String) -> Unit
+    ) {
+        if (node == null) return
+        val label = (node.text ?: node.contentDescription ?: node.hintText)?.toString()?.trim().orEmpty()
+        onInspect(node, label)
+        if (label.isNotBlank() && textLines.size < 45) {
+            textLines.add(label.take(120))
+        }
+        if (out.size < limit && (label.isNotBlank() || node.isClickable || node.isEditable)) {
+            val rect = Rect()
+            node.getBoundsInScreen(rect)
             out.add(
                 UiNodeSummary(
                     className = node.className?.toString()?.substringAfterLast('.') ?: "View",
                     text = label.ifBlank { "[Interactive element]" },
                     isClickable = node.isClickable,
                     isEditable = node.isEditable,
-                    isScrollable = node.isScrollable
+                    isScrollable = node.isScrollable,
+                    boundsSummary = "[${rect.left},${rect.top}-${rect.right},${rect.bottom}]"
                 )
             )
         }
         for (i in 0 until node.childCount) {
-            if (out.size >= limit) break
-            collectNodes(node.getChild(i), out, limit)
+            if (out.size >= limit && textLines.size >= 45) break
+            collectNodes(node.getChild(i), out, textLines, limit, onInspect)
         }
     }
 

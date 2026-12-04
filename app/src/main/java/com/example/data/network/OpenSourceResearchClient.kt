@@ -22,11 +22,64 @@ data class DiscoveredRepository(
     val compatibilityAssessment: String
 )
 
-class OpenSourceResearchClient {
-    private val client = OkHttpClient.Builder()
+data class PlatformUrlProbeResult(
+    val url: String,
+    val reachable: Boolean,
+    val httpCode: Int?,
+    val isHttps: Boolean,
+    val details: String
+)
+
+class OpenSourceResearchClient(
+    private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .build()
+) {
+
+    suspend fun verifyOfficialPlatformUrl(officialUrl: String): PlatformUrlProbeResult =
+        withContext(Dispatchers.IO) {
+            val trimmed = officialUrl.trim()
+            val isHttps = trimmed.startsWith("https://", ignoreCase = true)
+            if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) {
+                return@withContext PlatformUrlProbeResult(
+                    url = trimmed,
+                    reachable = false,
+                    httpCode = null,
+                    isHttps = false,
+                    details = "Invalid scheme: official platform URL must start with https://"
+                )
+            }
+            try {
+                val req = Request.Builder()
+                    .url(trimmed)
+                    .head()
+                    .header("User-Agent", "AetherAI-Research-Verifier/1.0")
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    val reachable = resp.code in 200..405
+                    PlatformUrlProbeResult(
+                        url = trimmed,
+                        reachable = reachable,
+                        httpCode = resp.code,
+                        isHttps = isHttps,
+                        details = if (reachable) {
+                            "HTTP ${resp.code} (${if (isHttps) "HTTPS TLS" else "HTTP unencrypted"})"
+                        } else {
+                            "HTTP ${resp.code} unexpected status"
+                        }
+                    )
+                }
+            } catch (e: Exception) {
+                PlatformUrlProbeResult(
+                    url = trimmed,
+                    reachable = false,
+                    httpCode = null,
+                    isHttps = isHttps,
+                    details = "Probe error: ${e.message ?: e.javaClass.simpleName}"
+                )
+            }
+        }
 
     suspend fun searchGitHub(query: String, githubToken: String? = null): Result<List<DiscoveredRepository>> =
         withContext(Dispatchers.IO) {

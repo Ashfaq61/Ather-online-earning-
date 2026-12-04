@@ -38,7 +38,7 @@ class AetherApplication : Application() {
     val paperclipCoordinator by lazy { PaperclipCoordinator(database.dao(), paperclipClient) }
     val observabilityTracker by lazy { ObservabilityTracker(database.dao()) }
     val mcpBus by lazy { McpAndA2aBus(database.dao()) }
-    val aiGateway by lazy { UnifiedAiGateway(database.dao(), vault, observabilityTracker) }
+    val aiGateway by lazy { UnifiedAiGateway(database.dao(), vault, observabilityTracker, settingsStore) }
     val resourceMonitor by lazy { ResourceAutonomyMonitor(database.dao()) }
     val backupManager by lazy {
         BackupRecoveryManager(
@@ -82,7 +82,7 @@ class AetherApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         applicationScope.launch {
-            CompanyBootstrapSeeder.seedIfEmpty(database.dao())
+            CompanyBootstrapSeeder.seedOrMigrate(database.dao())
             val cur = settingsStore.settingsFlow.first()
             paperclipCoordinator.hydrateFromDaoAgents(
                 budgetMonthlyCents = cur.paperclipBudgetMonthlyCents,

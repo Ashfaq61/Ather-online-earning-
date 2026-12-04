@@ -73,7 +73,7 @@ import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun AetherRootApp(
     viewModel: AetherViewModel = viewModel()
@@ -107,6 +107,8 @@ fun AetherRootApp(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val androidAutoState by viewModel.androidAutomationState.collectAsStateWithLifecycle()
     val paperclipOverview by viewModel.paperclipOverview.collectAsStateWithLifecycle()
+    val discoveredModelsBySlot by viewModel.discoveredModelsBySlot.collectAsStateWithLifecycle()
+    val fallbackHistory by viewModel.fallbackHistory.collectAsStateWithLifecycle()
     val transient by viewModel.transient.collectAsStateWithLifecycle()
 
     LaunchedEffect(transient.bannerMessage) {
@@ -124,7 +126,7 @@ fun AetherRootApp(
     }
 
     val hasLiveExternalProvider = apiSlots.any {
-        it.isEnabled && it.providerType != "GEMINI_FIREBASE" && it.lastTestStatus == "ONLINE"
+        it.isEnabled && it.lastTestStatus == "ONLINE"
     }
 
     val primaryBottomDestinations = listOf(
@@ -282,7 +284,8 @@ fun AetherRootApp(
                             platforms = platforms,
                             citations = citations,
                             pakistanFocus = settings.pakistanFocusEnabled,
-                            onSavePlatform = viewModel::addOrUpdatePlatform
+                            onSavePlatform = viewModel::addOrUpdatePlatform,
+                            onVerifyPlatformUrl = viewModel::verifyPlatformUrl
                         )
                         AetherDestination.AUTONOMOUS_TASKS -> AutonomousTasksScreen(
                             tasks = tasks,
@@ -359,14 +362,20 @@ fun AetherRootApp(
                         AetherDestination.SETTINGS -> SettingsApiCenterScreen(
                             apiSlots = apiSlots,
                             testResults = transient.apiTestResults,
+                            discoveredModelsBySlot = discoveredModelsBySlot,
+                            fallbackHistory = fallbackHistory,
                             settings = settings,
                             cloudStatus = transient.cloudStatus,
                             paperclipStatus = transient.paperclipStatus,
                             getMaskedKey = viewModel::getMaskedKeyPreview,
                             getMaskedPaperclipToken = viewModel::getPaperclipTokenPreview,
+                            analyzeOllamaUrl = viewModel::analyzeOllamaUrl,
                             onSaveSlot = viewModel::saveApiSlot,
                             onDeleteSlot = viewModel::deleteApiSlot,
                             onTestSlot = viewModel::testApiSlot,
+                            onDiscoverSlotModels = viewModel::discoverSlotModels,
+                            onSelectSlotModel = viewModel::selectSlotModel,
+                            onSetPrimarySlot = viewModel::setActivePrimarySlot,
                             onSaveCloudUrl = viewModel::saveCloudBackendUrl,
                             onCheckCloudHealth = viewModel::checkCloudBackend,
                             onSavePaperclipConfig = viewModel::savePaperclipConfiguration,

@@ -4,5 +4,5 @@
     <string name="accessibility_service_description">User-authorized Aether AI automation assistant. Reads visible UI nodes and executes approved actions only when explicitly triggered by you, with a persistent status indicator.</string>
     <string name="notification_channel_automation">Aether AI Autonomous Engine</string>
     <string name="notification_channel_desc">Shows visible automation progress, pending human approvals, and scheduled task status.</string>
-    <string name="firebase_ai_notice">Gemini (Firebase AI Logic) is not connected because Firebase setup was declined. Configure OpenRouter, Groq, Hugging Face, Ollama, or another OpenAI-compatible provider in Settings, or enable Firebase to connect Gemini.</string>
+    <string name="provider_hub_notice">No tested online AI provider is active yet. Configure Google Gemini Direct API, OpenRouter, Groq, Hugging Face, DeepSeek, an OpenAI-compatible API, or Ollama in Settings -> Provider Health Hub.</string>
 </resources>

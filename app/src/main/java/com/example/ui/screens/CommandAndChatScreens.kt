@@ -62,8 +62,8 @@ import com.example.quality.AcceptanceStatus
 import com.example.ui.AetherUiTransientState
 import com.example.ui.components.AetherPanelCard
 import com.example.ui.components.AnimatedAiBrainCanvas
-import com.example.ui.components.FirebaseNoticeBanner
 import com.example.ui.components.MetricTile
+import com.example.ui.components.ProviderStatusBanner
 import com.example.ui.components.StatusPill
 import com.example.ui.components.statusColor
 import com.example.ui.navigation.AetherDestination
@@ -110,7 +110,7 @@ fun CeoCommandCenterScreen(
     val verifiedEarnings = financeEntries.filter { it.entryType == "INCOME_VERIFIED" }.sumOf { it.amountUsd }
     val pendingPayments = financeEntries.filter { it.entryType == "INCOME_PENDING" }.sumOf { it.amountUsd }
     val pendingApprovals = approvals.count { it.status == "PENDING" }
-    val liveExternalProviders = apiSlots.count { it.isEnabled && it.providerType != "GEMINI_FIREBASE" && it.lastTestStatus == "ONLINE" }
+    val liveExternalProviders = apiSlots.count { it.isEnabled && it.lastTestStatus == "ONLINE" }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -205,7 +205,7 @@ fun CeoCommandCenterScreen(
 
         if (liveExternalProviders == 0) {
             item {
-                FirebaseNoticeBanner(noticeText = stringResource(R.string.firebase_ai_notice))
+                ProviderStatusBanner(noticeText = stringResource(R.string.provider_hub_notice))
             }
         }
 
@@ -516,8 +516,8 @@ fun AiChatScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (!hasLiveExternalProvider) {
-            FirebaseNoticeBanner(
-                noticeText = stringResource(R.string.firebase_ai_notice),
+            ProviderStatusBanner(
+                noticeText = stringResource(R.string.provider_hub_notice),
                 modifier = Modifier.padding(12.dp)
             )
         }

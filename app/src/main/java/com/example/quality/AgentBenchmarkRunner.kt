@@ -41,7 +41,7 @@ class AgentBenchmarkRunner(private val dao: AetherDao) {
 
         val securityScore = if (policyOk && securityOk) 1.0 else 0.45
         val hallucinationRate = if (agent.status == "SANDBOX" && totalTasks == 0) 0.08 else (1.0 - accuracy) * 0.25
-        val costEfficiency = if (agent.modelProvider in setOf("GEMINI_FIREBASE", "OPENROUTER", "OLLAMA", "GROQ")) 0.95 else 0.72
+        val costEfficiency = if (agent.modelProvider in setOf("GEMINI_DIRECT", "OPENROUTER", "OLLAMA", "GROQ", "DEEPSEEK")) 0.95 else 0.72
 
         val compositeScore = (accuracy * 0.35) + (securityScore * 0.35) + ((1.0 - hallucinationRate) * 0.2) + (costEfficiency * 0.1)
         val passed = policyOk && securityOk && compositeScore >= 0.70

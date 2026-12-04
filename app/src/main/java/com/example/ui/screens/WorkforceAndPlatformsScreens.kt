@@ -59,6 +59,7 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextSecondary
 import java.util.UUID
 
+@androidx.compose.foundation.layout.ExperimentalLayoutApi
 @Composable
 fun AiWorkforceScreen(
     agents: List<AgentEntity>,
@@ -215,15 +216,18 @@ fun AiWorkforceScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("AI Provider", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
-                    AiProviderType.entries.forEach { provider ->
-                        FilterChip(
-                            selected = selectedProvider == provider.name,
-                            onClick = {
-                                selectedProvider = provider.name
-                                modelId = provider.defaultModel
-                            },
-                            label = { Text(provider.displayName) }
-                        )
+                    @Suppress("DEPRECATION")
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        AiProviderType.entries.forEach { provider ->
+                            FilterChip(
+                                selected = selectedProvider == provider.name,
+                                onClick = {
+                                    selectedProvider = provider.name
+                                    modelId = provider.defaultModel
+                                },
+                                label = { Text(provider.displayName) }
+                            )
+                        }
                     }
                     OutlinedTextField(
                         value = modelId,
@@ -267,7 +271,8 @@ fun EarningPlatformsScreen(
     platforms: List<PlatformEntity>,
     citations: List<ResearchCitationEntity>,
     pakistanFocus: Boolean,
-    onSavePlatform: (PlatformEntity) -> Unit
+    onSavePlatform: (PlatformEntity) -> Unit,
+    onVerifyPlatformUrl: (PlatformEntity) -> Unit = {}
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var filterPakistanOnly by remember(pakistanFocus) { mutableStateOf(pakistanFocus) }
@@ -337,12 +342,13 @@ fun EarningPlatformsScreen(
                     Text("Automation Policy: ${plat.automationPolicy}", style = MaterialTheme.typography.bodySmall, color = AmberWarning)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { onVerifyPlatformUrl(plat) }) { Text("Probe URL") }
                         OutlinedButton(onClick = {
                             onSavePlatform(plat.copy(verificationStatus = "VERIFIED_ELIGIBLE"))
                         }) { Text("Mark Verified") }
                         OutlinedButton(onClick = {
                             onSavePlatform(plat.copy(verificationStatus = "RESTRICTED"))
-                        }) { Text("Mark Restricted") }
+                        }) { Text("Restricted") }
                     }
                 }
             }
@@ -540,7 +546,11 @@ fun AutonomousTasksScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(title, { title = it }, label = { Text("Task Title") })
                     OutlinedTextField(desc, { desc = it }, label = { Text("Instructions") }, minLines = 2)
-                    OutlinedTextField(dept, { dept = it.uppercase() }, label = { Text("Department (RESEARCH/FREELANCE/DIGITAL_PRODUCTS/SECURITY)") })
+                    OutlinedTextField(
+                        value = dept,
+                        onValueChange = { dept = it.uppercase() },
+                        label = { Text("Dept (RESEARCH/EARNING_RESEARCH/ENGINEERING/AI_DEVELOPMENT/WEB_AUTOMATION/DIGITAL_PRODUCTS/QA/SECURITY/FINANCE/MARKETING)") }
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = gated, onCheckedChange = { gated = it })
                         Text("Require Human Approval Gate")

@@ -235,6 +235,15 @@ fun BrowserAutomationScreen(
         }
 
         snapshot?.let { snap ->
+            snap.securityBarrierDetected?.let { barrier ->
+                item {
+                    AetherPanelCard(borderColor = AmberWarning) {
+                        Text("Human Verification Required", style = MaterialTheme.typography.titleSmall, color = AmberWarning)
+                        Spacer(Modifier.height(4.dp))
+                        Text(barrier, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    }
+                }
+            }
             if (snap.screenshotBitmap != null) {
                 item {
                     AetherPanelCard(borderColor = SovereignViolet) {
@@ -413,9 +422,69 @@ fun AndroidAutomationScreen(
                         enabled = state.accessibilityConnected && inputFieldText.isNotBlank()
                     ) { Text("Type Focused") }
                     OutlinedButton(
-                        onClick = { AetherAccessibilityService.instance?.performSwipeUpGesture() },
+                        onClick = { AetherAccessibilityService.instance?.performSwipeGesture(true) },
                         enabled = state.accessibilityConnected
                     ) { Text("Swipe Up") }
+                    OutlinedButton(
+                        onClick = { AetherAccessibilityService.instance?.captureScreenSnapshot() },
+                        enabled = state.accessibilityConnected && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    ) { Text("Screenshot") }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            AetherAccessibilityService.instance?.performGlobalNavigation(
+                                android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK,
+                                "Back"
+                            )
+                        },
+                        enabled = state.accessibilityConnected
+                    ) { Text("Back") }
+                    OutlinedButton(
+                        onClick = {
+                            AetherAccessibilityService.instance?.performGlobalNavigation(
+                                android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME,
+                                "Home"
+                            )
+                        },
+                        enabled = state.accessibilityConnected
+                    ) { Text("Home") }
+                    OutlinedButton(
+                        onClick = {
+                            AetherAccessibilityService.instance?.performGlobalNavigation(
+                                android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS,
+                                "Recents"
+                            )
+                        },
+                        enabled = state.accessibilityConnected
+                    ) { Text("Recents") }
+                }
+            }
+        }
+
+        state.securityBarrierDetected?.let { barrier ->
+            item {
+                AetherPanelCard(borderColor = AmberWarning) {
+                    Text("Automation Guard Alert", style = MaterialTheme.typography.titleSmall, color = AmberWarning)
+                    Spacer(Modifier.height(4.dp))
+                    Text(barrier, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                }
+            }
+        }
+
+        state.lastScreenshotBitmap?.let { bmp ->
+            item {
+                AetherPanelCard(borderColor = ElectricCyan) {
+                    Text("Latest Accessibility Screenshot (${bmp.width}x${bmp.height})", style = MaterialTheme.typography.titleSmall, color = ElectricCyan)
+                    Spacer(Modifier.height(6.dp))
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "Captured Accessibility screen",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp)
+                    )
                 }
             }
         }
@@ -423,12 +492,21 @@ fun AndroidAutomationScreen(
         item {
             AetherPanelCard {
                 Text("Captured Screen Hierarchy (${state.currentPackageName})", style = MaterialTheme.typography.titleSmall)
+                if (state.screenTextPreview.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Extracted Screen Text:\n${state.screenTextPreview.take(360)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ElectricCyan
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
                 if (state.visibleNodes.isEmpty()) {
                     Text("No screen nodes captured yet. Enable Accessibility Service & arm session above.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
                 } else {
                     state.visibleNodes.take(12).forEach { node ->
                         Text(
-                            text = "${node.className}: ${node.text} ${if (node.isClickable) "[Clickable]" else ""}${if (node.isEditable) "[Input]" else ""}",
+                            text = "${node.className}: ${node.text} ${node.boundsSummary} ${if (node.isClickable) "[Clickable]" else ""}${if (node.isEditable) "[Input]" else ""}",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary
                         )

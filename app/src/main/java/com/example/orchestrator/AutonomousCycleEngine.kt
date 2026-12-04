@@ -125,7 +125,7 @@ class AutonomousCycleEngine(
         results += persistStep(
             4,
             "COMPLETED",
-            "Consulted ${session.opinions.size} departments (sampleNotice=${session.hasFirebaseNotice})."
+            "Consulted ${session.opinions.size} departments (${session.liveProvidersResponded} live AI calls)."
         )
         results += persistStep(
             5,

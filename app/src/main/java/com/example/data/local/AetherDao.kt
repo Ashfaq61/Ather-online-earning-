@@ -108,6 +108,9 @@ interface AetherDao {
     @Query("SELECT * FROM api_slots WHERE isEnabled = 1 ORDER BY isFreeTier DESC, priorityOrder ASC")
     suspend fun getEnabledApiSlotsOnce(): List<ApiSlotEntity>
 
+    @Query("SELECT * FROM api_slots ORDER BY priorityOrder ASC")
+    suspend fun getAllApiSlotsOnce(): List<ApiSlotEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertApiSlot(slot: ApiSlotEntity)
 

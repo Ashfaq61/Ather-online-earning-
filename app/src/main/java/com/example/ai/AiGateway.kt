@@ -1,11 +1,17 @@
 package com.example.ai
 
-import com.example.core.security.KeystoreVault
 import com.example.core.security.PromptInjectionFirewall
+import com.example.core.security.SecretStore
 import com.example.data.local.AetherDao
 import com.example.data.local.ApiSlotEntity
+import com.example.data.preferences.AppSettingsDataStore
 import com.example.observability.ObservabilityTracker
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -16,130 +22,33 @@ import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-enum class AiProviderType(
-    val displayName: String,
-    val defaultBaseUrl: String,
-    val defaultModel: String,
-    val requiresApiKey: Boolean,
-    val supportsFreeTier: Boolean,
-    val estimatedCostPer1kTokensUsd: Double
-) {
-    GEMINI_FIREBASE(
-        displayName = "Google Gemini (Firebase AI Logic)",
-        defaultBaseUrl = "firebase://ai-logic",
-        defaultModel = "gemini-4-hydrogen",
-        requiresApiKey = false,
-        supportsFreeTier = true,
-        estimatedCostPer1kTokensUsd = 0.0
-    ),
-    OPENROUTER(
-        displayName = "OpenRouter",
-        defaultBaseUrl = "https://openrouter.ai/api/v1/chat/completions",
-        defaultModel = "meta-llama/llama-3.3-70b-instruct:free",
-        requiresApiKey = true,
-        supportsFreeTier = true,
-        estimatedCostPer1kTokensUsd = 0.0
-    ),
-    GROQ(
-        displayName = "Groq Cloud",
-        defaultBaseUrl = "https://api.groq.com/openai/v1/chat/completions",
-        defaultModel = "llama-3.3-70b-versatile",
-        requiresApiKey = true,
-        supportsFreeTier = true,
-        estimatedCostPer1kTokensUsd = 0.0006
-    ),
-    HUGGINGFACE(
-        displayName = "Hugging Face Inference",
-        defaultBaseUrl = "https://router.huggingface.co/v1/chat/completions",
-        defaultModel = "Qwen/Qwen2.5-72B-Instruct",
-        requiresApiKey = true,
-        supportsFreeTier = true,
-        estimatedCostPer1kTokensUsd = 0.0004
-    ),
-    OPENAI_COMPAT(
-        displayName = "LiteLLM / OpenAI-Compatible",
-        defaultBaseUrl = "https://api.openai.com/v1/chat/completions",
-        defaultModel = "gpt-4o-mini",
-        requiresApiKey = true,
-        supportsFreeTier = false,
-        estimatedCostPer1kTokensUsd = 0.0015
-    ),
-    OLLAMA(
-        displayName = "Ollama (Local / Self-Hosted)",
-        defaultBaseUrl = "http://127.0.0.1:11434/v1/chat/completions",
-        defaultModel = "qwen2.5:7b",
-        requiresApiKey = false,
-        supportsFreeTier = true,
-        estimatedCostPer1kTokensUsd = 0.0
-    )
-}
-
-enum class TaskComplexity {
-    FAST_LIGHTWEIGHT,
-    STANDARD_REASONING,
-    CODING_DEVELOPMENT,
-    RESEARCH_ANALYSIS
-}
-
-sealed interface AiCompletionResult {
-    data class LiveSuccess(
-        val content: String,
-        val providerLabel: String,
-        val modelId: String,
-        val latencyMs: Long,
-        val tokensIn: Int,
-        val tokensOut: Int,
-        val estimatedCostUsd: Double
-    ) : AiCompletionResult
-
-    data class FirebaseNoticePlaceholder(
-        val sampleContent: String,
-        val noticeMessage: String,
-        val modelId: String
-    ) : AiCompletionResult
-
-    data class Failure(
-        val errorMessage: String,
-        val triedProviders: List<String>
-    ) : AiCompletionResult
-}
-
-data class ProviderTestResult(
+internal data class ProviderCallOutcome(
     val success: Boolean,
-    val statusLabel: String,
-    val latencyMs: Long,
-    val details: String
+    val content: String = "",
+    val tokensIn: Int = 0,
+    val tokensOut: Int = 0,
+    val httpCode: Int? = null,
+    val classification: HttpErrorClassification? = null
 )
-
-interface AiRepository {
-    suspend fun complete(
-        systemPrompt: String,
-        userPrompt: String,
-        preferredProvider: String? = null,
-        preferredModel: String? = null,
-        allowFailover: Boolean = true,
-        prioritizeFree: Boolean = true,
-        complexity: TaskComplexity = TaskComplexity.STANDARD_REASONING,
-        agentName: String = "AETHER CEO",
-        monthlySpendLimitUsd: Double = 5.0,
-        emergencyStopActive: Boolean = false,
-        otlpEndpoint: String = ""
-    ): AiCompletionResult
-
-    suspend fun testSlot(slot: ApiSlotEntity): ProviderTestResult
-}
 
 class UnifiedAiGateway(
     private val dao: AetherDao,
-    private val vault: KeystoreVault,
-    private val observability: ObservabilityTracker = ObservabilityTracker(dao)
+    private val vault: SecretStore,
+    private val observability: ObservabilityTracker = ObservabilityTracker(dao),
+    private val settingsStore: AppSettingsDataStore? = null,
+    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
+        .build(),
+    private val discoveryEngine: ModelDiscoveryEngine = ModelDiscoveryEngine(httpClient)
 ) : AiRepository {
 
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
-        .writeTimeout(20, TimeUnit.SECONDS)
-        .build()
+    private val _discoveredModelsBySlot = MutableStateFlow<Map<String, List<DiscoveredModel>>>(emptyMap())
+    val discoveredModelsBySlot: StateFlow<Map<String, List<DiscoveredModel>>> = _discoveredModelsBySlot.asStateFlow()
+
+    private val _fallbackHistory = MutableStateFlow<List<FallbackEvent>>(emptyList())
+    val fallbackHistory: StateFlow<List<FallbackEvent>> = _fallbackHistory.asStateFlow()
 
     override suspend fun complete(
         systemPrompt: String,
@@ -171,51 +80,66 @@ class UnifiedAiGateway(
             )
             return@withContext AiCompletionResult.Failure(
                 errorMessage = "Emergency Stop is active. Resume automation in Security Center before invoking AI models.",
-                triedProviders = emptyList()
+                triedProviders = emptyList(),
+                statusTag = "BLOCKED"
             )
         }
 
         val allEnabled = dao.getEnabledApiSlotsOnce()
         if (allEnabled.isEmpty()) {
             return@withContext AiCompletionResult.Failure(
-                errorMessage = "No enabled AI provider slots. Add or enable a provider in Settings -> API Management.",
-                triedProviders = emptyList()
+                errorMessage = "No enabled AI provider slots. Enable and configure at least one provider in Settings -> API Provider Hub.",
+                triedProviders = emptyList(),
+                statusTag = "NO_PROVIDERS"
             )
         }
 
+        val activePrimarySlotId = settingsStore?.settingsFlow?.firstOrNull()?.activePrimarySlotId.orEmpty()
         val currentSpend = allEnabled.sumOf { it.estimatedCostUsd }
         val spendCapReached = currentSpend >= monthlySpendLimitUsd
 
-        val orderedSlots = buildOrderedSlots(allEnabled, preferredProvider, prioritizeFree, complexity)
+        val orderedSlots = buildOrderedSlots(
+            slots = allEnabled,
+            activePrimarySlotId = activePrimarySlotId,
+            preferredProvider = preferredProvider,
+            prioritizeFree = prioritizeFree,
+            complexity = complexity
+        )
+
         val tried = mutableListOf<String>()
-        var lastError = "No configured external provider succeeded."
-        var sawGeminiFirebase = false
+        var lastError = "No configured AI provider succeeded."
+        var lastStatusTag = "ERROR"
+        var lastHttpCode: Int? = null
+        var firstFailedLabel: String? = null
+        var firstFailureReason: String? = null
 
-        for (slot in orderedSlots) {
-            val providerType = runCatching { AiProviderType.valueOf(slot.providerType) }
-                .getOrDefault(AiProviderType.OPENAI_COMPAT)
-
-            if (providerType == AiProviderType.GEMINI_FIREBASE) {
-                sawGeminiFirebase = true
-                tried.add("${slot.label} (Firebase AI Logic unprovisioned)")
-                continue
-            }
+        for ((index, slot) in orderedSlots.withIndex()) {
+            val providerType = AiProviderType.fromStoredName(slot.providerType)
 
             if (spendCapReached && !slot.isFreeTier && providerType != AiProviderType.OLLAMA) {
-                tried.add("${slot.label} (paused by spending limit $$monthlySpendLimitUsd)")
-                lastError = "Paid provider paused because spending limit ($$monthlySpendLimitUsd) was reached."
+                tried.add("${slot.label} (paused at $$monthlySpendLimitUsd spend cap)")
+                lastError = "${slot.label} paused because monthly spending limit ($$monthlySpendLimitUsd) was reached."
+                lastStatusTag = "SPEND_CAP"
                 continue
             }
 
             val apiKey = vault.getSecret(slot.secretAlias)
             if (providerType.requiresApiKey && apiKey.isNullOrBlank()) {
-                tried.add("${slot.label} (missing key)")
-                lastError = "${slot.label} requires an API key in Android Keystore."
+                tried.add("${slot.label} (KEY_NOT_CONFIGURED)")
+                lastError = "${slot.label} requires an API key in Settings -> API Provider Hub."
+                lastStatusTag = "KEY_NOT_CONFIGURED"
+                if (firstFailedLabel == null) {
+                    firstFailedLabel = slot.label
+                    firstFailureReason = "API key not configured"
+                }
                 if (!allowFailover) break
                 continue
             }
 
-            val modelToUse = if (!preferredModel.isNullOrBlank() && slot.providerType == preferredProvider) {
+            var activeSlotState = slot
+            var modelToUse = if (!preferredModel.isNullOrBlank() &&
+                (slot.id == activePrimarySlotId || slot.providerType == preferredProvider)
+            ) {
                 preferredModel
             } else {
                 slot.modelId
@@ -223,29 +147,83 @@ class UnifiedAiGateway(
 
             tried.add("${slot.label} [$modelToUse]")
             val start = System.currentTimeMillis()
-            val callResult = executeOpenAiCompatibleChat(
+            var outcome = invokeProviderWithSingleTransientRetry(
+                providerType = providerType,
                 baseUrl = slot.baseUrl,
                 apiKey = apiKey,
                 modelId = modelToUse,
                 systemPrompt = systemPrompt,
                 userPrompt = userPrompt
             )
-            val latency = System.currentTimeMillis() - start
 
-            if (callResult.isSuccess) {
-                val reply = callResult.getOrThrow()
-                val tokensIn = ((systemPrompt.length + userPrompt.length) / 4).coerceAtLeast(1)
-                val tokensOut = (reply.length / 4).coerceAtLeast(1)
-                val estCost = if (slot.isFreeTier) 0.0 else ((tokensIn + tokensOut) / 1000.0) * providerType.estimatedCostPer1kTokensUsd
+            // Self-heal HTTP 404 by running real model discovery & selecting a verified chat model
+            if (!outcome.success && outcome.classification?.shouldDiscoverReplacementModel == true) {
+                val disc = discoveryEngine.discoverModels(slot, apiKey)
+                if (disc.success && disc.models.isNotEmpty()) {
+                    _discoveredModelsBySlot.value = _discoveredModelsBySlot.value + (slot.id to disc.models)
+                    val replacement = discoveryEngine.pickReplacementModel(
+                        discovered = disc.models,
+                        currentModel = modelToUse,
+                        preferFree = prioritizeFree || slot.isFreeTier
+                    )
+                    if (replacement != null) {
+                        recordFallback(
+                            fromLabel = "${slot.label} [$modelToUse]",
+                            toLabel = "${slot.label} [${replacement.id}]",
+                            reason = "HTTP 404 model unavailable; auto-selected discovered model ${replacement.id}",
+                            httpCode = 404
+                        )
+                        modelToUse = replacement.id
+                        tried.add("${slot.label} [${replacement.id}] (discovered)")
+                        activeSlotState = slot.copy(
+                            modelId = replacement.id,
+                            discoveredModelsSummary = disc.models.take(5).joinToString { it.id }
+                        )
+                        outcome = invokeProviderOnce(
+                            providerType = providerType,
+                            baseUrl = slot.baseUrl,
+                            apiKey = apiKey,
+                            modelId = replacement.id,
+                            systemPrompt = systemPrompt,
+                            userPrompt = userPrompt
+                        )
+                    }
+                }
+            }
 
+            val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
+
+            if (outcome.success) {
+                val tokensIn = outcome.tokensIn.takeIf { it > 0 }
+                    ?: ((systemPrompt.length + userPrompt.length) / 4).coerceAtLeast(1)
+                val tokensOut = outcome.tokensOut.takeIf { it > 0 }
+                    ?: (outcome.content.length / 4).coerceAtLeast(1)
+                val estCost = if (activeSlotState.isFreeTier) 0.0
+                else ((tokensIn + tokensOut) / 1000.0) * providerType.estimatedCostPer1kTokensUsd
+
+                val now = System.currentTimeMillis()
                 dao.upsertApiSlot(
-                    slot.copy(
+                    activeSlotState.copy(
                         lastTestStatus = "ONLINE",
                         lastTestLatencyMs = latency,
-                        requestsCount = slot.requestsCount + 1,
-                        estimatedCostUsd = slot.estimatedCostUsd + estCost
+                        lastSuccessAtMs = now,
+                        lastErrorDetail = "",
+                        requestsCount = activeSlotState.requestsCount + 1,
+                        successCount = activeSlotState.successCount + 1,
+                        estimatedCostUsd = activeSlotState.estimatedCostUsd + estCost
                     )
                 )
+
+                val usedFallback = firstFailedLabel != null && index > 0
+                if (usedFallback && firstFailedLabel != null) {
+                    recordFallback(
+                        fromLabel = firstFailedLabel,
+                        toLabel = "${activeSlotState.label} [$modelToUse]",
+                        reason = firstFailureReason ?: "Failover selected healthy provider",
+                        httpCode = lastHttpCode
+                    )
+                }
+
                 observability.recordSpan(
                     traceId = traceId,
                     agentName = agentName,
@@ -255,26 +233,44 @@ class UnifiedAiGateway(
                     tokensOut = tokensOut,
                     costUsd = estCost,
                     durationMs = latency,
-                    status = "OK",
+                    status = if (usedFallback) "OK_FALLBACK" else "OK",
+                    errorDetail = if (usedFallback) "Fallback from $firstFailedLabel: $firstFailureReason" else "",
                     otlpEndpoint = otlpEndpoint
                 )
+
                 return@withContext AiCompletionResult.LiveSuccess(
-                    content = reply,
-                    providerLabel = slot.label,
+                    content = outcome.content,
+                    providerLabel = activeSlotState.label,
                     modelId = modelToUse,
                     latencyMs = latency,
                     tokensIn = tokensIn,
                     tokensOut = tokensOut,
-                    estimatedCostUsd = estCost
+                    estimatedCostUsd = estCost,
+                    usedFallback = usedFallback,
+                    fallbackFromLabel = firstFailedLabel,
+                    fallbackReason = firstFailureReason,
+                    httpCode = outcome.httpCode ?: 200
                 )
             } else {
-                val err = PromptInjectionFirewall.redactSecrets(callResult.exceptionOrNull()?.message ?: "Request failed")
-                lastError = "${slot.label}: $err"
-                val statusTag = if ("429" in err) "RATE_LIMITED" else "ERROR"
+                val cls = outcome.classification
+                val safeMsg = PromptInjectionFirewall.redactSecrets(
+                    cls?.userFriendlyMessage ?: "Provider request failed."
+                )
+                lastError = safeMsg
+                lastStatusTag = cls?.statusTag ?: "ERROR"
+                lastHttpCode = cls?.httpCode
+                if (firstFailedLabel == null) {
+                    firstFailedLabel = "${slot.label} [$modelToUse]"
+                    firstFailureReason = safeMsg
+                }
+
                 dao.upsertApiSlot(
-                    slot.copy(
-                        lastTestStatus = statusTag,
-                        lastTestLatencyMs = latency
+                    activeSlotState.copy(
+                        lastTestStatus = lastStatusTag,
+                        lastTestLatencyMs = latency,
+                        lastErrorDetail = safeMsg,
+                        requestsCount = activeSlotState.requestsCount + 1,
+                        errorCount = activeSlotState.errorCount + 1
                     )
                 )
                 observability.recordSpan(
@@ -286,188 +282,508 @@ class UnifiedAiGateway(
                     tokensOut = 0,
                     costUsd = 0.0,
                     durationMs = latency,
-                    status = "ERROR",
-                    errorDetail = err,
+                    status = lastStatusTag,
+                    errorDetail = safeMsg,
                     otlpEndpoint = otlpEndpoint
                 )
                 if (!allowFailover) break
             }
         }
 
-        if (sawGeminiFirebase && (preferredProvider == null || preferredProvider == AiProviderType.GEMINI_FIREBASE.name)) {
-            val noticeMsg = "Gemini (Firebase AI Logic) requires Firebase setup, which is currently disabled. Output above is a clearly labeled structural sample. Configure OpenRouter, Groq, Hugging Face, LiteLLM, or Ollama in Settings -> API Hub for live inference."
-            observability.recordSpan(
-                traceId = traceId,
-                agentName = agentName,
-                stage = "MODEL_INFERENCE:${complexity.name}",
-                modelUsed = "gemini-4-hydrogen (unprovisioned)",
-                tokensIn = 0,
-                tokensOut = 0,
-                costUsd = 0.0,
-                durationMs = 0L,
-                status = "NOTICE",
-                errorDetail = "Firebase AI Logic not enabled",
-                otlpEndpoint = otlpEndpoint
-            )
-            return@withContext AiCompletionResult.FirebaseNoticePlaceholder(
-                sampleContent = buildLabeledSampleResponse(userPrompt),
-                noticeMessage = noticeMsg,
-                modelId = "gemini-4-hydrogen (sample-unconnected)"
-            )
-        }
-
         AiCompletionResult.Failure(
             errorMessage = lastError,
-            triedProviders = tried
+            triedProviders = tried,
+            statusTag = lastStatusTag,
+            httpCode = lastHttpCode,
+            hint = buildFailureHint(lastStatusTag)
         )
     }
 
     override suspend fun testSlot(slot: ApiSlotEntity): ProviderTestResult = withContext(Dispatchers.IO) {
-        val providerType = runCatching { AiProviderType.valueOf(slot.providerType) }
-            .getOrDefault(AiProviderType.OPENAI_COMPAT)
-
-        if (providerType == AiProviderType.GEMINI_FIREBASE) {
-            return@withContext ProviderTestResult(
-                success = false,
-                statusLabel = "FIREBASE_REQUIRED",
-                latencyMs = 0L,
-                details = "Gemini via Firebase AI Logic requires enabling Firebase in AI Studio. No direct Gemini API key is embedded."
-            )
-        }
-
+        val providerType = AiProviderType.fromStoredName(slot.providerType)
         val apiKey = vault.getSecret(slot.secretAlias)
+
         if (providerType.requiresApiKey && apiKey.isNullOrBlank()) {
+            dao.upsertApiSlot(
+                slot.copy(
+                    lastTestStatus = "KEY_NOT_CONFIGURED",
+                    lastErrorDetail = "No API key saved in Android Keystore."
+                )
+            )
             return@withContext ProviderTestResult(
                 success = false,
-                statusLabel = "NO_API_KEY",
+                statusLabel = "KEY_NOT_CONFIGURED",
                 latencyMs = 0L,
-                details = "Add an API key in this slot to test ${providerType.displayName}."
+                details = "Enter and save an API key for ${slot.label} to test connection."
             )
         }
 
         val start = System.currentTimeMillis()
-        val result = executeOpenAiCompatibleChat(
-            baseUrl = slot.baseUrl,
-            apiKey = apiKey,
-            modelId = slot.modelId,
-            systemPrompt = "Respond with exactly: AETHER_OK",
-            userPrompt = "Health check"
-        )
-        val latency = System.currentTimeMillis() - start
+        // Step 1: Discover available models & verify endpoint reachability
+        val discovery = discoveryEngine.discoverModels(slot, apiKey)
+        if (discovery.models.isNotEmpty()) {
+            _discoveredModelsBySlot.value = _discoveredModelsBySlot.value + (slot.id to discovery.models)
+        }
 
-        if (result.isSuccess) {
+        // If Ollama has 0 installed models, fail honestly instead of throwing generic HTTP error
+        if (providerType == AiProviderType.OLLAMA && !discovery.success) {
+            val latency = System.currentTimeMillis() - start
+            val err = PromptInjectionFirewall.redactSecrets(discovery.errorDetail)
             dao.upsertApiSlot(
                 slot.copy(
-                    lastTestStatus = "ONLINE",
-                    lastTestLatencyMs = latency
+                    lastTestStatus = discovery.statusTag,
+                    lastTestLatencyMs = latency,
+                    lastErrorDetail = err,
+                    errorCount = slot.errorCount + 1
                 )
             )
+            return@withContext ProviderTestResult(
+                success = false,
+                statusLabel = discovery.statusTag,
+                latencyMs = latency,
+                details = err,
+                discoveredModelsCount = discovery.models.size
+            )
+        }
+
+        // Step 2: Check active model chat completion
+        var activeModel = slot.modelId
+        var outcome = invokeProviderOnce(
+            providerType = providerType,
+            baseUrl = slot.baseUrl,
+            apiKey = apiKey,
+            modelId = activeModel,
+            systemPrompt = "Reply with OK.",
+            userPrompt = "Ping"
+        )
+
+        var autoSwitchedNote = ""
+        if (!outcome.success &&
+            outcome.classification?.shouldDiscoverReplacementModel == true &&
+            discovery.models.isNotEmpty()
+        ) {
+            val replacement = discoveryEngine.pickReplacementModel(
+                discovered = discovery.models,
+                currentModel = activeModel,
+                preferFree = slot.isFreeTier
+            )
+            if (replacement != null) {
+                activeModel = replacement.id
+                autoSwitchedNote = " (auto-switched from unavailable '${slot.modelId}' to '${replacement.id}')"
+                outcome = invokeProviderOnce(
+                    providerType = providerType,
+                    baseUrl = slot.baseUrl,
+                    apiKey = apiKey,
+                    modelId = activeModel,
+                    systemPrompt = "Reply with OK.",
+                    userPrompt = "Ping"
+                )
+            }
+        }
+
+        val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
+        val summaryModels = discovery.models.take(6).joinToString(", ") { it.id }
+
+        if (outcome.success) {
+            val now = System.currentTimeMillis()
+            dao.upsertApiSlot(
+                slot.copy(
+                    modelId = activeModel,
+                    lastTestStatus = "ONLINE",
+                    lastTestLatencyMs = latency,
+                    lastSuccessAtMs = now,
+                    lastErrorDetail = "",
+                    successCount = slot.successCount + 1,
+                    discoveredModelsSummary = summaryModels
+                )
+            )
+            val modelCountMsg = if (discovery.models.isNotEmpty()) {
+                " Discovered ${discovery.models.size} chat models."
+            } else ""
             ProviderTestResult(
                 success = true,
                 statusLabel = "ONLINE",
                 latencyMs = latency,
-                details = "Connected to ${slot.modelId} in ${latency}ms."
+                details = "Connected to $activeModel in ${latency}ms.$autoSwitchedNote$modelCountMsg",
+                discoveredModelsCount = discovery.models.size,
+                activeModelVerified = true
             )
         } else {
-            val msg = PromptInjectionFirewall.redactSecrets(result.exceptionOrNull()?.message ?: "Connection failed")
-            val status = if ("429" in msg) "RATE_LIMITED" else "ERROR"
+            val cls = outcome.classification
+            val status = cls?.statusTag ?: "ERROR"
+            val msg = PromptInjectionFirewall.redactSecrets(cls?.userFriendlyMessage ?: "Connection failed.")
             dao.upsertApiSlot(
                 slot.copy(
                     lastTestStatus = status,
-                    lastTestLatencyMs = latency
+                    lastTestLatencyMs = latency,
+                    lastErrorDetail = msg,
+                    errorCount = slot.errorCount + 1,
+                    discoveredModelsSummary = summaryModels
                 )
             )
             ProviderTestResult(
                 success = false,
                 statusLabel = status,
                 latencyMs = latency,
-                details = msg
+                details = msg,
+                discoveredModelsCount = discovery.models.size,
+                activeModelVerified = false
             )
         }
     }
 
-    private fun buildOrderedSlots(
-        slots: List<ApiSlotEntity>,
-        preferredProvider: String?,
-        prioritizeFree: Boolean,
-        complexity: TaskComplexity
-    ): List<ApiSlotEntity> {
-        val externalConfigured = slots.filter { slot ->
-            val type = runCatching { AiProviderType.valueOf(slot.providerType) }.getOrNull()
-            type != AiProviderType.GEMINI_FIREBASE &&
-                (type?.requiresApiKey == false || vault.hasSecret(slot.secretAlias))
+    suspend fun discoverModelsForSlot(slot: ApiSlotEntity): ModelDiscoveryResult =
+        withContext(Dispatchers.IO) {
+            val apiKey = vault.getSecret(slot.secretAlias)
+            val result = discoveryEngine.discoverModels(slot, apiKey)
+            if (result.models.isNotEmpty()) {
+                _discoveredModelsBySlot.value = _discoveredModelsBySlot.value + (slot.id to result.models)
+                dao.upsertApiSlot(
+                    slot.copy(
+                        discoveredModelsSummary = result.models.take(6).joinToString(", ") { it.id },
+                        lastErrorDetail = if (result.success) "" else result.errorDetail
+                    )
+                )
+            } else if (!result.success) {
+                dao.upsertApiSlot(
+                    slot.copy(
+                        lastTestStatus = result.statusTag,
+                        lastErrorDetail = PromptInjectionFirewall.redactSecrets(result.errorDetail)
+                    )
+                )
+            }
+            result
         }
-        val remaining = slots.filterNot { it in externalConfigured }
-        val sortedExternal = externalConfigured.sortedWith(
-            compareByDescending<ApiSlotEntity> { it.providerType == preferredProvider }
-                .thenByDescending { if (prioritizeFree) it.isFreeTier else false }
-                .thenByDescending {
-                    // For lightweight fast tasks prioritize Groq/local low latency; for coding prioritize larger models
-                    when (complexity) {
-                        TaskComplexity.FAST_LIGHTWEIGHT -> it.providerType == AiProviderType.GROQ.name || it.providerType == AiProviderType.OLLAMA.name
-                        TaskComplexity.CODING_DEVELOPMENT -> it.providerType == AiProviderType.OPENROUTER.name || it.providerType == AiProviderType.OPENAI_COMPAT.name
-                        else -> false
-                    }
-                }
-                .thenBy { it.lastTestLatencyMs.let { lat -> if (lat <= 0L) 9999L else lat } }
-                .thenBy { it.priorityOrder }
-        )
-        return sortedExternal + remaining
-    }
 
-    private fun executeOpenAiCompatibleChat(
+    fun analyzeOllamaUrl(url: String): OllamaHostMode = discoveryEngine.analyzeOllamaUrl(url)
+
+    private suspend fun invokeProviderWithSingleTransientRetry(
+        providerType: AiProviderType,
         baseUrl: String,
         apiKey: String?,
         modelId: String,
         systemPrompt: String,
         userPrompt: String
-    ): Result<String> {
+    ): ProviderCallOutcome {
+        val first = invokeProviderOnce(providerType, baseUrl, apiKey, modelId, systemPrompt, userPrompt)
+        if (first.success || first.classification?.retryable != true) {
+            return first
+        }
+        delay(650L)
+        return invokeProviderOnce(providerType, baseUrl, apiKey, modelId, systemPrompt, userPrompt)
+    }
+
+    internal fun invokeProviderOnce(
+        providerType: AiProviderType,
+        baseUrl: String,
+        apiKey: String?,
+        modelId: String,
+        systemPrompt: String,
+        userPrompt: String
+    ): ProviderCallOutcome {
         return try {
-            val payload = JSONObject().apply {
-                put("model", modelId)
-                put("temperature", 0.3)
-                put("max_tokens", 1024)
-                put(
-                    "messages",
-                    JSONArray().apply {
-                        put(JSONObject().put("role", "system").put("content", systemPrompt))
-                        put(JSONObject().put("role", "user").put("content", userPrompt))
+            val endpoint = discoveryEngine.resolveChatEndpoint(providerType, baseUrl, modelId)
+            val request = when (providerType) {
+                AiProviderType.GEMINI_DIRECT -> buildGeminiDirectRequest(endpoint, apiKey, systemPrompt, userPrompt)
+                AiProviderType.OLLAMA -> {
+                    if (endpoint.endsWith("/api/chat")) {
+                        buildOllamaNativeChatRequest(endpoint, apiKey, modelId, systemPrompt, userPrompt)
+                    } else {
+                        buildOpenAiCompatRequest(providerType, endpoint, apiKey, modelId, systemPrompt, userPrompt)
                     }
-                )
-            }
-            val requestBuilder = Request.Builder()
-                .url(baseUrl)
-                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                .header("Content-Type", "application/json")
-            if (!apiKey.isNullOrBlank()) {
-                requestBuilder.header("Authorization", "Bearer $apiKey")
+                }
+                else -> buildOpenAiCompatRequest(providerType, endpoint, apiKey, modelId, systemPrompt, userPrompt)
             }
 
-            httpClient.newCall(requestBuilder.build()).execute().use { response ->
+            httpClient.newCall(request).execute().use { response ->
                 val rawBody = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    return Result.failure(IllegalStateException("HTTP ${response.code}: ${rawBody.take(220)}"))
+                    val cls = HttpErrorClassifier.classifyHttpCode(response.code, rawBody, providerType.displayName)
+                    return ProviderCallOutcome(
+                        success = false,
+                        httpCode = response.code,
+                        classification = cls
+                    )
                 }
-                val json = JSONObject(rawBody)
-                val choices = json.optJSONArray("choices")
-                val first = choices?.optJSONObject(0)
-                val message = first?.optJSONObject("message")?.optString("content").orEmpty()
-                if (message.isBlank()) {
-                    return Result.failure(IllegalStateException("Empty completion payload returned by provider."))
-                }
-                Result.success(message.trim())
+                parseProviderSuccessResponse(providerType, endpoint, response.code, rawBody)
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            val cls = HttpErrorClassifier.classifyException(e, providerType, baseUrl)
+            ProviderCallOutcome(success = false, httpCode = null, classification = cls)
         }
     }
 
-    private fun buildLabeledSampleResponse(userPrompt: String): String {
-        return "[SAMPLE STRUCTURAL OUTPUT — FIREBASE AI LOGIC NOT CONNECTED]\n" +
-            "Directive received: \"${userPrompt.take(120)}\"\n\n" +
-            "1. Research Gate: Verify Pakistan eligibility, payout rails (Payoneer/Wise/bank wire), and platform ToS before committing effort.\n" +
-            "2. Consultation Protocol: Research, Finance, Compliance, Developer, and Marketing departments must provide evidence and confidence scores before execution.\n" +
-            "3. Human Approval Required: Publishing listings, external outreach, and financial transactions remain gated until you approve them.\n\n" +
-            "Connect Firebase AI Logic or add an OpenRouter / Groq / Hugging Face / LiteLLM / Ollama slot in Settings -> API Hub for live model reasoning."
+    internal fun buildGeminiDirectRequest(
+        endpoint: String,
+        apiKey: String?,
+        systemPrompt: String,
+        userPrompt: String
+    ): Request {
+        val payload = JSONObject().apply {
+            if (systemPrompt.isNotBlank()) {
+                put(
+                    "systemInstruction",
+                    JSONObject().put(
+                        "parts",
+                        JSONArray().put(JSONObject().put("text", systemPrompt))
+                    )
+                )
+            }
+            put(
+                "contents",
+                JSONArray().put(
+                    JSONObject()
+                        .put("role", "user")
+                        .put("parts", JSONArray().put(JSONObject().put("text", userPrompt)))
+                )
+            )
+            put(
+                "generationConfig",
+                JSONObject()
+                    .put("temperature", 0.3)
+                    .put("maxOutputTokens", 1536)
+            )
+        }
+        return Request.Builder()
+            .url(endpoint)
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .header("Content-Type", "application/json")
+            .apply {
+                if (!apiKey.isNullOrBlank()) header("x-goog-api-key", apiKey)
+            }
+            .build()
+    }
+
+    internal fun buildOllamaNativeChatRequest(
+        endpoint: String,
+        apiKey: String?,
+        modelId: String,
+        systemPrompt: String,
+        userPrompt: String
+    ): Request {
+        val payload = JSONObject().apply {
+            put("model", modelId)
+            put("stream", false)
+            put(
+                "messages",
+                JSONArray().apply {
+                    if (systemPrompt.isNotBlank()) {
+                        put(JSONObject().put("role", "system").put("content", systemPrompt))
+                    }
+                    put(JSONObject().put("role", "user").put("content", userPrompt))
+                }
+            )
+        }
+        return Request.Builder()
+            .url(endpoint)
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .header("Content-Type", "application/json")
+            .apply {
+                if (!apiKey.isNullOrBlank()) header("Authorization", "Bearer $apiKey")
+            }
+            .build()
+    }
+
+    internal fun buildOpenAiCompatRequest(
+        providerType: AiProviderType,
+        endpoint: String,
+        apiKey: String?,
+        modelId: String,
+        systemPrompt: String,
+        userPrompt: String
+    ): Request {
+        val payload = JSONObject().apply {
+            put("model", modelId)
+            put("temperature", 0.3)
+            put("max_tokens", 1536)
+            put(
+                "messages",
+                JSONArray().apply {
+                    if (systemPrompt.isNotBlank()) {
+                        put(JSONObject().put("role", "system").put("content", systemPrompt))
+                    }
+                    put(JSONObject().put("role", "user").put("content", userPrompt))
+                }
+            )
+        }
+        return Request.Builder()
+            .url(endpoint)
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .header("Content-Type", "application/json")
+            .apply {
+                if (!apiKey.isNullOrBlank()) header("Authorization", "Bearer $apiKey")
+                if (providerType == AiProviderType.OPENROUTER) {
+                    header("HTTP-Referer", "https://aether-ai.local")
+                    header("X-Title", "Aether AI")
+                }
+            }
+            .build()
+    }
+
+    private fun parseProviderSuccessResponse(
+        providerType: AiProviderType,
+        endpoint: String,
+        httpCode: Int,
+        rawBody: String
+    ): ProviderCallOutcome {
+        val json = JSONObject(rawBody)
+        return when {
+            providerType == AiProviderType.GEMINI_DIRECT -> {
+                val candidates = json.optJSONArray("candidates")
+                val parts = candidates?.optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+                val text = buildString {
+                    if (parts != null) {
+                        for (i in 0 until parts.length()) {
+                            append(parts.optJSONObject(i)?.optString("text").orEmpty())
+                        }
+                    }
+                }.trim()
+                if (text.isBlank()) {
+                    return ProviderCallOutcome(
+                        success = false,
+                        httpCode = httpCode,
+                        classification = HttpErrorClassification(
+                            httpCode = httpCode,
+                            statusTag = "ERROR",
+                            retryable = false,
+                            shouldDiscoverReplacementModel = false,
+                            userFriendlyMessage = "Gemini Direct returned empty candidate text."
+                        )
+                    )
+                }
+                val usage = json.optJSONObject("usageMetadata")
+                ProviderCallOutcome(
+                    success = true,
+                    content = text,
+                    tokensIn = usage?.optInt("promptTokenCount", 0) ?: 0,
+                    tokensOut = usage?.optInt("candidatesTokenCount", 0) ?: 0,
+                    httpCode = httpCode
+                )
+            }
+            providerType == AiProviderType.OLLAMA && endpoint.endsWith("/api/chat") -> {
+                val text = json.optJSONObject("message")?.optString("content").orEmpty().trim()
+                if (text.isBlank()) {
+                    return ProviderCallOutcome(
+                        success = false,
+                        httpCode = httpCode,
+                        classification = HttpErrorClassification(
+                            httpCode = httpCode,
+                            statusTag = "ERROR",
+                            retryable = false,
+                            shouldDiscoverReplacementModel = false,
+                            userFriendlyMessage = "Ollama returned an empty message payload."
+                        )
+                    )
+                }
+                ProviderCallOutcome(
+                    success = true,
+                    content = text,
+                    tokensIn = json.optInt("prompt_eval_count", 0),
+                    tokensOut = json.optInt("eval_count", 0),
+                    httpCode = httpCode
+                )
+            }
+            else -> {
+                val text = json.optJSONArray("choices")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("message")
+                    ?.optString("content")
+                    .orEmpty()
+                    .trim()
+                if (text.isBlank()) {
+                    return ProviderCallOutcome(
+                        success = false,
+                        httpCode = httpCode,
+                        classification = HttpErrorClassification(
+                            httpCode = httpCode,
+                            statusTag = "ERROR",
+                            retryable = false,
+                            shouldDiscoverReplacementModel = false,
+                            userFriendlyMessage = "Provider returned an empty completion message."
+                        )
+                    )
+                }
+                val usage = json.optJSONObject("usage")
+                ProviderCallOutcome(
+                    success = true,
+                    content = text,
+                    tokensIn = usage?.optInt("prompt_tokens", 0) ?: 0,
+                    tokensOut = usage?.optInt("completion_tokens", 0) ?: 0,
+                    httpCode = httpCode
+                )
+            }
+        }
+    }
+
+    internal fun buildOrderedSlots(
+        slots: List<ApiSlotEntity>,
+        activePrimarySlotId: String,
+        preferredProvider: String?,
+        prioritizeFree: Boolean,
+        complexity: TaskComplexity
+    ): List<ApiSlotEntity> {
+        val normalizedPreferred = preferredProvider?.let {
+            if (it == "GEMINI_FIREBASE") AiProviderType.GEMINI_DIRECT.name else it
+        }
+        val configured = slots.filter { slot ->
+            val type = AiProviderType.fromStoredName(slot.providerType)
+            !type.requiresApiKey || vault.hasSecret(slot.secretAlias)
+        }
+        val unconfigured = slots.filterNot { it in configured }
+
+        val sortedConfigured = configured.sortedWith(
+            compareByDescending<ApiSlotEntity> {
+                activePrimarySlotId.isNotBlank() && it.id == activePrimarySlotId
+            }
+                .thenByDescending { normalizedPreferred != null && it.providerType == normalizedPreferred }
+                .thenByDescending { it.lastTestStatus == "ONLINE" }
+                .thenBy { it.lastTestStatus in setOf("AUTH_ERROR", "CREDITS_REQUIRED", "PERMISSION_ERROR") }
+                .thenByDescending { if (prioritizeFree) it.isFreeTier else false }
+                .thenByDescending {
+                    when (complexity) {
+                        TaskComplexity.FAST_LIGHTWEIGHT ->
+                            it.providerType == AiProviderType.GROQ.name || it.providerType == AiProviderType.OLLAMA.name
+                        TaskComplexity.CODING_DEVELOPMENT ->
+                            it.providerType == AiProviderType.DEEPSEEK.name ||
+                                it.providerType == AiProviderType.OPENROUTER.name ||
+                                it.providerType == AiProviderType.GEMINI_DIRECT.name
+                        TaskComplexity.RESEARCH_ANALYSIS ->
+                            it.providerType == AiProviderType.GEMINI_DIRECT.name ||
+                                it.providerType == AiProviderType.OPENROUTER.name
+                        else -> false
+                    }
+                }
+                .thenBy { if (it.lastTestLatencyMs <= 0L) 9999L else it.lastTestLatencyMs }
+                .thenBy { it.priorityOrder }
+        )
+        return sortedConfigured + unconfigured
+    }
+
+    private fun recordFallback(
+        fromLabel: String,
+        toLabel: String,
+        reason: String,
+        httpCode: Int?
+    ) {
+        val ev = FallbackEvent(
+            id = UUID.randomUUID().toString(),
+            timestampMs = System.currentTimeMillis(),
+            fromProviderLabel = fromLabel,
+            toProviderLabel = toLabel,
+            reason = reason,
+            httpCode = httpCode
+        )
+        _fallbackHistory.value = (listOf(ev) + _fallbackHistory.value).take(25)
+    }
+
+    private fun buildFailureHint(statusTag: String): String = when (statusTag) {
+        "KEY_NOT_CONFIGURED" -> "Open Settings -> API Provider Hub and save an API key in Android Keystore for Gemini Direct, OpenRouter, Groq, Hugging Face, or DeepSeek (or configure a reachable Ollama server)."
+        "AUTH_ERROR" -> "Verify that your pasted API key is valid and has no trailing spaces or quotes."
+        "CREDITS_REQUIRED" -> "Selected provider requires credits (HTTP 402). Add a verified free-tier OpenRouter model, Gemini Direct key, Groq key, or Ollama instance."
+        "MODEL_UNAVAILABLE" -> "Tap 'Discover Models' on the slot card to fetch currently supported chat models."
+        "RATE_LIMITED" -> "Enable automatic failover and configure a second provider slot."
+        else -> "Check internet connectivity / Ollama LAN URL and run 'Test Connection' in Settings -> API Provider Hub."
     }
 }

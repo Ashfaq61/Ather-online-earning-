@@ -17,19 +17,32 @@ data class BrowserDomSnapshot(
     val title: String,
     val textPreview: String,
     val interactiveElements: List<BrowserDomElement>,
+    val securityBarrierDetected: String? = null,
     val screenshotBitmap: Bitmap? = null
 )
 
 /**
  * Provides real WebView DOM inspection, permitted action execution,
- * bitmap screenshot capture, and post-action verification.
+ * CAPTCHA/login barrier detection, bitmap screenshot capture, and post-action verification.
  */
 object BrowserAgentController {
 
     fun isUrlPermitted(url: String): Boolean {
         val trimmed = url.trim().lowercase()
-        if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) return false
-        return true
+        return trimmed.startsWith("https://") || trimmed.startsWith("http://")
+    }
+
+    fun detectSecurityBarrier(title: String, bodyText: String, url: String, hasPasswordInput: Boolean, hasCaptchaFrame: Boolean): String? {
+        val combined = "$title $bodyText $url".lowercase()
+        return when {
+            hasCaptchaFrame || "captcha" in combined || "cf-challenge" in combined ||
+                "verify you are human" in combined || "cloudflare" in title.lowercase() ->
+                "CAPTCHA / anti-bot challenge detected — manual human completion required (no automated bypass)."
+            hasPasswordInput || "sign in" in title.lowercase() || "log in" in title.lowercase() ||
+                "two-factor" in combined || "enter otp" in combined ->
+                "Login / 2FA authentication screen detected — human approval & manual credential entry required."
+            else -> null
+        }
     }
 
     fun inspectDom(webView: WebView, onResult: (BrowserDomSnapshot) -> Unit) {
@@ -37,7 +50,7 @@ object BrowserAgentController {
             (function() {
               var els = [];
               var nodes = document.querySelectorAll('a, button, input, textarea, select, [role="button"]');
-              for (var i = 0; i < Math.min(nodes.length, 25); i++) {
+              for (var i = 0; i < Math.min(nodes.length, 30); i++) {
                 var n = nodes[i];
                 var text = (n.innerText || n.value || n.placeholder || n.getAttribute('aria-label') || n.name || '').trim();
                 var idSel = n.id ? ('#' + n.id) : (n.tagName.toLowerCase() + (n.name ? ('[name="' + n.name + '"]') : (':nth-of-type(' + (i+1) + ')')));
@@ -48,10 +61,14 @@ object BrowserAgentController {
                   href: n.href || ''
                 });
               }
+              var hasPwd = !!document.querySelector('input[type="password"]');
+              var hasCaptcha = !!document.querySelector('iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="turnstile"], .g-recaptcha, .h-captcha');
               return JSON.stringify({
                 url: window.location.href,
                 title: document.title || '',
-                text: (document.body ? document.body.innerText : '').slice(0, 800),
+                text: (document.body ? document.body.innerText : '').slice(0, 1000),
+                hasPwd: hasPwd,
+                hasCaptcha: hasCaptcha,
                 elements: els
               });
             })();
@@ -67,6 +84,7 @@ object BrowserAgentController {
                         title = webView.title.orEmpty(),
                         textPreview = "Unable to inspect DOM on current page.",
                         interactiveElements = emptyList(),
+                        securityBarrierDetected = null,
                         screenshotBitmap = bitmap
                     )
                 )
@@ -86,12 +104,23 @@ object BrowserAgentController {
                     )
                 }
             }
+            val urlStr = parsed.optString("url", webView.url.orEmpty())
+            val titleStr = parsed.optString("title", webView.title.orEmpty())
+            val textStr = parsed.optString("text")
+            val barrier = detectSecurityBarrier(
+                title = titleStr,
+                bodyText = textStr,
+                url = urlStr,
+                hasPasswordInput = parsed.optBoolean("hasPwd", false),
+                hasCaptchaFrame = parsed.optBoolean("hasCaptcha", false)
+            )
             onResult(
                 BrowserDomSnapshot(
-                    url = parsed.optString("url", webView.url.orEmpty()),
-                    title = parsed.optString("title", webView.title.orEmpty()),
-                    textPreview = parsed.optString("text"),
+                    url = urlStr,
+                    title = titleStr,
+                    textPreview = textStr,
                     interactiveElements = list,
+                    securityBarrierDetected = barrier,
                     screenshotBitmap = bitmap
                 )
             )
@@ -123,6 +152,7 @@ object BrowserAgentController {
             (function() {
               var el = document.querySelector($safeSelector);
               if (!el) return "NOT_FOUND";
+              if (el.type && el.type.toLowerCase() === 'password') return "BLOCKED_PASSWORD_FIELD";
               el.focus();
               el.value = $safeValue;
               el.dispatchEvent(new Event('input', { bubbles: true }));

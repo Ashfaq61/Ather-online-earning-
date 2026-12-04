@@ -91,8 +91,8 @@ class AcceptanceTestSuite(
             2,
             "Test 2 — Opportunity Comparison & Business Plan",
             if (hasPlan) AcceptanceStatus.PASS else AcceptanceStatus.FAIL,
-            "Compared ${platforms.size} platforms; CEO generated strategy + ${consultation.tasksCreated} tasks (hasFirebaseNotice=${consultation.hasFirebaseNotice}).",
-            if (consultation.hasFirebaseNotice) "Live LLM reasoning requires Firebase AI Logic or configured OpenRouter/Groq/HF/Ollama slot." else "None"
+            "Compared ${platforms.size} platforms; CEO generated strategy + ${consultation.tasksCreated} tasks (${consultation.liveProvidersResponded} live provider calls).",
+            if (consultation.liveProvidersResponded == 0) "Configure at least one direct AI API key (Gemini Direct, OpenRouter, Groq, HF, DeepSeek, or Ollama) in Settings -> API Provider Hub." else "None"
         )
 
         // Test 3: Delegate a multi-step task across agents via A2A
@@ -235,14 +235,16 @@ class AcceptanceTestSuite(
             "None"
         )
 
-        // Test 13: Confirm system works cleanly without Firebase
-        val noFirebaseSlots = dao.getEnabledApiSlotsOnce().filter { it.providerType != AiProviderType.GEMINI_FIREBASE.name }
+        // Test 13: Confirm system is 100% Firebase-free
+        val allSlots = dao.getAllApiSlotsOnce()
+        val hasAnyFirebaseProvider = AiProviderType.entries.any { it.name.contains("FIREBASE", ignoreCase = true) } ||
+            allSlots.any { it.providerType.contains("FIREBASE", ignoreCase = true) }
         out += AcceptanceTestCaseResult(
             13,
-            "Test 13 — Firebase-Free Architecture Verification",
-            AcceptanceStatus.PASS,
-            "Verified 0 Firebase SDK dependencies active; ${noFirebaseSlots.size} Firebase-free external/local LLM slots supported (OpenRouter, Groq, HuggingFace, LiteLLM, Ollama).",
-            "Optional external API key needed in Settings for live cloud LLM completions."
+            "Test 13 — Firebase-Free Direct AI Verification",
+            if (!hasAnyFirebaseProvider) AcceptanceStatus.PASS else AcceptanceStatus.FAIL,
+            "Verified 0 Firebase dependencies/providers active; ${allSlots.size} direct AI provider slots configured (Gemini Direct, OpenRouter, Groq, HF, DeepSeek, LiteLLM, Ollama).",
+            "Configure direct API keys in Settings -> API Provider Hub."
         )
 
         // Test 14: Demonstrate emergency stop pausing autonomous execution

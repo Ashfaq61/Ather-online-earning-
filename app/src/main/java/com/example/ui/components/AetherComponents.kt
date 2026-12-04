@@ -130,7 +130,7 @@ fun MetricTile(
 }
 
 @Composable
-fun FirebaseNoticeBanner(
+fun ProviderStatusBanner(
     noticeText: String,
     modifier: Modifier = Modifier
 ) {
@@ -146,7 +146,7 @@ fun FirebaseNoticeBanner(
         ) {
             Icon(
                 imageVector = Icons.Filled.Info,
-                contentDescription = "Firebase AI Logic Notice",
+                contentDescription = "Direct AI Provider Notice",
                 tint = AmberWarning,
                 modifier = Modifier.size(18.dp)
             )
@@ -287,10 +287,10 @@ fun AnimatedAiBrainCanvas(
 
 fun statusColor(status: String): Color {
     return when (status.uppercase()) {
-        "ACTIVE", "COMPLETED", "ONLINE", "PASSED", "APPROVED", "VERIFIED_ELIGIBLE", "INCOME_VERIFIED", "PASS", "OK", "RESOLVED" -> EmeraldVerified
-        "RUNNING", "RECOVERING", "QUEUED", "SANDBOX", "IDLE", "READY_FOR_APPROVAL", "SANDBOX_DRAFT", "DRAFTED" -> ElectricCyan
-        "AWAITING_APPROVAL", "PENDING", "UNVERIFIED", "KEY_NOT_SET", "FIREBASE_REQUIRED", "RATE_LIMITED", "INCOME_PENDING", "NOT_CONFIGURED", "OPEN", "PAUSED", "ROLLED_BACK", "NOTICE" -> AmberWarning
-        "FAILED", "BLOCKED", "REJECTED", "RESTRICTED", "ERROR", "EXPENSE", "TEST_FAILED", "FAIL", "REFUND_REVIEW" -> CrimsonAlert
+        "ACTIVE", "COMPLETED", "ONLINE", "PASSED", "APPROVED", "VERIFIED_ELIGIBLE", "INCOME_VERIFIED", "PASS", "OK", "OK_FALLBACK", "RESOLVED" -> EmeraldVerified
+        "RUNNING", "RECOVERING", "QUEUED", "SANDBOX", "IDLE", "READY_FOR_APPROVAL", "SANDBOX_DRAFT", "DRAFTED", "NOT_TESTED" -> ElectricCyan
+        "AWAITING_APPROVAL", "PENDING", "UNVERIFIED", "KEY_NOT_CONFIGURED", "RATE_LIMITED", "MODEL_UNAVAILABLE", "INCOME_PENDING", "NOT_CONFIGURED", "OPEN", "PAUSED", "ROLLED_BACK", "SPEND_CAP" -> AmberWarning
+        "FAILED", "BLOCKED", "REJECTED", "RESTRICTED", "ERROR", "AUTH_ERROR", "CREDITS_REQUIRED", "PERMISSION_ERROR", "UNREACHABLE", "SERVER_ERROR", "EXPENSE", "TEST_FAILED", "FAIL", "REFUND_REVIEW" -> CrimsonAlert
         else -> TextSecondary
     }
 }

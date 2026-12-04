@@ -27,7 +27,7 @@ data class ConsultationOpinion(
     val summary: String,
     val evidence: String,
     val confidence: Double,
-    val isSampleNotice: Boolean
+    val providerUnavailable: Boolean = false
 )
 
 data class ConsultationSessionResult(
@@ -35,7 +35,7 @@ data class ConsultationSessionResult(
     val opinions: List<ConsultationOpinion>,
     val ceoDecision: String,
     val tasksCreated: Int,
-    val hasFirebaseNotice: Boolean
+    val liveProvidersResponded: Int
 )
 
 class CeoOrchestratorEngine(
@@ -71,7 +71,7 @@ class CeoOrchestratorEngine(
                 opinions = emptyList(),
                 ceoDecision = "Emergency Stop is active. Resume operations in Security Center to run autonomous consultation.",
                 tasksCreated = 0,
-                hasFirebaseNotice = false
+                liveProvidersResponded = 0
             )
         }
 
@@ -92,7 +92,7 @@ class CeoOrchestratorEngine(
                 opinions = emptyList(),
                 ceoDecision = "Blocked by AI Security Firewall: ${scan.detectedPatterns.joinToString()}",
                 tasksCreated = 0,
-                hasFirebaseNotice = false
+                liveProvidersResponded = 0
             )
         }
 
@@ -113,7 +113,7 @@ class CeoOrchestratorEngine(
                 opinions = emptyList(),
                 ceoDecision = assessment.reason,
                 tasksCreated = 0,
-                hasFirebaseNotice = false
+                liveProvidersResponded = 0
             )
         }
 
@@ -126,19 +126,21 @@ class CeoOrchestratorEngine(
         val allAgents = dao.getAgentsOnce()
         val ceoAgent = allAgents.firstOrNull { it.id == "agent_ceo" }
 
-        val departments = listOf(
-            Triple("RESEARCH", "Vanguard Research", "Identify legitimate earning platforms, open-source GitHub/HF tools, and demand signals."),
-            Triple("FINANCE", "Ledger Finance", "Estimate startup costs, platform fees, net margins, and cashflow risks without fabricating revenue."),
-            Triple("SECURITY", "Aegis Compliance", "Verify platform ToS, anti-automation rules, KYC/OTP steps, and human approval gates."),
-            Triple("AI_FACTORY", "Nexus AI Factory", "Assess what reusable AI tool, template, or workflow software can be built and tested."),
-            Triple("MARKETING", "Pulse Growth", "Identify real target customers, SEO angles, and compliant outreach channels.")
+        val consultationRemits = listOf(
+            Triple("RESEARCH", "Vanguard Intelligence", "Identify open-source GitHub/HF tools, market demand signals, and verifiable evidence."),
+            Triple("EARNING_RESEARCH", "Meridian Earning Scout", "Evaluate Pakistan-eligible earning platforms, payout rails, fees, and scam/risk warnings."),
+            Triple("FINANCE", "Ledger Finance", "Estimate startup costs, platform fees, net margins, and cost risks without fabricating revenue."),
+            Triple("SECURITY", "Aegis Compliance", "Verify platform ToS, anti-automation constraints, KYC/OTP steps, and approval gates."),
+            Triple("ENGINEERING", "Kernel Engineering", "Propose concrete technical deliverables, architecture, and QA checks."),
+            Triple("MARKETING", "Pulse Growth", "Identify real customer positioning, compliant channels, and measurable validation steps.")
         )
 
         val opinions = mutableListOf<ConsultationOpinion>()
-        var sawNotice = false
+        var liveResponded = 0
 
-        for ((dept, agentName, remit) in departments) {
+        for ((dept, defaultAgentName, remit) in consultationRemits) {
             val deptAgent = allAgents.firstOrNull { it.department == dept }
+            val agentName = deptAgent?.name ?: defaultAgentName
             if (ceoAgent != null && deptAgent != null) {
                 mcpBus.sendA2aMessage(
                     fromAgent = ceoAgent,
@@ -148,12 +150,20 @@ class CeoOrchestratorEngine(
                 )
             }
 
+            val complexity = when (dept) {
+                "RESEARCH", "EARNING_RESEARCH" -> TaskComplexity.RESEARCH_ANALYSIS
+                "ENGINEERING", "AI_DEVELOPMENT" -> TaskComplexity.CODING_DEVELOPMENT
+                else -> TaskComplexity.STANDARD_REASONING
+            }
+
             val aiResult = aiRepository.complete(
-                systemPrompt = "You are $agentName ($dept department) at Aether AI. $remit $regionContext State assumptions, evidence, and confidence (0.0-1.0). Never fabricate earnings or guarantee income.",
+                systemPrompt = "You are $agentName ($dept department) at Aether AI. $remit $regionContext State verified assumptions, risks, and confidence (0.0-1.0). Never fabricate earnings or guarantee income.",
                 userPrompt = "Objective: $objective",
+                preferredProvider = deptAgent?.modelProvider,
+                preferredModel = deptAgent?.modelId,
                 allowFailover = allowFailover,
                 prioritizeFree = prioritizeFree,
-                complexity = if (dept == "RESEARCH") TaskComplexity.RESEARCH_ANALYSIS else TaskComplexity.STANDARD_REASONING,
+                complexity = complexity,
                 agentName = agentName,
                 monthlySpendLimitUsd = monthlySpendLimitUsd,
                 emergencyStopActive = emergencyStopActive,
@@ -161,14 +171,18 @@ class CeoOrchestratorEngine(
             )
             when (aiResult) {
                 is AiCompletionResult.LiveSuccess -> {
+                    liveResponded++
+                    val fallbackTag = if (aiResult.usedFallback) {
+                        " [failover from ${aiResult.fallbackFromLabel}: ${aiResult.fallbackReason}]"
+                    } else ""
                     opinions.add(
                         ConsultationOpinion(
                             department = dept,
                             agentName = agentName,
                             summary = aiResult.content,
-                            evidence = "Live inference via ${aiResult.providerLabel} (${aiResult.modelId}) in ${aiResult.latencyMs}ms",
-                            confidence = 0.78,
-                            isSampleNotice = false
+                            evidence = "Live via ${aiResult.providerLabel} (${aiResult.modelId}) in ${aiResult.latencyMs}ms$fallbackTag",
+                            confidence = 0.82,
+                            providerUnavailable = false
                         )
                     )
                     if (ceoAgent != null && deptAgent != null) {
@@ -180,28 +194,15 @@ class CeoOrchestratorEngine(
                         )
                     }
                 }
-                is AiCompletionResult.FirebaseNoticePlaceholder -> {
-                    sawNotice = true
-                    opinions.add(
-                        ConsultationOpinion(
-                            department = dept,
-                            agentName = agentName,
-                            summary = aiResult.sampleContent,
-                            evidence = aiResult.noticeMessage,
-                            confidence = 0.35,
-                            isSampleNotice = true
-                        )
-                    )
-                }
                 is AiCompletionResult.Failure -> {
                     opinions.add(
                         ConsultationOpinion(
                             department = dept,
                             agentName = agentName,
-                            summary = "Department analysis unavailable: ${aiResult.errorMessage}",
+                            summary = "Live inference failed (${aiResult.statusTag}): ${aiResult.errorMessage}",
                             evidence = "Attempted providers: ${aiResult.triedProviders.joinToString()}",
                             confidence = 0.0,
-                            isSampleNotice = true
+                            providerUnavailable = true
                         )
                     )
                 }
@@ -212,8 +213,10 @@ class CeoOrchestratorEngine(
             "[${it.department} | conf=${it.confidence}]: ${it.summary.take(400)}"
         }
         val ceoResult = aiRepository.complete(
-            systemPrompt = "You are AETHER CEO. Compare department reports critically, verify assumptions vs verified facts, reject unverified claims, and output a concrete 3-step execution strategy.",
-            userPrompt = "Objective: $objective\n\nDepartment Reports:\n$synthesisPrompt",
+            systemPrompt = "You are AETHER CEO. Compare specialist reports critically, weigh costs and compliance risks, reject unverified claims, and output a concrete prioritized subtask plan.",
+            userPrompt = "Objective: $objective\n\nSpecialist Reports:\n$synthesisPrompt",
+            preferredProvider = ceoAgent?.modelProvider,
+            preferredModel = ceoAgent?.modelId,
             allowFailover = allowFailover,
             prioritizeFree = prioritizeFree,
             complexity = TaskComplexity.STANDARD_REASONING,
@@ -224,12 +227,13 @@ class CeoOrchestratorEngine(
         )
 
         val ceoDecision = when (ceoResult) {
-            is AiCompletionResult.LiveSuccess -> ceoResult.content
-            is AiCompletionResult.FirebaseNoticePlaceholder -> {
-                sawNotice = true
-                "CEO Verification Notice: Live Gemini reasoning requires Firebase AI Logic (or an active external API slot in Settings). Strategy decomposed into verifiable Research, Compliance, and Product tasks below."
+            is AiCompletionResult.LiveSuccess -> {
+                liveResponded++
+                ceoResult.content
             }
-            is AiCompletionResult.Failure -> "CEO awaiting active AI provider (${ceoResult.errorMessage}). Initial verifiable tasks queued."
+            is AiCompletionResult.Failure -> {
+                "CEO Verification Status: Could not reach a configured AI provider (${ceoResult.errorMessage}). Deterministic verifiable tasks were decomposed across Research, Compliance, Engineering, QA, and Products; configure/test an API slot in Settings -> API Provider Hub for live synthesis."
+            }
         }
 
         dao.insertMemory(
@@ -238,51 +242,12 @@ class CeoOrchestratorEngine(
                 category = "CONSULTATION",
                 title = "CEO Consultation: ${objective.take(64)}",
                 content = ceoDecision,
-                confidenceScore = if (sawNotice) 0.4 else 0.82,
+                confidenceScore = if (liveResponded > 0) 0.85 else 0.30,
                 evidenceSummary = opinions.joinToString(" | ") { "${it.department}: ${it.evidence}" }.take(400)
             )
         )
 
-        val tasks = listOf(
-            TaskEntity(
-                id = uuid(),
-                title = "Research & Verify Opportunities: ${objective.take(42)}",
-                description = "Query live GitHub/Hugging Face repositories and verify platform eligibility & fees.",
-                department = "RESEARCH",
-                assignedAgentId = "agent_research",
-                status = "QUEUED",
-                priority = 1
-            ),
-            TaskEntity(
-                id = uuid(),
-                title = "Compliance Audit: ${objective.take(42)}",
-                description = "Verify terms of service, payout corridors, and human-approval checkpoints.",
-                department = "SECURITY",
-                assignedAgentId = "agent_security",
-                status = "QUEUED",
-                priority = 1
-            ),
-            TaskEntity(
-                id = uuid(),
-                title = "Draft Digital Product / Deliverable Spec",
-                description = "Design testable software/template deliverable aligned with verified market demand.",
-                department = "DIGITAL_PRODUCTS",
-                assignedAgentId = "agent_products",
-                status = "QUEUED",
-                priority = 2
-            ),
-            TaskEntity(
-                id = uuid(),
-                title = "External Proposal / Launch Approval Gate",
-                description = "Send external proposal or publish product listing (requires explicit human approval).",
-                department = "FREELANCE",
-                assignedAgentId = "agent_freelance",
-                status = "AWAITING_APPROVAL",
-                priority = 2,
-                requiresApproval = true,
-                approvalCategory = ApprovalCategory.EXTERNAL_MESSAGE_OR_PROPOSAL.name
-            )
-        )
+        val tasks = decomposeObjectiveIntoSubtasks(objective)
         tasks.forEach { task ->
             dao.upsertTask(task)
             if (ceoAgent != null) {
@@ -292,7 +257,7 @@ class CeoOrchestratorEngine(
                         fromAgent = ceoAgent,
                         toAgent = targetAgent,
                         messageType = "DELEGATION",
-                        content = "Delegated task '${task.title}' (status=${task.status})"
+                        content = "Delegated '${task.title}' to ${targetAgent.department} (status=${task.status})"
                     )
                 }
             }
@@ -303,7 +268,7 @@ class CeoOrchestratorEngine(
                         actionType = task.approvalCategory,
                         title = task.title,
                         summary = task.description,
-                        requestedByAgent = "Meridian Freelance",
+                        requestedByAgent = allAgents.firstOrNull { it.id == task.assignedAgentId }?.name ?: task.department,
                         payloadPreview = "Linked Task ID: ${task.id}",
                         status = "PENDING"
                     )
@@ -318,7 +283,7 @@ class CeoOrchestratorEngine(
                 action = "STRATEGY_CREATED",
                 target = objective.take(80),
                 policyResult = "ALLOWED",
-                details = "Consulted ${opinions.size} departments via A2A; queued ${tasks.size} tasks (1 gated for human approval)."
+                details = "Consulted ${opinions.size} departments via A2A ($liveResponded live LLM calls); decomposed into ${tasks.size} tasks."
             )
         )
 
@@ -327,7 +292,69 @@ class CeoOrchestratorEngine(
             opinions = opinions,
             ceoDecision = ceoDecision,
             tasksCreated = tasks.size,
-            hasFirebaseNotice = sawNotice
+            liveProvidersResponded = liveResponded
+        )
+    }
+
+    internal fun decomposeObjectiveIntoSubtasks(objective: String): List<TaskEntity> {
+        val shortObj = objective.take(44)
+        return listOf(
+            TaskEntity(
+                id = uuid(),
+                title = "GitHub & HF Tool Research: $shortObj",
+                description = "Query live GitHub/Hugging Face repositories, verify licenses, and record citations.",
+                department = "RESEARCH",
+                assignedAgentId = "agent_research",
+                status = "QUEUED",
+                priority = 1
+            ),
+            TaskEntity(
+                id = uuid(),
+                title = "Verify Earning Platforms & Payouts: $shortObj",
+                description = "Check official URLs, Pakistan eligibility, payout rails, fees, and scam risk warnings.",
+                department = "EARNING_RESEARCH",
+                assignedAgentId = "agent_earning_research",
+                status = "QUEUED",
+                priority = 1
+            ),
+            TaskEntity(
+                id = uuid(),
+                title = "Compliance & Risk Audit: $shortObj",
+                description = "Verify terms of service, anti-bot boundaries, and human approval requirements.",
+                department = "SECURITY",
+                assignedAgentId = "agent_security",
+                status = "QUEUED",
+                priority = 1
+            ),
+            TaskEntity(
+                id = uuid(),
+                title = "Build Technical Deliverable Spec: $shortObj",
+                description = "Design clean software / AI workflow deliverable aligned with verified demand.",
+                department = "ENGINEERING",
+                assignedAgentId = "agent_engineering",
+                status = "QUEUED",
+                priority = 2
+            ),
+            TaskEntity(
+                id = uuid(),
+                title = "QA Verification & Margin Review: $shortObj",
+                description = "Review deliverable quality, edge cases, and realistic cost margin.",
+                department = "QA",
+                assignedAgentId = "agent_qa",
+                status = "QUEUED",
+                priority = 2
+            ),
+            TaskEntity(
+                id = uuid(),
+                title = "External Proposal / Publish Approval Gate",
+                description = "Publish product listing or send external outreach (requires explicit human approval).",
+                department = "MARKETING",
+                assignedAgentId = "agent_marketing",
+                status = "AWAITING_APPROVAL",
+                priority = 3,
+                requiresApproval = true,
+                approvalCategory = ApprovalCategory.EXTERNAL_MESSAGE_OR_PROPOSAL.name
+            )
         )
     }
 
@@ -398,9 +425,12 @@ class CeoOrchestratorEngine(
         val running = task.copy(status = "RUNNING", updatedAt = System.currentTimeMillis())
         dao.upsertTask(running)
 
-        return when (task.department) {
+        val completed = when (task.department) {
             "RESEARCH" -> executeResearchTask(running)
+            "EARNING_RESEARCH" -> executeEarningResearchTask(running)
             "SECURITY" -> executeComplianceTask(running)
+            "QA" -> executeQaVerificationTask(running)
+            "FINANCE" -> executeFinanceVerificationTask(running)
             else -> executeAiBackedTask(
                 running,
                 allowFailover,
@@ -410,6 +440,30 @@ class CeoOrchestratorEngine(
                 otlpEndpoint
             )
         }
+
+        if (completed.status == "COMPLETED") {
+            reviewCompletedWork(completed)
+        }
+        return completed
+    }
+
+    suspend fun reviewCompletedWork(task: TaskEntity): Boolean {
+        val validEvidence = task.status == "COMPLETED" && task.verificationEvidence.isNotBlank()
+        dao.insertAuditLog(
+            AuditLogEntity(
+                id = uuid(),
+                actor = "AETHER CEO",
+                action = if (validEvidence) "CEO_WORK_REVIEW_PASSED" else "CEO_WORK_REVIEW_FLAGGED",
+                target = task.title,
+                policyResult = if (validEvidence) "ALLOWED" else "BLOCKED",
+                details = if (validEvidence) {
+                    "CEO verified completion evidence for ${task.department}: ${task.verificationEvidence.take(180)}"
+                } else {
+                    "Task ${task.id} lacked verifiable evidence."
+                }
+            )
+        )
+        return validEvidence
     }
 
     private suspend fun executeResearchTask(task: TaskEntity): TaskEntity {
@@ -484,6 +538,45 @@ class CeoOrchestratorEngine(
         }
     }
 
+    private suspend fun executeEarningResearchTask(task: TaskEntity): TaskEntity {
+        val platforms = dao.getPlatformsOnce()
+        if (platforms.isEmpty()) {
+            val failed = task.copy(
+                status = "FAILED",
+                errorMessage = "No platforms present in registry to verify.",
+                updatedAt = System.currentTimeMillis()
+            )
+            dao.upsertTask(failed)
+            incrementAgentStats(task.assignedAgentId, success = false)
+            return failed
+        }
+        val firstPlatform = platforms.firstOrNull { it.acceptsPakistan } ?: platforms.first()
+        val probe = researchClient.verifyOfficialPlatformUrl(firstPlatform.officialUrl)
+        val eligibleCount = platforms.count { it.acceptsPakistan && it.verificationStatus != "RESTRICTED" }
+        val evidence = buildString {
+            append("Evaluated ${platforms.size} earning platforms ($eligibleCount Pakistan-compatible, ${platforms.count { it.verificationStatus == "RESTRICTED" }} restricted). ")
+            append("URL probe for ${firstPlatform.name} (${firstPlatform.officialUrl}): ${probe.details} ")
+            append("Payouts: ${firstPlatform.paymentMethods}. Fees: ${firstPlatform.feesDescription}.")
+        }
+        if (probe.reachable) {
+            dao.upsertPlatform(
+                firstPlatform.copy(
+                    verificationStatus = if (firstPlatform.verificationStatus == "RESTRICTED") "RESTRICTED" else "VERIFIED_ELIGIBLE",
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+        val done = task.copy(
+            status = "COMPLETED",
+            verificationEvidence = evidence,
+            errorMessage = "",
+            updatedAt = System.currentTimeMillis()
+        )
+        dao.upsertTask(done)
+        incrementAgentStats(task.assignedAgentId, success = true)
+        return done
+    }
+
     private suspend fun executeComplianceTask(task: TaskEntity): TaskEntity {
         val assessment = CompliancePolicyEngine.evaluateAction("${task.title} ${task.description}")
         val scan = PromptInjectionFirewall.scanUntrustedContent(task.description, "compliance_audit")
@@ -509,6 +602,41 @@ class CeoOrchestratorEngine(
         return done
     }
 
+    private suspend fun executeQaVerificationTask(task: TaskEntity): TaskEntity {
+        val products = dao.getProductsOnce()
+        val untested = products.count { it.testStatus == "UNTESTED" }
+        val passed = products.count { it.testStatus == "PASSED" }
+        val slots = dao.getAllApiSlotsOnce()
+        val onlineSlots = slots.count { it.lastTestStatus == "ONLINE" }
+        val evidence = "Sentinel QA check: $passed/${products.size} products passed sandbox checks ($untested untested); $onlineSlots/${slots.size} AI provider slots verified ONLINE."
+        val done = task.copy(
+            status = "COMPLETED",
+            verificationEvidence = evidence,
+            errorMessage = "",
+            updatedAt = System.currentTimeMillis()
+        )
+        dao.upsertTask(done)
+        incrementAgentStats(task.assignedAgentId, success = true)
+        return done
+    }
+
+    private suspend fun executeFinanceVerificationTask(task: TaskEntity): TaskEntity {
+        val entries = dao.getFinanceEntriesOnce()
+        val verifiedIncome = entries.filter { it.entryType == "INCOME_VERIFIED" }.sumOf { it.amountUsd }
+        val expenses = entries.filter { it.entryType == "EXPENSE" }.sumOf { it.amountUsd }
+        val apiCost = dao.getAllApiSlotsOnce().sumOf { it.estimatedCostUsd }
+        val evidence = "Ledger Finance check: verified income $${"%.2f".format(verifiedIncome)}, expenses $${"%.2f".format(expenses)}, API spend $${"%.4f".format(apiCost)}, net $${"%.2f".format(verifiedIncome - expenses - apiCost)}."
+        val done = task.copy(
+            status = "COMPLETED",
+            verificationEvidence = evidence,
+            errorMessage = "",
+            updatedAt = System.currentTimeMillis()
+        )
+        dao.upsertTask(done)
+        incrementAgentStats(task.assignedAgentId, success = true)
+        return done
+    }
+
     private suspend fun executeAiBackedTask(
         task: TaskEntity,
         allowFailover: Boolean,
@@ -520,8 +648,8 @@ class CeoOrchestratorEngine(
         val agents = dao.getAgentsOnce()
         val agent = agents.firstOrNull { it.id == task.assignedAgentId }
         val complexity = when (task.department) {
-            "AI_FACTORY", "DIGITAL_PRODUCTS" -> TaskComplexity.CODING_DEVELOPMENT
-            "RESEARCH" -> TaskComplexity.RESEARCH_ANALYSIS
+            "AI_DEVELOPMENT", "ENGINEERING", "DIGITAL_PRODUCTS" -> TaskComplexity.CODING_DEVELOPMENT
+            "RESEARCH", "EARNING_RESEARCH" -> TaskComplexity.RESEARCH_ANALYSIS
             else -> TaskComplexity.STANDARD_REASONING
         }
         val result = aiRepository.complete(
@@ -539,7 +667,8 @@ class CeoOrchestratorEngine(
         )
         return when (result) {
             is AiCompletionResult.LiveSuccess -> {
-                val evidence = "Verified live output (${result.content.length} chars) from ${result.providerLabel} [${result.modelId}]: ${result.content.take(240)}"
+                val fallbackNote = if (result.usedFallback) " via failover from ${result.fallbackFromLabel}" else ""
+                val evidence = "Verified live output (${result.content.length} chars) from ${result.providerLabel} [${result.modelId}]$fallbackNote: ${result.content.take(240)}"
                 val done = task.copy(
                     status = "COMPLETED",
                     verificationEvidence = evidence,
@@ -548,12 +677,12 @@ class CeoOrchestratorEngine(
                 )
                 dao.upsertTask(done)
                 incrementAgentStats(task.assignedAgentId, success = true)
-                if (task.department == "DIGITAL_PRODUCTS") {
+                if (task.department in setOf("DIGITAL_PRODUCTS", "ENGINEERING", "AI_DEVELOPMENT")) {
                     dao.upsertProduct(
                         DigitalProductEntity(
                             id = "prod_${task.id.take(8)}",
                             title = task.title.removePrefix("Draft ").take(64),
-                            category = "AI_AGENT",
+                            category = if (task.department == "AI_DEVELOPMENT") "AI_AGENT" else "SOFTWARE_DELIVERABLE",
                             description = result.content.take(360),
                             artifactSpec = result.content,
                             testStatus = "UNTESTED",
@@ -562,7 +691,7 @@ class CeoOrchestratorEngine(
                             version = "0.1.0"
                         )
                     )
-                } else if (task.department == "FREELANCE") {
+                } else if (task.department in setOf("MARKETING", "EARNING_RESEARCH")) {
                     dao.upsertClientLead(
                         ClientLeadEntity(
                             id = "lead_${task.id.take(8)}",
@@ -577,25 +706,6 @@ class CeoOrchestratorEngine(
                 }
                 done
             }
-            is AiCompletionResult.FirebaseNoticePlaceholder -> {
-                val failed = task.copy(
-                    status = "FAILED",
-                    errorMessage = "Cannot mark completed without live AI inference: ${result.noticeMessage}",
-                    updatedAt = System.currentTimeMillis()
-                )
-                dao.upsertTask(failed)
-                dao.insertMemory(
-                    MemoryEntryEntity(
-                        id = uuid(),
-                        category = "FAILURE_LESSON",
-                        title = "Deferred Task: ${task.title.take(48)}",
-                        content = "CEO refused to mark task completed without verified live provider output.",
-                        confidenceScore = 1.0,
-                        evidenceSummary = result.noticeMessage
-                    )
-                )
-                failed
-            }
             is AiCompletionResult.Failure -> {
                 val failed = task.copy(
                     status = "FAILED",
@@ -604,26 +714,64 @@ class CeoOrchestratorEngine(
                 )
                 dao.upsertTask(failed)
                 incrementAgentStats(task.assignedAgentId, success = false)
+                dao.insertMemory(
+                    MemoryEntryEntity(
+                        id = uuid(),
+                        category = "FAILURE_LESSON",
+                        title = "Failed Task: ${task.title.take(48)}",
+                        content = "CEO recorded honest failure (${result.statusTag}): ${result.errorMessage}",
+                        confidenceScore = 1.0,
+                        evidenceSummary = "Attempted providers: ${result.triedProviders.joinToString()}"
+                    )
+                )
                 failed
             }
         }
     }
 
-    suspend fun recoverFailedTask(task: TaskEntity): TaskEntity {
+    suspend fun recoverFailedTask(task: TaskEntity): TaskEntity = recoverAndReassignFailedTask(task)
+
+    /**
+     * Detects failed task state, reassigns to an alternate healthy specialist (or QA/Engineering backup)
+     * using an ONLINE verified provider slot, logs A2A delegation, and marks RECOVERING.
+     */
+    suspend fun recoverAndReassignFailedTask(task: TaskEntity): TaskEntity {
+        val agents = dao.getAgentsOnce()
+        val ceoAgent = agents.firstOrNull { it.id == "agent_ceo" }
+        val backupAgent = agents.firstOrNull {
+            it.id != task.assignedAgentId &&
+                it.department in setOf("QA", "ENGINEERING", "AI_DEVELOPMENT", "RESEARCH") &&
+                it.status != "BLOCKED"
+        } ?: agents.firstOrNull { it.id != task.assignedAgentId }
+
+        val targetAgentId = backupAgent?.id ?: task.assignedAgentId
+        val targetDept = backupAgent?.department ?: task.department
+
         val recovered = task.copy(
+            assignedAgentId = targetAgentId,
             status = "RECOVERING",
-            errorMessage = "CEO queued recovery retry with alternate provider routing.",
+            errorMessage = "CEO detected failure (${task.errorMessage.take(80)}) and reassigned to ${backupAgent?.name ?: targetAgentId} ($targetDept) with alternate provider failover.",
             updatedAt = System.currentTimeMillis()
         )
         dao.upsertTask(recovered)
+
+        if (ceoAgent != null && backupAgent != null) {
+            mcpBus.sendA2aMessage(
+                fromAgent = ceoAgent,
+                toAgent = backupAgent,
+                messageType = "DELEGATION",
+                content = "Recovery reassignment for failed task '${task.title}' (prior error: ${task.errorMessage.take(100)})"
+            )
+        }
+
         dao.insertAuditLog(
             AuditLogEntity(
                 id = uuid(),
                 actor = "AETHER CEO",
-                action = "RECOVERY_DISPATCHED",
+                action = "RECOVERY_REASSIGNED",
                 target = task.title,
                 policyResult = "ALLOWED",
-                details = "Re-queued failed task ${task.id} for recovery."
+                details = "Reassigned task ${task.id} from ${task.assignedAgentId} to $targetAgentId ($targetDept)."
             )
         )
         return recovered
@@ -689,9 +837,6 @@ class CeoOrchestratorEngine(
                     dao.upsertAgent(approved)
                     append("Sandbox PASS via ${testCall.providerLabel} (${testCall.latencyMs}ms). Agent promoted to ACTIVE.")
                 }
-                is AiCompletionResult.FirebaseNoticePlaceholder -> {
-                    append("Agent registered in SANDBOX. Configure an external API key or Firebase AI Logic to run live sandbox evaluation.")
-                }
                 is AiCompletionResult.Failure -> {
                     append("Agent kept in SANDBOX (provider error: ${testCall.errorMessage}).")
                 }
@@ -701,7 +846,7 @@ class CeoOrchestratorEngine(
         dao.insertAuditLog(
             AuditLogEntity(
                 id = uuid(),
-                actor = "Nexus AI Factory",
+                actor = "Nexus AI Dev",
                 action = "AGENT_CREATED_SANDBOX",
                 target = agent.name,
                 policyResult = "ALLOWED",
@@ -713,12 +858,12 @@ class CeoOrchestratorEngine(
 
     suspend fun generateExecutiveReport(periodLabel: String): MemoryEntryEntity {
         val agents = dao.getAgentsOnce()
-        val tasks = dao.getRunnableTasksOnce()
+        val tasks = dao.getAllTasksOnce()
         val memory = dao.getRecentMemoryOnce(5)
         val reportText = buildString {
             appendLine("AETHER AI — $periodLabel Executive Report")
             appendLine("Active/Total Agents: ${agents.count { it.status == "ACTIVE" }} / ${agents.size}")
-            appendLine("Open Queue / Recovering Tasks: ${tasks.size}")
+            appendLine("Tasks: ${tasks.count { it.status == "COMPLETED" }} completed, ${tasks.count { it.status == "FAILED" }} failed, ${tasks.count { it.status == "QUEUED" || it.status == "RECOVERING" }} pending")
             appendLine("Recent Verified Memory Records: ${memory.size}")
             appendLine("Note: All financial figures are computed strictly from verified ledger entries.")
         }

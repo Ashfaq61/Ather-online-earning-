@@ -143,7 +143,12 @@ data class ApiSlotEntity(
     val lastTestLatencyMs: Long = 0L,
     val requestsCount: Int = 0,
     val estimatedCostUsd: Double = 0.0,
-    val secretAlias: String
+    val secretAlias: String,
+    val lastSuccessAtMs: Long = 0L,
+    val lastErrorDetail: String = "",
+    val successCount: Int = 0,
+    val errorCount: Int = 0,
+    val discoveredModelsSummary: String = ""
 )
 
 @Entity(tableName = "tool_registry")

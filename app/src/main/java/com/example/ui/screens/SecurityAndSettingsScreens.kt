@@ -251,18 +251,25 @@ fun SecurityCenterScreen(
     }
 }
 
+@androidx.compose.foundation.layout.ExperimentalLayoutApi
 @Composable
 fun SettingsApiCenterScreen(
     apiSlots: List<ApiSlotEntity>,
     testResults: Map<String, ProviderTestResult>,
+    discoveredModelsBySlot: Map<String, List<com.example.ai.DiscoveredModel>>,
+    fallbackHistory: List<com.example.ai.FallbackEvent>,
     settings: AetherSettings,
     cloudStatus: CloudStatusResponse,
     paperclipStatus: PaperclipStatusDto,
     getMaskedKey: (String) -> String,
     getMaskedPaperclipToken: () -> String,
+    analyzeOllamaUrl: (String) -> com.example.ai.OllamaHostMode,
     onSaveSlot: (String?, String, AiProviderType, String, String, String, Boolean, Boolean, Int) -> Unit,
     onDeleteSlot: (ApiSlotEntity) -> Unit,
     onTestSlot: (ApiSlotEntity) -> Unit,
+    onDiscoverSlotModels: (ApiSlotEntity) -> Unit,
+    onSelectSlotModel: (ApiSlotEntity, String) -> Unit,
+    onSetPrimarySlot: (String) -> Unit,
     onSaveCloudUrl: (String) -> Unit,
     onCheckCloudHealth: () -> Unit,
     onSavePaperclipConfig: (String, Int, String) -> Unit,
@@ -273,6 +280,7 @@ fun SettingsApiCenterScreen(
 ) {
     var editingSlot by remember { mutableStateOf<ApiSlotEntity?>(null) }
     var showAddSlot by remember { mutableStateOf(false) }
+    var modelPickerSlot by remember { mutableStateOf<ApiSlotEntity?>(null) }
     var cloudUrlInput by remember(settings.cloudBackendUrl) { mutableStateOf(settings.cloudBackendUrl) }
     var paperclipTokenInput by remember { mutableStateOf("") }
     var paperclipBudgetInput by remember(settings.paperclipBudgetMonthlyCents) { mutableStateOf(settings.paperclipBudgetMonthlyCents.toString()) }
@@ -280,6 +288,14 @@ fun SettingsApiCenterScreen(
     var otlpUrlInput by remember(settings.telemetryOtlpUrl) { mutableStateOf(settings.telemetryOtlpUrl) }
     var spendLimitInput by remember(settings.monthlySpendLimitUsd) { mutableStateOf(settings.monthlySpendLimitUsd.toString()) }
     var localOllamaFallback by remember(settings.preferLocalOllamaFallback) { mutableStateOf(settings.preferLocalOllamaFallback) }
+
+    val totalRequests = apiSlots.sumOf { it.requestsCount }
+    val totalSuccess = apiSlots.sumOf { it.successCount }
+    val totalErrors = apiSlots.sumOf { it.errorCount }
+    val totalCostUsd = apiSlots.sumOf { it.estimatedCostUsd }
+    val onlineCount = apiSlots.count { it.isEnabled && it.lastTestStatus == "ONLINE" }
+    val primarySlot = apiSlots.firstOrNull { it.id == settings.activePrimarySlotId } ?: apiSlots.firstOrNull { it.isEnabled }
+    val dateFmt = remember { java.text.SimpleDateFormat("MMM dd HH:mm:ss", java.util.Locale.US) }
 
     Scaffold(
         containerColor = ObsidianBlack,
@@ -303,23 +319,34 @@ fun SettingsApiCenterScreen(
         ) {
             item {
                 AetherPanelCard(borderColor = ElectricCyan) {
-                    Text("AI Model & API Configuration Center", style = MaterialTheme.typography.titleLarge, color = ElectricCyan)
+                    Text("Direct AI Provider Hub & Health Dashboard", style = MaterialTheme.typography.titleLarge, color = ElectricCyan)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Credentials are encrypted via Android Keystore (AES-256-GCM) and never logged. Supports OpenRouter, Groq, Hugging Face, LiteLLM/OpenAI, and Ollama.",
+                        text = "Firebase-free direct routing encrypted via Android Keystore (AES-256-GCM). Supports Gemini Direct, OpenRouter, Groq, DeepSeek, Hugging Face, LiteLLM/OpenAI, and self-hosted Ollama.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
                     Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Active Primary: ${primarySlot?.label ?: "Auto"} (${primarySlot?.modelId ?: "None"})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = EmeraldVerified
+                    )
+                    Text(
+                        text = "Health: $onlineCount/${apiSlots.size} online • Requests: $totalRequests ($totalSuccess ok / $totalErrors err) • Total Est. Cost: $${"%.4f".format(totalCostUsd)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                    Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Prioritize Free-Tier Models", style = MaterialTheme.typography.bodyMedium)
+                        Text("Prioritize Verified Free-Tier Models", style = MaterialTheme.typography.bodyMedium)
                         Switch(
                             checked = settings.prioritizeFreeModels,
                             onCheckedChange = { onUpdateRouting(settings.pakistanFocusEnabled, settings.autoFailoverEnabled, it) }
                         )
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Automatic Provider Failover", style = MaterialTheme.typography.bodyMedium)
+                        Text("Automatic Multi-Provider Failover", style = MaterialTheme.typography.bodyMedium)
                         Switch(
                             checked = settings.autoFailoverEnabled,
                             onCheckedChange = { onUpdateRouting(settings.pakistanFocusEnabled, it, settings.prioritizeFreeModels) }
@@ -337,34 +364,110 @@ fun SettingsApiCenterScreen(
 
             items(apiSlots, key = { it.id }) { slot ->
                 val testRes = testResults[slot.id]
+                val discovered = discoveredModelsBySlot[slot.id].orEmpty()
+                val isPrimary = settings.activePrimarySlotId == slot.id
                 AetherPanelCard(borderColor = statusColor(slot.lastTestStatus)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(slot.label, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = if (isPrimary) "${slot.label} [PRIMARY]" else slot.label,
+                                style = MaterialTheme.typography.titleSmall
+                            )
                             Text("${slot.providerType} • ${slot.modelId}", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
                         }
                         StatusPill(slot.lastTestStatus, statusColor(slot.lastTestStatus))
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text("Endpoint: ${slot.baseUrl} • Calls: ${slot.requestsCount} • Est Cost: $${"%.4f".format(slot.estimatedCostUsd)}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                    Text(
+                        text = "Endpoint: ${slot.baseUrl}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                    Text(
+                        text = "Calls: ${slot.requestsCount} • OK: ${slot.successCount} • Errors: ${slot.errorCount} • Cost: $${"%.4f".format(slot.estimatedCostUsd)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                    if (slot.lastSuccessAtMs > 0L) {
+                        Text(
+                            text = "Last Success: ${dateFmt.format(java.util.Date(slot.lastSuccessAtMs))} (${slot.lastTestLatencyMs}ms)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EmeraldVerified
+                        )
+                    }
+                    if (slot.providerType == AiProviderType.OLLAMA.name) {
+                        val mode = analyzeOllamaUrl(slot.baseUrl)
+                        Text(
+                            text = "Ollama Mode: ${mode.label} — ${mode.guidance}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmberWarning
+                        )
+                    }
                     if (slot.secretAlias.isNotBlank()) {
                         Text("Keystore Secret: ${getMaskedKey(slot.secretAlias)}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                     }
-                    testRes?.let {
+                    if (slot.lastErrorDetail.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
-                        Text(it.details, style = MaterialTheme.typography.bodySmall, color = if (it.success) EmeraldVerified else AmberWarning)
+                        Text("Last Diagnostic: ${slot.lastErrorDetail}", style = MaterialTheme.typography.bodySmall, color = CrimsonAlert)
+                    } else {
+                        testRes?.let {
+                            Spacer(Modifier.height(4.dp))
+                            Text(it.details, style = MaterialTheme.typography.bodySmall, color = if (it.success) EmeraldVerified else AmberWarning)
+                        }
+                    }
+                    if (discovered.isNotEmpty() || slot.discoveredModelsSummary.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = if (discovered.isNotEmpty()) {
+                                "Discovered (${discovered.size}): ${discovered.take(4).joinToString { it.id }}"
+                            } else {
+                                "Cached Models: ${slot.discoveredModelsSummary}"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SovereignViolet
+                        )
                     }
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         OutlinedButton(
                             onClick = { onTestSlot(slot) },
                             modifier = Modifier.testTag("test_slot_${slot.id}")
                         ) { Text("Test") }
+                        OutlinedButton(
+                            onClick = {
+                                onDiscoverSlotModels(slot)
+                                modelPickerSlot = slot
+                            },
+                            modifier = Modifier.testTag("discover_slot_${slot.id}")
+                        ) { Text("Discover Models") }
+                        if (!isPrimary) {
+                            OutlinedButton(
+                                onClick = { onSetPrimarySlot(slot.id) },
+                                modifier = Modifier.testTag("set_primary_${slot.id}")
+                            ) { Text("Set Primary") }
+                        }
                         OutlinedButton(onClick = { editingSlot = slot }) { Text("Edit / Key") }
-                        if (slot.providerType != AiProviderType.GEMINI_FIREBASE.name) {
-                            IconButton(onClick = { onDeleteSlot(slot) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Delete slot", tint = CrimsonAlert)
-                            }
+                        IconButton(onClick = { onDeleteSlot(slot) }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete slot", tint = CrimsonAlert)
+                        }
+                    }
+                }
+            }
+
+            if (fallbackHistory.isNotEmpty()) {
+                item {
+                    AetherPanelCard(borderColor = AmberWarning) {
+                        Text("Automatic Failover History (${fallbackHistory.size})", style = MaterialTheme.typography.titleMedium, color = AmberWarning)
+                        Spacer(Modifier.height(6.dp))
+                        fallbackHistory.take(8).forEach { ev ->
+                            Text(
+                                text = "• ${dateFmt.format(java.util.Date(ev.timestampMs))}: ${ev.fromProviderLabel} -> ${ev.toProviderLabel} (${ev.reason})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
                         }
                     }
                 }
@@ -463,7 +566,7 @@ fun SettingsApiCenterScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text("Default Adapter Runtime", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(
                             PaperclipAdapterType.OPENROUTER_WORKER,
                             PaperclipAdapterType.GROQ_WORKER,
@@ -500,11 +603,48 @@ fun SettingsApiCenterScreen(
         }
     }
 
+    modelPickerSlot?.let { slot ->
+        val models = discoveredModelsBySlot[slot.id].orEmpty()
+        AlertDialog(
+            onDismissRequest = { modelPickerSlot = null },
+            title = { Text("Discovered Models • ${slot.label}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (models.isEmpty()) {
+                        Text(
+                            text = slot.lastErrorDetail.ifBlank { "Querying live model catalog or tap 'Discover Models' after saving a valid API key / Ollama URL." },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    } else {
+                        models.take(15).forEach { m ->
+                            OutlinedButton(
+                                onClick = {
+                                    onSelectSlotModel(slot, m.id)
+                                    modelPickerSlot = null
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "${m.id} (${if (m.isVerifiedFree) "FREE" else "PAID"} • ${m.pricingNote})",
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { modelPickerSlot = null }) { Text("Close") }
+            }
+        )
+    }
+
     if (showAddSlot || editingSlot != null) {
         val existing = editingSlot
         var providerType by remember(existing) {
             mutableStateOf(
-                existing?.let { runCatching { AiProviderType.valueOf(it.providerType) }.getOrNull() }
+                existing?.let { AiProviderType.fromStoredName(it.providerType) }
                     ?: AiProviderType.OPENROUTER
             )
         }
@@ -520,12 +660,12 @@ fun SettingsApiCenterScreen(
                 showAddSlot = false
                 editingSlot = null
             },
-            title = { Text(if (existing == null) "Add AI Provider Slot" else "Edit ${existing.label}") },
+            title = { Text(if (existing == null) "Add Direct AI Provider Slot" else "Edit ${existing.label}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (existing == null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf(AiProviderType.OPENROUTER, AiProviderType.GROQ, AiProviderType.HUGGINGFACE, AiProviderType.OLLAMA, AiProviderType.OPENAI_COMPAT).forEach { p ->
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            AiProviderType.entries.forEach { p ->
                                 FilterChip(
                                     selected = providerType == p,
                                     onClick = {
@@ -535,22 +675,38 @@ fun SettingsApiCenterScreen(
                                         modelId = p.defaultModel
                                         isFree = p.supportsFreeTier
                                     },
-                                    label = { Text(p.name.take(5)) }
+                                    label = { Text(p.name.take(9)) }
                                 )
                             }
                         }
                     }
                     OutlinedTextField(label, { label = it }, label = { Text("Slot Label") })
                     OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text("Endpoint URL") })
-                    OutlinedTextField(modelId, { modelId = it }, label = { Text("Model ID") })
-                    if (providerType != AiProviderType.GEMINI_FIREBASE) {
-                        OutlinedTextField(
-                            value = keyInput,
-                            onValueChange = { keyInput = it },
-                            label = { Text(if (existing == null) "API Key (encrypted in Keystore)" else "New API Key (leave blank to keep existing)") },
-                            visualTransformation = PasswordVisualTransformation()
-                        )
+                    if (providerType == AiProviderType.OLLAMA) {
+                        val mode = analyzeOllamaUrl(baseUrl)
+                        Text("${mode.label}: ${mode.guidance}", style = MaterialTheme.typography.labelSmall, color = AmberWarning)
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            OutlinedButton(onClick = { baseUrl = "http://192.168.1.10:11434/api/chat" }) { Text("LAN IP") }
+                            OutlinedButton(onClick = { baseUrl = "http://10.0.2.2:11434/api/chat" }) { Text("Emulator") }
+                            OutlinedButton(onClick = { baseUrl = "http://127.0.0.1:11434/api/chat" }) { Text("Phone Local") }
+                            OutlinedButton(onClick = { baseUrl = "https://ollama.example.com/api/chat" }) { Text("Remote HTTPS") }
+                        }
                     }
+                    OutlinedTextField(modelId, { modelId = it }, label = { Text("Model ID") })
+                    OutlinedTextField(
+                        value = keyInput,
+                        onValueChange = { keyInput = it },
+                        label = {
+                            Text(
+                                when {
+                                    !providerType.requiresApiKey -> "Optional Bearer Token (Ollama proxy auth)"
+                                    existing == null -> "API Key (encrypted in Keystore)"
+                                    else -> "New API Key (leave blank to keep existing)"
+                                }
+                            )
+                        },
+                        visualTransformation = PasswordVisualTransformation()
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = isFree, onCheckedChange = { isFree = it })
                         Text("Free-tier model")

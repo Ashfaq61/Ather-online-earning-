@@ -13,11 +13,16 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
+interface SecretStore {
+    fun getSecret(alias: String): String?
+    fun hasSecret(alias: String): Boolean
+}
+
 /**
  * Encrypts and stores API keys and credentials using Android Keystore AES-256-GCM.
  * Never logs secrets or persists plaintext keys in SharedPreferences/Room.
  */
-class KeystoreVault(private val context: Context) : BackupPayloadCipher {
+class KeystoreVault(private val context: Context) : SecretStore, BackupPayloadCipher {
 
     private val prefs by lazy {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -33,7 +38,7 @@ class KeystoreVault(private val context: Context) : BackupPayloadCipher {
         prefs.edit().putString(alias, encrypted).apply()
     }
 
-    fun getSecret(alias: String): String? {
+    override fun getSecret(alias: String): String? {
         if (alias.isBlank()) return null
         val payload = prefs.getString(alias, null) ?: return null
         return runCatching {
@@ -41,7 +46,7 @@ class KeystoreVault(private val context: Context) : BackupPayloadCipher {
         }.getOrNull()
     }
 
-    fun hasSecret(alias: String): Boolean {
+    override fun hasSecret(alias: String): Boolean {
         return !prefs.getString(alias, null).isNullOrBlank()
     }
 

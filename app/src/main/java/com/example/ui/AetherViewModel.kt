@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.AetherApplication
 import com.example.ai.AiCompletionResult
 import com.example.ai.AiProviderType
+import com.example.ai.DiscoveredModel
+import com.example.ai.FallbackEvent
+import com.example.ai.OllamaHostMode
 import com.example.ai.ProviderTestResult
 import com.example.ai.TaskComplexity
 import com.example.automation.android.AetherForegroundService
@@ -185,6 +188,10 @@ class AetherViewModel @JvmOverloads constructor(
     val mcpTools: List<McpToolDescriptor> = mcpBus.authorizedMcpTools
 
     val paperclipOverview: StateFlow<PaperclipOverview> = paperclipCoordinator.overview
+
+    val discoveredModelsBySlot: StateFlow<Map<String, List<DiscoveredModel>>> = ai.discoveredModelsBySlot
+
+    val fallbackHistory: StateFlow<List<FallbackEvent>> = ai.fallbackHistory
 
     init {
         refreshResourceSnapshot()
@@ -436,25 +443,23 @@ class AetherViewModel @JvmOverloads constructor(
 
             when (result) {
                 is AiCompletionResult.LiveSuccess -> {
+                    val agentTag = if (result.usedFallback) {
+                        "AETHER CEO (${result.providerLabel} • Failover)"
+                    } else {
+                        "AETHER CEO (${result.providerLabel})"
+                    }
+                    val body = if (result.usedFallback && !result.fallbackFromLabel.isNullOrBlank()) {
+                        "[Auto-failover from ${result.fallbackFromLabel}: ${result.fallbackReason}]\n\n${result.content}"
+                    } else {
+                        result.content
+                    }
                     dao.insertChatMessage(
                         ChatMessageEntity(
                             id = UUID.randomUUID().toString(),
                             sender = "CEO",
-                            agentName = "AETHER CEO (${result.providerLabel})",
-                            content = result.content,
+                            agentName = agentTag,
+                            content = body,
                             modelUsed = result.modelId
-                        )
-                    )
-                }
-                is AiCompletionResult.FirebaseNoticePlaceholder -> {
-                    dao.insertChatMessage(
-                        ChatMessageEntity(
-                            id = UUID.randomUUID().toString(),
-                            sender = "CEO",
-                            agentName = "AETHER CEO",
-                            content = result.sampleContent,
-                            modelUsed = result.modelId,
-                            isNotice = true
                         )
                     )
                 }
@@ -463,8 +468,8 @@ class AetherViewModel @JvmOverloads constructor(
                         ChatMessageEntity(
                             id = UUID.randomUUID().toString(),
                             sender = "SYSTEM_NOTICE",
-                            agentName = "AI Router",
-                            content = "Inference failed: ${result.errorMessage}",
+                            agentName = "AI Router (${result.statusTag})",
+                            content = "${result.errorMessage}\n${result.hint}".trim(),
                             modelUsed = "none",
                             isNotice = true
                         )
@@ -670,6 +675,30 @@ class AetherViewModel @JvmOverloads constructor(
         }
     }
 
+    fun verifyPlatformUrl(platform: PlatformEntity) {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val probe = researchClient.verifyOfficialPlatformUrl(platform.officialUrl)
+            val newStatus = when {
+                !probe.reachable -> platform.verificationStatus
+                platform.verificationStatus == "RESTRICTED" -> "RESTRICTED"
+                else -> "VERIFIED_ELIGIBLE"
+            }
+            dao.upsertPlatform(
+                platform.copy(
+                    verificationStatus = newStatus,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    bannerMessage = "${platform.name}: ${probe.details}"
+                )
+            }
+        }
+    }
+
     fun addDigitalProduct(title: String, category: String, description: String, priceUsd: Double) {
         if (title.isBlank()) return
         viewModelScope.launch {
@@ -823,11 +852,15 @@ class AetherViewModel @JvmOverloads constructor(
         if (label.isBlank() || modelId.isBlank()) return
         viewModelScope.launch {
             val id = existingId ?: "slot_${UUID.randomUUID().toString().take(8)}"
-            val alias = if (providerType.requiresApiKey || apiKeyPlaintext.isNotBlank()) "api_key_$id" else ""
+            val existing = apiSlots.value.firstOrNull { it.id == id }
+            val alias = if (providerType.requiresApiKey || apiKeyPlaintext.isNotBlank()) {
+                existing?.secretAlias?.ifBlank { "api_key_$id" } ?: "api_key_$id"
+            } else ""
             if (apiKeyPlaintext.isNotBlank() && alias.isNotBlank()) {
                 vault.saveSecret(alias, apiKeyPlaintext.trim())
             }
-            val slot = ApiSlotEntity(
+            val keyReady = !providerType.requiresApiKey || (alias.isNotBlank() && vault.hasSecret(alias))
+            val slot = (existing ?: ApiSlotEntity(
                 id = id,
                 label = label.trim(),
                 providerType = providerType.name,
@@ -836,12 +869,21 @@ class AetherViewModel @JvmOverloads constructor(
                 priorityOrder = priorityOrder,
                 isFreeTier = isFreeTier,
                 isEnabled = isEnabled,
-                lastTestStatus = if (providerType == AiProviderType.GEMINI_FIREBASE) "FIREBASE_REQUIRED"
-                else if (alias.isNotBlank() && vault.hasSecret(alias)) "KEY_SAVED" else "NOT_TESTED",
+                secretAlias = alias
+            )).copy(
+                label = label.trim(),
+                providerType = providerType.name,
+                baseUrl = baseUrl.trim().ifBlank { providerType.defaultBaseUrl },
+                modelId = modelId.trim(),
+                priorityOrder = priorityOrder,
+                isFreeTier = isFreeTier,
+                isEnabled = isEnabled,
+                lastTestStatus = if (!keyReady) "KEY_NOT_CONFIGURED" else "NOT_TESTED",
+                lastErrorDetail = "",
                 secretAlias = alias
             )
             dao.upsertApiSlot(slot)
-            _transient.update { it.copy(bannerMessage = "Saved API slot '${slot.label}' in Keystore.") }
+            _transient.update { it.copy(bannerMessage = "Saved API slot '${slot.label}' cleanly.") }
         }
     }
 
@@ -857,15 +899,51 @@ class AetherViewModel @JvmOverloads constructor(
 
     fun testApiSlot(slot: ApiSlotEntity) {
         viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
             val res = ai.testSlot(slot)
             _transient.update {
                 it.copy(
+                    isBusy = false,
                     apiTestResults = it.apiTestResults + (slot.id to res),
                     bannerMessage = "${slot.label}: ${res.statusLabel}"
                 )
             }
         }
     }
+
+    fun discoverSlotModels(slot: ApiSlotEntity) {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val disc = ai.discoverModelsForSlot(slot)
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    bannerMessage = if (disc.success) {
+                        "${slot.label}: Discovered ${disc.models.size} verified chat models."
+                    } else {
+                        "${slot.label} discovery (${disc.statusTag}): ${disc.errorDetail}"
+                    }
+                )
+            }
+        }
+    }
+
+    fun selectSlotModel(slot: ApiSlotEntity, newModelId: String) {
+        if (newModelId.isBlank()) return
+        viewModelScope.launch {
+            dao.upsertApiSlot(slot.copy(modelId = newModelId.trim(), lastTestStatus = "NOT_TESTED"))
+            _transient.update { it.copy(bannerMessage = "${slot.label} switched to $newModelId.") }
+        }
+    }
+
+    fun setActivePrimarySlot(slotId: String) {
+        viewModelScope.launch {
+            settingsStore.updateActivePrimarySlot(slotId)
+            _transient.update { it.copy(bannerMessage = "Updated active primary AI provider.") }
+        }
+    }
+
+    fun analyzeOllamaUrl(url: String): OllamaHostMode = ai.analyzeOllamaUrl(url)
 
     fun getMaskedKeyPreview(alias: String): String = vault.maskedPreview(alias)
 

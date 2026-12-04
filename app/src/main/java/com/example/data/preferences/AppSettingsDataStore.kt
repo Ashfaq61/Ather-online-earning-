@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -24,7 +25,8 @@ data class AetherSettings(
     val ceoDirective: String = "Discover verified, Pakistan-eligible AI & software earning opportunities with zero policy risk.",
     val paperclipEnabled: Boolean = true,
     val paperclipBudgetMonthlyCents: Int = 5000,
-    val paperclipDefaultAdapter: String = "OPENROUTER_WORKER"
+    val paperclipDefaultAdapter: String = "OPENROUTER_WORKER",
+    val activePrimarySlotId: String = ""
 )
 
 class AppSettingsDataStore(private val context: Context) {
@@ -40,8 +42,9 @@ class AppSettingsDataStore(private val context: Context) {
         val SPEND_LIMIT = doublePreferencesKey("spend_limit_usd")
         val CEO_DIRECTIVE = stringPreferencesKey("ceo_directive")
         val PAPERCLIP_ENABLED = booleanPreferencesKey("paperclip_enabled")
-        val PAPERCLIP_BUDGET_CENTS = androidx.datastore.preferences.core.intPreferencesKey("paperclip_budget_cents")
+        val PAPERCLIP_BUDGET_CENTS = intPreferencesKey("paperclip_budget_cents")
         val PAPERCLIP_ADAPTER = stringPreferencesKey("paperclip_adapter")
+        val ACTIVE_PRIMARY_SLOT_ID = stringPreferencesKey("active_primary_slot_id")
     }
 
     val settingsFlow: Flow<AetherSettings> = context.applicationContext.dataStore.data.map { prefs ->
@@ -59,7 +62,8 @@ class AppSettingsDataStore(private val context: Context) {
                 ?: "Discover verified, Pakistan-eligible AI & software earning opportunities with zero policy risk.",
             paperclipEnabled = prefs[Keys.PAPERCLIP_ENABLED] ?: true,
             paperclipBudgetMonthlyCents = prefs[Keys.PAPERCLIP_BUDGET_CENTS] ?: 5000,
-            paperclipDefaultAdapter = prefs[Keys.PAPERCLIP_ADAPTER] ?: "OPENROUTER_WORKER"
+            paperclipDefaultAdapter = prefs[Keys.PAPERCLIP_ADAPTER] ?: "OPENROUTER_WORKER",
+            activePrimarySlotId = prefs[Keys.ACTIVE_PRIMARY_SLOT_ID].orEmpty()
         )
     }
 
@@ -101,6 +105,10 @@ class AppSettingsDataStore(private val context: Context) {
 
     suspend fun updateCeoDirective(directive: String) {
         context.applicationContext.dataStore.edit { it[Keys.CEO_DIRECTIVE] = directive }
+    }
+
+    suspend fun updateActivePrimarySlot(slotId: String) {
+        context.applicationContext.dataStore.edit { it[Keys.ACTIVE_PRIMARY_SLOT_ID] = slotId.trim() }
     }
 
     suspend fun updatePaperclipSettings(enabled: Boolean, budgetMonthlyCents: Int, defaultAdapter: String) {

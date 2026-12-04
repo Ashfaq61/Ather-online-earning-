@@ -1,5 +1,6 @@
 package com.example.automation.android
 
+import android.graphics.Bitmap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -10,7 +11,8 @@ data class UiNodeSummary(
     val text: String,
     val isClickable: Boolean,
     val isEditable: Boolean,
-    val isScrollable: Boolean
+    val isScrollable: Boolean,
+    val boundsSummary: String = ""
 )
 
 data class NotificationEventSummary(
@@ -26,6 +28,9 @@ data class AndroidAutomationState(
     val automationArmedByUser: Boolean = false,
     val currentPackageName: String = "None",
     val visibleNodes: List<UiNodeSummary> = emptyList(),
+    val screenTextPreview: String = "",
+    val securityBarrierDetected: String? = null,
+    val lastScreenshotBitmap: Bitmap? = null,
     val recentNotifications: List<NotificationEventSummary> = emptyList(),
     val lastActionStatus: String = "Idle — awaiting user authorization"
 )
@@ -65,11 +70,27 @@ object AutomationTelemetryBus {
         }
     }
 
-    fun updateVisibleUiTree(packageName: String, nodes: List<UiNodeSummary>) {
+    fun updateVisibleUiTree(
+        packageName: String,
+        nodes: List<UiNodeSummary>,
+        screenTextPreview: String = "",
+        securityBarrierDetected: String? = null
+    ) {
         _state.update {
             it.copy(
                 currentPackageName = packageName,
-                visibleNodes = nodes.take(30)
+                visibleNodes = nodes.take(35),
+                screenTextPreview = screenTextPreview.take(1500),
+                securityBarrierDetected = securityBarrierDetected
+            )
+        }
+    }
+
+    fun updateScreenshotBitmap(bitmap: Bitmap?, statusMessage: String) {
+        _state.update {
+            it.copy(
+                lastScreenshotBitmap = bitmap,
+                lastActionStatus = statusMessage
             )
         }
     }
