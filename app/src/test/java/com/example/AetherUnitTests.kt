@@ -49,19 +49,27 @@ import com.example.protocol.McpAndA2aBus
 import com.example.quality.AgentBenchmarkRunner
 import com.example.sandbox.DevSandboxManager
 import com.example.ui.navigation.AetherDestination
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -74,9 +82,25 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AetherUnitTests {
+
+    private val testDispatcher = StandardTestDispatcher()
+    private var activeCoordinator: PaperclipCoordinator? = null
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        activeCoordinator?.scope?.cancel()
+        activeCoordinator = null
+        Dispatchers.resetMain()
+    }
 
     @Test
     fun `navigation exposes all 15 required Aether AI modules`() {
@@ -582,14 +606,15 @@ class AetherUnitTests {
     }
 
     @Test
-    fun `paperclip coordinator enforces HTTPS endpoints and CEO hierarchy`() = runTest {
+    fun `paperclip coordinator enforces HTTPS endpoints and CEO hierarchy`() = runTest(testDispatcher) {
         assertTrue(PaperclipEngineClient.isValidPrivateEndpoint("https://aether.private.example"))
         assertTrue(PaperclipEngineClient.isValidPrivateEndpoint("http://127.0.0.1:8080"))
         assertFalse(PaperclipEngineClient.isValidPrivateEndpoint("http://unencrypted-public.example.com"))
         assertFalse(PaperclipEngineClient.isValidPrivateEndpoint("javascript:alert(1)"))
 
         val dao = InMemoryAetherDao()
-        val coordinator = PaperclipCoordinator(dao, PaperclipEngineClient())
+        val coordinator = PaperclipCoordinator(dao, PaperclipEngineClient(), backgroundScope).also { activeCoordinator = it }
+        advanceUntilIdle()
         val overview = coordinator.overview.value
 
         assertEquals(9, overview.agents.size)
@@ -601,9 +626,10 @@ class AetherUnitTests {
     }
 
     @Test
-    fun `paperclip coordinator enforces atomic issue checkout and hard monthly budget cap`() = runTest {
+    fun `paperclip coordinator enforces atomic issue checkout and hard monthly budget cap`() = runTest(testDispatcher) {
         val dao = InMemoryAetherDao()
-        val coordinator = PaperclipCoordinator(dao, PaperclipEngineClient())
+        val coordinator = PaperclipCoordinator(dao, PaperclipEngineClient(), backgroundScope).also { activeCoordinator = it }
+        advanceUntilIdle()
 
         val created = coordinator.createIssueAndOptionalHeartbeat(
             title = "Audit Upwork Payoneer Rails",
@@ -616,6 +642,7 @@ class AetherUnitTests {
             cloudBaseUrl = "",
             bearerToken = null
         ).getOrThrow()
+        advanceUntilIdle()
 
         val firstClaim = coordinator.atomicCheckoutIssue(created.id, "agent_research")
         assertTrue(firstClaim.isSuccess)
@@ -625,6 +652,8 @@ class AetherUnitTests {
         assertTrue(secondClaim.isFailure)
 
         coordinator.updateBudgetCap(budgetMonthlyCents = 4, cloudBaseUrl = "", bearerToken = null)
+        advanceUntilIdle()
+
         val hb1 = coordinator.executeLocalHeartbeat("agent_ceo", null, emergencyStopActive = false, estimatedCostCents = 2)
         assertEquals("COMPLETED", hb1.status)
         val hb2 = coordinator.executeLocalHeartbeat("agent_ceo", null, emergencyStopActive = false, estimatedCostCents = 2)
@@ -635,14 +664,18 @@ class AetherUnitTests {
         assertEquals("BLOCKED_BUDGET", hb3.status)
 
         coordinator.updateBudgetCap(budgetMonthlyCents = 2000, cloudBaseUrl = "", bearerToken = null)
+        advanceUntilIdle()
+
         val hb4 = coordinator.executeLocalHeartbeat("agent_ceo", null, emergencyStopActive = false, estimatedCostCents = 2)
         assertEquals("COMPLETED", hb4.status)
+        advanceUntilIdle()
     }
 
     @Test
-    fun `paperclip coordinator blocks emergency stop and policy-violating issues`() = runTest {
+    fun `paperclip coordinator blocks emergency stop and policy-violating issues`() = runTest(testDispatcher) {
         val dao = InMemoryAetherDao()
-        val coordinator = PaperclipCoordinator(dao, PaperclipEngineClient())
+        val coordinator = PaperclipCoordinator(dao, PaperclipEngineClient(), backgroundScope).also { activeCoordinator = it }
+        advanceUntilIdle()
 
         val blockedIssue = coordinator.createIssueAndOptionalHeartbeat(
             title = "Bypass captcha on platform",
@@ -658,8 +691,11 @@ class AetherUnitTests {
         assertTrue(blockedIssue.isFailure)
 
         coordinator.pauseAllForEmergencyStop()
+        advanceUntilIdle()
+
         val stoppedHb = coordinator.executeLocalHeartbeat("agent_ceo", null, emergencyStopActive = true)
         assertEquals("BLOCKED_POLICY", stoppedHb.status)
+        advanceUntilIdle()
     }
 
     private fun buildJsonResponse(req: okhttp3.Request, code: Int, jsonBody: String): Response {

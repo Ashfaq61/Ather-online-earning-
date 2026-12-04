@@ -6,6 +6,9 @@ import com.example.core.security.PromptInjectionFirewall
 import com.example.data.local.AetherDao
 import com.example.data.local.AgentEntity
 import com.example.data.local.AuditLogEntity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,7 +24,8 @@ import java.util.UUID
  */
 class PaperclipCoordinator(
     private val dao: AetherDao,
-    private val client: PaperclipEngineClient
+    private val client: PaperclipEngineClient,
+    val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 ) {
     private val mutex = Mutex()
 
