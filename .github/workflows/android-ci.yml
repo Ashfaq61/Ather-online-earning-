@@ -34,10 +34,12 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
-      - run: corepack enable && corepack prepare pnpm@9.15.4 --activate
       - uses: actions/setup-node@v4
         with:
           node-version: "24.11.0"
-      - run: pnpm install --no-frozen-lockfile
-      - run: npx tsc --noEmit
-      - run: node --test test/server.test.mjs test/paperclip.test.mjs
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit -p ./tsconfig.json
+      - run: npm run build
+      - run: npm test

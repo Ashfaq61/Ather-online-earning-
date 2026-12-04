@@ -161,12 +161,12 @@ test("Paperclip Emergency Stop halts heartbeats and source contains zero Firebas
   assert.equal(halted.status, "BLOCKED_POLICY");
   assert.equal(gov.agents.get("agent_ceo").status, "PAUSED_ESTOP");
 
-  const paperclipDir = path.resolve(process.cwd(), "backend/src/paperclip");
+  const paperclipDir = new URL("../src/paperclip", import.meta.url);
   const files = fs.readdirSync(paperclipDir);
   assert.ok(files.includes("PaperclipBridgeService.ts"));
   assert.ok(files.includes("PaperclipClient.ts"));
   for (const f of files) {
-    const src = fs.readFileSync(path.join(paperclipDir, f), "utf8").toLowerCase();
+    const src = fs.readFileSync(new URL(`../src/paperclip/${f}`, import.meta.url), "utf8").toLowerCase();
     assert.equal(/(from\s+["']firebase|require\(["']firebase|firebase-admin)/.test(src), false, `Unexpected firebase import in ${f}`);
   }
 });

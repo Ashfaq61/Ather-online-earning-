@@ -1,16 +1,15 @@
 FROM node:24.11-alpine
 
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@9.15.4 --activate
 
-COPY package.json ./
-RUN pnpm install --prod=false
+COPY package.json package-lock.json ./
+RUN npm ci
 
 COPY tsconfig.json ./
 COPY src ./src
 COPY sql ./sql
 
-RUN pnpm run build
+RUN npm run build
 
 EXPOSE 8080
 CMD ["node", "dist/server.js"]
