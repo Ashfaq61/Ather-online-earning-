@@ -26,22 +26,74 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Set up Gradle Cache
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Make Gradle Wrapper Executable
-        run: chmod +x gradlew
-
-      - name: Detect Android Application Module & Validate Gradle Config
+      - name: Locate Android Project Root & Module
         id: detect
         run: |
-          MODULE=$(grep -E "include\(" settings.gradle.kts | head -n1 | sed -E 's/.*include\(["'\'':]+([^"'\'')]+).*/\1/' | tr -d ':' || true)
-          if [ -z "$MODULE" ]; then MODULE="app"; fi
+          if [ -f "settings.gradle.kts" ] || [ -f "settings.gradle" ]; then
+            ANDROID_ROOT="."
+          else
+            SETTINGS_FILE=$(find . -maxdepth 3 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -n1 || true)
+            if [ -z "$SETTINGS_FILE" ]; then
+              echo "ERROR: Could not locate settings.gradle.kts or settings.gradle in repository."
+              exit 1
+            fi
+            ANDROID_ROOT=$(dirname "$SETTINGS_FILE")
+          fi
+          SETTINGS_PATH="${ANDROID_ROOT}/settings.gradle.kts"
+          if [ ! -f "$SETTINGS_PATH" ]; then
+            SETTINGS_PATH="${ANDROID_ROOT}/settings.gradle"
+          fi
+          MODULE=$(grep -E "include\(" "$SETTINGS_PATH" | head -n1 | sed -E 's/.*include\(["'\'':]+([^"'\'')]+).*/\1/' | tr -d ':' || true)
+          if [ -z "$MODULE" ]; then
+            MODULE="app"
+          fi
+          echo "android_root=$ANDROID_ROOT" >> "$GITHUB_OUTPUT"
           echo "module=$MODULE" >> "$GITHUB_OUTPUT"
-          echo "Detected Android module: $MODULE"
-          ./gradlew help --no-daemon
+          echo "Detected Android root: $ANDROID_ROOT | module: $MODULE"
+
+      - name: Set up Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-root-directory: ${{ steps.detect.outputs.android_root }}
+
+      - name: Verify Gradle Wrapper & Version
+        working-directory: ${{ steps.detect.outputs.android_root }}
+        run: |
+          for required in gradlew gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties; do
+            if [ ! -f "$required" ]; then
+              echo "ERROR: Missing Gradle wrapper file: $required"
+              exit 1
+            fi
+          done
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+          ./gradlew --version --no-daemon
+
+      - name: Ensure Ephemeral Debug Keystore for CI
+        working-directory: ${{ steps.detect.outputs.android_root }}
+        run: |
+          if [ ! -f "debug.keystore" ]; then
+            if [ -f "${HOME}/.android/debug.keystore" ]; then
+              cp "${HOME}/.android/debug.keystore" "debug.keystore"
+              echo "Copied standard Android SDK debug keystore to debug.keystore for CI."
+            else
+              keytool -genkeypair -v \
+                -keystore "debug.keystore" \
+                -storetype PKCS12 \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+              echo "Generated ephemeral PKCS12 debug.keystore for CI debug signing."
+            fi
+          fi
+          keytool -list -keystore "debug.keystore" -storepass android
 
       - name: Verify Firebase-Free Dependency Graph
+        working-directory: ${{ steps.detect.outputs.android_root }}
         run: |
           MOD="${{ steps.detect.outputs.module }}"
           if ./gradlew :${MOD}:dependencies --configuration debugRuntimeClasspath --no-daemon | grep -qiE "com\.google\.firebase|google-services"; then
@@ -51,22 +103,20 @@ jobs:
           echo "Verified zero Firebase dependencies in ${MOD}:debugRuntimeClasspath."
 
       - name: Run Unit & Robolectric Tests
+        working-directory: ${{ steps.detect.outputs.android_root }}
         run: |
           MOD="${{ steps.detect.outputs.module }}"
           ./gradlew :${MOD}:testDebugUnitTest --no-daemon
 
-      - name: Run Android Lint
-        run: |
-          MOD="${{ steps.detect.outputs.module }}"
-          ./gradlew :${MOD}:lintDebug --no-daemon || echo "Lint completed with non-fatal warnings"
-
       - name: Build Debug APK
+        working-directory: ${{ steps.detect.outputs.android_root }}
         run: |
           MOD="${{ steps.detect.outputs.module }}"
           ./gradlew clean :${MOD}:assembleDebug --no-daemon
 
-      - name: Verify Generated Debug APK
+      - name: Verify Generated Debug APK & Signing Certificate
         id: verify_apk
+        working-directory: ${{ steps.detect.outputs.android_root }}
         run: |
           MOD="${{ steps.detect.outputs.module }}"
           APK_PATH=$(find "${MOD}/build/outputs/apk/debug" -maxdepth 2 -name "*.apk" | head -n1)
@@ -74,22 +124,38 @@ jobs:
             echo "ERROR: Debug APK not found or empty!"
             exit 1
           fi
-          echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "apk_rel_path=$APK_PATH" >> "$GITHUB_OUTPUT"
           ls -lh "$APK_PATH"
+
           AAPT2=$(find "$ANDROID_HOME/build-tools" -name "aapt2" | sort -V | tail -n1)
-          if [ -n "$AAPT2" ]; then
-            "$AAPT2" dump badging "$APK_PATH" | head -n 5
+          if [ -z "$AAPT2" ]; then
+            echo "ERROR: aapt2 not found in ANDROID_HOME/build-tools"
+            exit 1
           fi
+          BADGING=$("$AAPT2" dump badging "$APK_PATH")
+          echo "$BADGING" | head -n 5
+          if ! echo "$BADGING" | grep -q "package: name='com.aistudio.aetherai.qxrmvk'"; then
+            echo "ERROR: Unexpected applicationId in Debug APK!"
+            exit 1
+          fi
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "ERROR: apksigner not found in ANDROID_HOME/build-tools"
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: aether-ai-debug-apk
-          path: ${{ steps.verify_apk.outputs.apk_path }}
+          path: ${{ steps.detect.outputs.android_root }}/${{ steps.verify_apk.outputs.apk_rel_path }}
           if-no-files-found: error
 
       - name: Build Signed Release APK (Only If Signing Secrets Exist)
         if: ${{ env.HAS_RELEASE_SIGNING == 'true' }}
+        working-directory: ${{ steps.detect.outputs.android_root }}
         env:
           HAS_RELEASE_SIGNING: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -109,7 +175,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: aether-ai-release-apk
-          path: ${{ steps.detect.outputs.module }}/build/outputs/apk/release/*.apk
+          path: ${{ steps.detect.outputs.android_root }}/${{ steps.detect.outputs.module }}/build/outputs/apk/release/*.apk
 
   paperclip-backend-verify:
     name: Paperclip Cloud Bridge TypeScript, Build & Tests
