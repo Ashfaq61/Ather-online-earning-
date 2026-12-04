@@ -1,0 +1,196 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface AetherDao {
+    // Agents
+    @Query("SELECT * FROM agents ORDER BY isCustomCreated ASC, department ASC")
+    fun observeAgents(): Flow<List<AgentEntity>>
+
+    @Query("SELECT * FROM agents")
+    suspend fun getAgentsOnce(): List<AgentEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgent(agent: AgentEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgents(agents: List<AgentEntity>)
+
+    // Tasks
+    @Query("SELECT * FROM tasks ORDER BY priority ASC, updatedAt DESC")
+    fun observeTasks(): Flow<List<TaskEntity>>
+
+    @Query("SELECT * FROM tasks WHERE status IN ('QUEUED', 'RUNNING', 'RECOVERING') ORDER BY priority ASC")
+    suspend fun getRunnableTasksOnce(): List<TaskEntity>
+
+    @Query("SELECT * FROM tasks")
+    suspend fun getAllTasksOnce(): List<TaskEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTask(task: TaskEntity)
+
+    @Query("UPDATE tasks SET status = 'PAUSED', updatedAt = :now WHERE status IN ('QUEUED', 'RUNNING', 'RECOVERING')")
+    suspend fun pauseActiveTasks(now: Long = System.currentTimeMillis()): Int
+
+    // Platforms
+    @Query("SELECT * FROM platforms ORDER BY acceptsPakistan DESC, name ASC")
+    fun observePlatforms(): Flow<List<PlatformEntity>>
+
+    @Query("SELECT * FROM platforms")
+    suspend fun getPlatformsOnce(): List<PlatformEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPlatform(platform: PlatformEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPlatforms(platforms: List<PlatformEntity>)
+
+    // Digital Products
+    @Query("SELECT * FROM digital_products ORDER BY createdAt DESC")
+    fun observeProducts(): Flow<List<DigitalProductEntity>>
+
+    @Query("SELECT * FROM digital_products")
+    suspend fun getProductsOnce(): List<DigitalProductEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProduct(product: DigitalProductEntity)
+
+    // Clients & Sales
+    @Query("SELECT * FROM client_leads ORDER BY updatedAt DESC")
+    fun observeClientLeads(): Flow<List<ClientLeadEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertClientLead(lead: ClientLeadEntity)
+
+    // Finance
+    @Query("SELECT * FROM finance_entries ORDER BY createdAt DESC")
+    fun observeFinanceEntries(): Flow<List<FinanceEntryEntity>>
+
+    @Query("SELECT * FROM finance_entries")
+    suspend fun getFinanceEntriesOnce(): List<FinanceEntryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFinanceEntry(entry: FinanceEntryEntity)
+
+    // Company Memory
+    @Query("SELECT * FROM memory_entries ORDER BY createdAt DESC")
+    fun observeMemory(): Flow<List<MemoryEntryEntity>>
+
+    @Query("SELECT * FROM memory_entries ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun getRecentMemoryOnce(limit: Int = 10): List<MemoryEntryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMemory(entry: MemoryEntryEntity)
+
+    // Approvals
+    @Query("SELECT * FROM approval_requests ORDER BY CASE WHEN status = 'PENDING' THEN 0 ELSE 1 END, createdAt DESC")
+    fun observeApprovals(): Flow<List<ApprovalRequestEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertApproval(request: ApprovalRequestEntity)
+
+    // Audit Log
+    @Query("SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT 200")
+    fun observeAuditLogs(): Flow<List<AuditLogEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAuditLog(log: AuditLogEntity)
+
+    // API Slots
+    @Query("SELECT * FROM api_slots ORDER BY priorityOrder ASC")
+    fun observeApiSlots(): Flow<List<ApiSlotEntity>>
+
+    @Query("SELECT * FROM api_slots WHERE isEnabled = 1 ORDER BY isFreeTier DESC, priorityOrder ASC")
+    suspend fun getEnabledApiSlotsOnce(): List<ApiSlotEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertApiSlot(slot: ApiSlotEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertApiSlots(slots: List<ApiSlotEntity>)
+
+    @Query("DELETE FROM api_slots WHERE id = :slotId")
+    suspend fun deleteApiSlot(slotId: String)
+
+    // Tool Registry
+    @Query("SELECT * FROM tool_registry ORDER BY createdAt DESC")
+    fun observeTools(): Flow<List<ToolRegistryEntity>>
+
+    @Query("SELECT * FROM tool_registry")
+    suspend fun getToolsOnce(): List<ToolRegistryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTool(tool: ToolRegistryEntity)
+
+    // Browser History
+    @Query("SELECT * FROM browser_history ORDER BY timestamp DESC LIMIT 100")
+    fun observeBrowserHistory(): Flow<List<BrowserHistoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBrowserHistory(entry: BrowserHistoryEntity)
+
+    // Chat
+    @Query("SELECT * FROM chat_messages ORDER BY timestamp ASC")
+    fun observeChatMessages(): Flow<List<ChatMessageEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertChatMessage(message: ChatMessageEntity)
+
+    // --- PART 20 - 32 DAOs ---
+
+    @Query("SELECT * FROM agent_messages ORDER BY timestamp DESC LIMIT 120")
+    fun observeAgentMessages(): Flow<List<AgentMessageEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAgentMessage(message: AgentMessageEntity)
+
+    @Query("SELECT * FROM trace_spans ORDER BY timestamp DESC LIMIT 150")
+    fun observeTraceSpans(): Flow<List<TraceSpanEntity>>
+
+    @Query("SELECT * FROM trace_spans")
+    suspend fun getTraceSpansOnce(): List<TraceSpanEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTraceSpan(span: TraceSpanEntity)
+
+    @Query("SELECT * FROM research_citations ORDER BY researchedAt DESC LIMIT 100")
+    fun observeCitations(): Flow<List<ResearchCitationEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCitation(citation: ResearchCitationEntity)
+
+    @Query("SELECT * FROM sandbox_projects ORDER BY createdAt DESC")
+    fun observeSandboxProjects(): Flow<List<SandboxProjectEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSandboxProject(project: SandboxProjectEntity)
+
+    @Query("SELECT * FROM benchmark_runs ORDER BY timestamp DESC LIMIT 50")
+    fun observeBenchmarks(): Flow<List<BenchmarkRunEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBenchmarkRun(run: BenchmarkRunEntity)
+
+    @Query("SELECT * FROM backup_records ORDER BY createdAt DESC LIMIT 30")
+    fun observeBackups(): Flow<List<BackupRecordEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBackupRecord(record: BackupRecordEntity)
+
+    @Query("SELECT * FROM support_tickets ORDER BY createdAt DESC")
+    fun observeSupportTickets(): Flow<List<SupportTicketEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSupportTicket(ticket: SupportTicketEntity)
+
+    @Query("SELECT * FROM cycle_runs ORDER BY stepNumber ASC")
+    fun observeCycleRuns(): Flow<List<CycleRunEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCycleRun(step: CycleRunEntity)
+}

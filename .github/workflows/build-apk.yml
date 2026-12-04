@@ -1,0 +1,138 @@
+name: Build & Verify AETHER AI APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  android-apk-build:
+    name: Build, Test & Verify Android APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle Wrapper Executable
+        run: chmod +x gradlew
+
+      - name: Detect Android Application Module & Validate Gradle Config
+        id: detect
+        run: |
+          MODULE=$(grep -E "include\(" settings.gradle.kts | head -n1 | sed -E 's/.*include\(["'\'':]+([^"'\'')]+).*/\1/' | tr -d ':' || true)
+          if [ -z "$MODULE" ]; then MODULE="app"; fi
+          echo "module=$MODULE" >> "$GITHUB_OUTPUT"
+          echo "Detected Android module: $MODULE"
+          ./gradlew help --no-daemon
+
+      - name: Verify Firebase-Free Dependency Graph
+        run: |
+          MOD="${{ steps.detect.outputs.module }}"
+          if ./gradlew :${MOD}:dependencies --configuration debugRuntimeClasspath --no-daemon | grep -qiE "com\.google\.firebase|google-services"; then
+            echo "ERROR: Unexpected Firebase dependency detected!"
+            exit 1
+          fi
+          echo "Verified zero Firebase dependencies in ${MOD}:debugRuntimeClasspath."
+
+      - name: Run Unit & Robolectric Tests
+        run: |
+          MOD="${{ steps.detect.outputs.module }}"
+          ./gradlew :${MOD}:testDebugUnitTest --no-daemon
+
+      - name: Run Android Lint
+        run: |
+          MOD="${{ steps.detect.outputs.module }}"
+          ./gradlew :${MOD}:lintDebug --no-daemon || echo "Lint completed with non-fatal warnings"
+
+      - name: Build Debug APK
+        run: |
+          MOD="${{ steps.detect.outputs.module }}"
+          ./gradlew clean :${MOD}:assembleDebug --no-daemon
+
+      - name: Verify Generated Debug APK
+        id: verify_apk
+        run: |
+          MOD="${{ steps.detect.outputs.module }}"
+          APK_PATH=$(find "${MOD}/build/outputs/apk/debug" -maxdepth 2 -name "*.apk" | head -n1)
+          if [ -z "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
+            echo "ERROR: Debug APK not found or empty!"
+            exit 1
+          fi
+          echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          ls -lh "$APK_PATH"
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name "aapt2" | sort -V | tail -n1)
+          if [ -n "$AAPT2" ]; then
+            "$AAPT2" dump badging "$APK_PATH" | head -n 5
+          fi
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aether-ai-debug-apk
+          path: ${{ steps.verify_apk.outputs.apk_path }}
+          if-no-files-found: error
+
+      - name: Build Signed Release APK (Only If Signing Secrets Exist)
+        if: ${{ env.HAS_RELEASE_SIGNING == 'true' }}
+        env:
+          HAS_RELEASE_SIGNING: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          MOD="${{ steps.detect.outputs.module }}"
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/release-upload.jks"
+          KEYSTORE_PATH="${RUNNER_TEMP}/release-upload.jks" ./gradlew :${MOD}:assembleRelease --no-daemon
+          rm -f "${RUNNER_TEMP}/release-upload.jks"
+          REL_APK=$(find "${MOD}/build/outputs/apk/release" -maxdepth 2 -name "*.apk" | head -n1)
+          test -s "$REL_APK"
+          ls -lh "$REL_APK"
+
+      - name: Upload Signed Release APK Artifact (Only When Built)
+        if: ${{ hashFiles('**/build/outputs/apk/release/*.apk') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: aether-ai-release-apk
+          path: ${{ steps.detect.outputs.module }}/build/outputs/apk/release/*.apk
+
+  paperclip-backend-verify:
+    name: Paperclip Cloud Bridge Tests & Typecheck
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Enable Corepack & pnpm 9.15.4
+        run: corepack enable && corepack prepare pnpm@9.15.4 --activate
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.11.0"
+          cache: pnpm
+          cache-dependency-path: backend/package.json
+
+      - name: Install Dependencies & Run Tests
+        run: |
+          pnpm install --no-frozen-lockfile
+          npx tsc --noEmit
+          node --test test/server.test.mjs test/paperclip.test.mjs

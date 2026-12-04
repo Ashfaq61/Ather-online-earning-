@@ -1,0 +1,99 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: aether-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: aether_paperclip
+      POSTGRES_USER: ${POSTGRES_USER:-aether}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ../sql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    networks:
+      - aether_private
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aether} -d aether_paperclip"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Official upstream Paperclip orchestration engine bound strictly to private network/loopback
+  paperclip:
+    image: node:24.11-alpine
+    container_name: paperclip-orchestrator
+    restart: unless-stopped
+    working_dir: /opt/paperclip
+    command: >
+      sh -c "corepack enable && corepack prepare pnpm@9.15.4 --activate &&
+      if [ ! -d /opt/paperclip/.git ]; then git clone --depth 1 https://github.com/paperclipai/paperclip.git /opt/paperclip; fi &&
+      pnpm install --frozen-lockfile && pnpm start"
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3100"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aether}:${POSTGRES_PASSWORD}@postgres:5432/aether_paperclip
+      PAPERCLIP_PUBLIC_URL: ${PAPERCLIP_INTERNAL_URL:-http://paperclip:3100}
+      PAPERCLIP_DEPLOYMENT_MODE: authenticated_private
+      PAPERCLIP_DISABLE_SIGNUPS: "true"
+      PAPERCLIP_API_TOKEN: ${PAPERCLIP_API_TOKEN:?Set PAPERCLIP_API_TOKEN in .env}
+    ports:
+      # Exposed ONLY on server loopback; never bind 0.0.0.0:3100 publicly
+      - "127.0.0.1:3100:3100"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - aether_private
+
+  # AETHER AI Bridge + Browser/Sandbox Workers
+  aether-backend:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.backend
+    container_name: aether-cloud-engine
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      BIND_HOST: 0.0.0.0
+      PORT: "8080"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aether}:${POSTGRES_PASSWORD}@postgres:5432/aether_paperclip
+      AETHER_ADMIN_TOKEN: ${AETHER_ADMIN_TOKEN:?Set AETHER_ADMIN_TOKEN in .env}
+      PAPERCLIP_BASE_URL: http://paperclip:3100
+      PAPERCLIP_API_TOKEN: ${PAPERCLIP_API_TOKEN:?Set PAPERCLIP_API_TOKEN in .env}
+      PAPERCLIP_COMPANY_ID: ${PAPERCLIP_COMPANY_ID:-cmp_aether_ai}
+      PAPERCLIP_MONTHLY_BUDGET_CENTS: ${PAPERCLIP_MONTHLY_BUDGET_CENTS:-5000}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      paperclip:
+        condition: service_started
+    networks:
+      - aether_private
+
+  # Private TLS reverse proxy — exposes ONLY HTTPS port 443 to authenticated Android clients
+  caddy:
+    image: caddy:2.8-alpine
+    container_name: aether-tls-proxy
+    restart: unless-stopped
+    ports:
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - aether-backend
+    networks:
+      - aether_private
+
+volumes:
+  pg_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  aether_private:
+    driver: bridge

@@ -1,0 +1,23 @@
+{
+  admin off
+}
+
+# Replace with your private domain or Tailscale/WireGuard MagicDNS hostname
+{$AETHER_DOMAIN:aether.private.example} {
+  encode zstd gzip
+
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "no-referrer"
+    -Server
+  }
+
+  # Block any direct forwarding to Paperclip administrative UI on public TLS ingress.
+  # Only authenticated Aether Android Bridge APIs (/health and /api/*) are exposed.
+  @blocked path /paperclip-admin* /api/companies* /api/auth*
+  respond @blocked "Forbidden" 403
+
+  reverse_proxy aether-backend:8080
+}

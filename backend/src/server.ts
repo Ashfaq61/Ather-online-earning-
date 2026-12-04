@@ -1,0 +1,422 @@
+import express from "express";
+import cron from "node-cron";
+import { Pool } from "pg";
+import { chromium } from "playwright";
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import dotenv from "dotenv";
+import {
+  evaluateCompliance,
+  redactSecrets,
+  resolveSandboxPathSafe,
+  scanPromptInjection,
+} from "./security.js";
+import { PaperclipClient } from "./paperclip/PaperclipClient.js";
+import { PaperclipBridgeService } from "./paperclip/PaperclipBridgeService.js";
+import { PaperclipAdapterType, PaperclipIssue } from "./paperclip/types.js";
+
+dotenv.config();
+
+const execFileAsync = promisify(execFile);
+
+const app = express();
+app.disable("x-powered-by");
+app.use(express.json({ limit: "1mb" }));
+
+const port = Number(process.env.PORT || 8080);
+const host = process.env.BIND_HOST || "127.0.0.1";
+const adminToken = process.env.AETHER_ADMIN_TOKEN || "";
+const pool = process.env.DATABASE_URL
+  ? new Pool({ connectionString: process.env.DATABASE_URL })
+  : null;
+
+const paperclipClient = new PaperclipClient(
+  process.env.PAPERCLIP_BASE_URL || "",
+  process.env.PAPERCLIP_API_TOKEN || ""
+);
+const paperclipBridge = new PaperclipBridgeService(pool, paperclipClient);
+
+const startedAt = Date.now();
+let workerActive = false;
+let emergencyStopActive = false;
+
+const MCP_TOOLS = [
+  { name: "mcp.github.search", requiredPermission: "SEARCH_GITHUB_HF" },
+  { name: "mcp.huggingface.search", requiredPermission: "SEARCH_GITHUB_HF" },
+  { name: "mcp.browser.inspect", requiredPermission: "BROWSER_ASSIST_SANDBOX" },
+  { name: "mcp.finance.ledger", requiredPermission: "ANALYZE_FINANCE" },
+  { name: "paperclip.checkout_issue", requiredPermission: "READ_COMPANY_MEMORY" },
+];
+
+function requireAuth(req: express.Request, res: express.Response, next: express.NextFunction) {
+  if (!adminToken || adminToken === "CHANGE_ME_BEFORE_DEPLOY") {
+    res.status(503).json({ error: "AETHER_ADMIN_TOKEN is not configured on server." });
+    return;
+  }
+  const header = req.headers.authorization || "";
+  if (header !== `Bearer ${adminToken}`) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  next();
+}
+
+app.get("/health", async (_req, res) => {
+  let queueDepth = 0;
+  if (pool) {
+    try {
+      const q = await pool.query(
+        "SELECT COUNT(*)::int AS cnt FROM tasks WHERE status IN ('QUEUED', 'RUNNING', 'RECOVERING')"
+      );
+      queueDepth = q.rows[0]?.cnt ?? 0;
+    } catch {
+      queueDepth = 0;
+    }
+  }
+  const overview = paperclipBridge.getOverview();
+  res.json({
+    service: "aether-ai-cloud-engine",
+    uptime: `${Math.floor((Date.now() - startedAt) / 1000)}s`,
+    databaseConnected: Boolean(pool),
+    workerActive: workerActive && !emergencyStopActive,
+    emergencyStopActive,
+    queueDepth,
+    paperclipAgents: overview.agents.length,
+    paperclipUpstreamConfigured: paperclipClient.isConfigured(),
+  });
+});
+
+// --- PAPERCLIP AUTHENTICATED CONTROL PLANE ENDPOINTS ---
+
+app.get("/api/paperclip/status", requireAuth, async (_req, res) => {
+  const upstream = await paperclipClient.checkHealth();
+  const overview = paperclipBridge.getOverview();
+  res.json({
+    bridgeActive: true,
+    databaseConnected: Boolean(pool),
+    emergencyStopActive,
+    upstream,
+    company: overview.company,
+    counts: {
+      agents: overview.agents.length,
+      goals: overview.goals.length,
+      issues: overview.issues.length,
+      heartbeats: overview.heartbeats.length,
+    },
+    requirements: {
+      license: "MIT",
+      nodeEngine: ">=24.11.0",
+      pnpmEngine: ">=9.15.4",
+      database: "PostgreSQL 17 (zero Firebase)",
+    },
+  });
+});
+
+app.get("/api/paperclip/overview", requireAuth, (_req, res) => {
+  res.json(paperclipBridge.getOverview());
+});
+
+app.post("/api/paperclip/sync-company", requireAuth, async (_req, res) => {
+  const syncRes = await paperclipBridge.syncToPostgresAndUpstream();
+  res.json(syncRes);
+});
+
+app.post("/api/paperclip/issues", requireAuth, async (req, res) => {
+  const title = String(req.body?.title || "");
+  const description = String(req.body?.description || "");
+  const department = String(req.body?.department || "RESEARCH");
+  const workflowType = String(req.body?.workflowType || "EARNING_RESEARCH") as PaperclipIssue["workflowType"];
+  const requiresApproval = Boolean(req.body?.requiresApproval ?? false);
+  const priority = (String(req.body?.priority || "MEDIUM")) as PaperclipIssue["priority"];
+
+  if (!title.trim() || !description.trim()) {
+    res.status(400).json({ error: "title and description are required" });
+    return;
+  }
+
+  const out = await paperclipBridge.createIssue({
+    title,
+    description,
+    department,
+    workflowType,
+    requiresApproval,
+    priority,
+  });
+  if (!out.created) {
+    res.status(403).json({ error: out.error });
+    return;
+  }
+  res.status(201).json(out.issue);
+});
+
+app.post("/api/paperclip/issues/:id/checkout", requireAuth, async (req, res) => {
+  const agentId = String(req.body?.agentId || "").trim();
+  if (!agentId) {
+    res.status(400).json({ error: "agentId is required" });
+    return;
+  }
+  const result = await paperclipBridge.atomicCheckoutIssue(String(req.params.id), agentId);
+  res.status(result.ok ? 200 : 409).json(result);
+});
+
+app.post("/api/paperclip/agents/:id/heartbeat", requireAuth, async (req, res) => {
+  const issueId = req.body?.issueId ? String(req.body.issueId) : null;
+  const costCents = Number(req.body?.estimatedCostCents ?? 2);
+  const run = await paperclipBridge.executeHeartbeat(
+    String(req.params.id),
+    issueId,
+    emergencyStopActive,
+    costCents
+  );
+  res.status(run.status === "COMPLETED" ? 200 : 409).json(run);
+});
+
+app.post("/api/paperclip/agents/:id/adapter", requireAuth, (req, res) => {
+  const adapterType = String(req.body?.adapterType || "") as PaperclipAdapterType;
+  const updated = paperclipBridge.assignAgentAdapter(String(req.params.id), adapterType);
+  if (!updated) {
+    res.status(404).json({ error: "Agent not found" });
+    return;
+  }
+  res.json(updated);
+});
+
+app.post("/api/paperclip/budgets", requireAuth, (req, res) => {
+  const budgetMonthlyCents = Number(req.body?.budgetMonthlyCents ?? 5000);
+  const agentId = req.body?.agentId ? String(req.body.agentId) : undefined;
+  const out = paperclipBridge.updateBudgetCap(budgetMonthlyCents, agentId);
+  res.json(out);
+});
+
+app.post("/api/paperclip/mcp/dispatch", requireAuth, async (req, res) => {
+  const agentId = String(req.body?.agentId || "");
+  const toolName = String(req.body?.toolName || "");
+  const args = (req.body?.arguments && typeof req.body.arguments === "object"
+    ? req.body.arguments
+    : {}) as Record<string, string>;
+  const out = await paperclipBridge.checkAndDispatchMcpTool(agentId, toolName, args);
+  res.status(out.allowed ? 200 : 403).json(out);
+});
+
+// --- EXISTING AETHER AI ROUTES ---
+
+app.get("/api/mcp/tools", requireAuth, (_req, res) => {
+  res.json({ protocol: "mcp/2.0", tools: MCP_TOOLS });
+});
+
+app.post("/api/a2a/messages", requireAuth, async (req, res) => {
+  const fromAgent = String(req.body?.fromAgent || "");
+  const toAgent = String(req.body?.toAgent || "");
+  const messageType = String(req.body?.messageType || "ASSIST_REQUEST");
+  const payload = String(req.body?.payload || "");
+
+  const scan = scanPromptInjection(payload);
+  const lower = payload.toLowerCase();
+  const credentialLeak = lower.includes("api_key") || lower.includes("password") || lower.includes("secret");
+  const allowed = scan.safe && !credentialLeak;
+
+  const id = crypto.randomUUID();
+  if (pool) {
+    await pool.query(
+      `INSERT INTO agent_messages (id, from_agent, to_agent, protocol, message_type, payload, permission_checked, allowed)
+       VALUES ($1, $2, $3, 'A2A', $4, $5, TRUE, $6)`,
+      [id, fromAgent, toAgent, messageType, redactSecrets(payload).slice(0, 400), allowed]
+    );
+  }
+  res.status(allowed ? 201 : 403).json({
+    id,
+    allowed,
+    reason: allowed ? "A2A exchange logged" : "Blocked by security/credential isolation",
+  });
+});
+
+app.post("/api/observability/traces", requireAuth, async (req, res) => {
+  const spans = Array.isArray(req.body?.spans) ? req.body.spans : [];
+  let persisted = 0;
+  if (pool) {
+    for (const s of spans.slice(0, 50)) {
+      await pool.query(
+        `INSERT INTO trace_spans (id, trace_id, agent_name, stage, model_used, tokens_in, tokens_out, cost_usd, duration_ms, status, error_detail)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         ON CONFLICT (id) DO NOTHING`,
+        [
+          String(s.spanId || crypto.randomUUID()),
+          String(s.traceId || "trace"),
+          String(s.agentName || "agent"),
+          String(s.stage || "unknown"),
+          String(s.modelUsed || "none"),
+          Number(s.tokensIn || 0),
+          Number(s.tokensOut || 0),
+          Number(s.costUsd || 0),
+          Number(s.durationMs || 0),
+          String(s.status || "OK"),
+          redactSecrets(String(s.errorDetail || "")).slice(0, 260),
+        ]
+      );
+      persisted++;
+    }
+  }
+  res.json({ received: spans.length, persisted });
+});
+
+app.post("/api/security/scan-prompt", requireAuth, (req, res) => {
+  const payload = String(req.body?.content || "");
+  res.json(scanPromptInjection(payload));
+});
+
+app.post("/api/sandbox/run", requireAuth, async (req, res) => {
+  if (emergencyStopActive) {
+    res.status(423).json({ error: "Emergency stop is active." });
+    return;
+  }
+  const moduleName = String(req.body?.name || "sandbox_module").replace(/[^a-zA-Z0-9_-]/g, "_");
+  const code = String(req.body?.code || "");
+  const scan = scanPromptInjection(code);
+  const redacted = redactSecrets(code);
+  const hasSecretLeak = redacted !== code;
+  const unsafeCalls = /child_process|eval\(|Function\(/.test(code);
+
+  if (!scan.safe || hasSecretLeak || unsafeCalls) {
+    res.status(422).json({
+      passed: false,
+      reason: "Sandbox static/security check failed",
+      threatScore: scan.threatScore,
+      hasSecretLeak,
+      unsafeCalls,
+    });
+    return;
+  }
+
+  const sandboxDir = await fs.mkdtemp(path.join(os.tmpdir(), "aether-sbx-"));
+  try {
+    const filePath = resolveSandboxPathSafe(sandboxDir, `${moduleName}.mjs`);
+    await fs.writeFile(filePath, code, "utf8");
+    await execFileAsync(process.execPath, ["--check", filePath], { timeout: 5000 });
+    res.json({
+      passed: true,
+      branch: `sandbox/${moduleName}`,
+      syntaxChecked: true,
+      securityClean: true,
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Syntax validation failed";
+    res.status(422).json({ passed: false, reason: message });
+  } finally {
+    await fs.rm(sandboxDir, { recursive: true, force: true });
+  }
+});
+
+app.post("/api/emergency-stop", requireAuth, async (req, res) => {
+  emergencyStopActive = Boolean(req.body?.active ?? true);
+  let pausedTasks = 0;
+  if (emergencyStopActive) {
+    paperclipBridge.pauseAllAgentsForEmergencyStop();
+  }
+  if (pool && emergencyStopActive) {
+    const upd = await pool.query(
+      "UPDATE tasks SET status = 'PAUSED', updated_at = NOW() WHERE status IN ('QUEUED', 'RUNNING', 'RECOVERING')"
+    );
+    pausedTasks = upd.rowCount ?? 0;
+  }
+  res.json({ emergencyStopActive, pausedTasks });
+});
+
+app.post("/api/ceo/objectives", requireAuth, async (req, res) => {
+  if (emergencyStopActive) {
+    res.status(423).json({ error: "Emergency stop is active." });
+    return;
+  }
+  const title = String(req.body?.title || "").trim();
+  const directive = String(req.body?.directive || "").trim();
+  if (!title || !directive) {
+    res.status(400).json({ error: "title and directive are required" });
+    return;
+  }
+  const check = evaluateCompliance(`${title} ${directive}`);
+  const scan = scanPromptInjection(`${title} ${directive}`);
+  if (!check.allowed || !scan.safe) {
+    res.status(403).json({ error: !check.allowed ? check.reason : "Blocked by prompt injection firewall" });
+    return;
+  }
+  const taskId = crypto.randomUUID();
+  if (pool) {
+    await pool.query(
+      `INSERT INTO tasks (id, title, description, department, status, priority)
+       VALUES ($1, $2, $3, 'RESEARCH', 'QUEUED', 1)`,
+      [taskId, title, directive]
+    );
+  }
+  res.status(201).json({ taskId, status: "QUEUED", databasePersisted: Boolean(pool) });
+});
+
+app.post("/api/browser/inspect", requireAuth, async (req, res) => {
+  const targetUrl = String(req.body?.url || "");
+  let parsed: URL;
+  try {
+    parsed = new URL(targetUrl);
+  } catch {
+    res.status(400).json({ error: "Invalid URL" });
+    return;
+  }
+  if (!["http:", "https:"].includes(parsed.protocol)) {
+    res.status(400).json({ error: "Only http/https URLs are permitted" });
+    return;
+  }
+  if (["localhost", "127.0.0.1", "169.254.169.254"].includes(parsed.hostname)) {
+    res.status(403).json({ error: "Loopback/metadata host blocked (SSRF protection)" });
+    return;
+  }
+
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.goto(parsed.toString(), { waitUntil: "domcontentloaded", timeout: 25000 });
+    const title = await page.title();
+    const elements = await page.evaluate(() => {
+      return Array.from(document.querySelectorAll("a, button, input"))
+        .slice(0, 20)
+        .map((el) => ({
+          tag: el.tagName.toLowerCase(),
+          text: (el.textContent || (el as HTMLInputElement).placeholder || "").trim().slice(0, 60),
+        }));
+    });
+    res.json({ verified: true, url: page.url(), title, elements });
+  } finally {
+    await browser.close();
+  }
+});
+
+cron.schedule("*/10 * * * *", async () => {
+  if (emergencyStopActive) return;
+  workerActive = true;
+  try {
+    const overview = paperclipBridge.getOverview();
+    const todo = overview.issues.filter((i) => i.status === "TODO").slice(0, 2);
+    for (const iss of todo) {
+      if (iss.assigneeAgentId) {
+        await paperclipBridge.executeHeartbeat(iss.assigneeAgentId, iss.id, emergencyStopActive);
+      }
+    }
+    if (pool) {
+      const res = await pool.query(
+        "SELECT id, title FROM tasks WHERE status = 'QUEUED' ORDER BY priority ASC LIMIT 5"
+      );
+      for (const row of res.rows) {
+        await pool.query(
+          "INSERT INTO audit_logs (id, actor, action, target, policy_result, details) VALUES ($1, 'CloudWorker', 'POLL_QUEUED_TASK', $2, 'ALLOWED', 'Queued for worker execution')",
+          [crypto.randomUUID(), row.title]
+        );
+      }
+    }
+  } finally {
+    workerActive = false;
+  }
+});
+
+app.listen(port, host, () => {
+  console.log(`Aether AI + Paperclip Cloud Engine listening privately on ${host}:${port}`);
+});

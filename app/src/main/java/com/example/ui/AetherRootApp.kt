@@ -1,0 +1,400 @@
+package com.example.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.PermanentDrawerSheet
+import androidx.compose.material3.PermanentNavigationDrawer
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ui.navigation.AetherDestination
+import com.example.ui.screens.AiChatScreen
+import com.example.ui.screens.AiToolFactoryScreen
+import com.example.ui.screens.AiWorkforceScreen
+import com.example.ui.screens.AnalyticsScreen
+import com.example.ui.screens.AndroidAutomationScreen
+import com.example.ui.screens.AutonomousTasksScreen
+import com.example.ui.screens.BrowserAutomationScreen
+import com.example.ui.screens.CeoCommandCenterScreen
+import com.example.ui.screens.ClientsAndSalesScreen
+import com.example.ui.screens.CompanyMemoryScreen
+import com.example.ui.screens.DigitalProductsScreen
+import com.example.ui.screens.EarningPlatformsScreen
+import com.example.ui.screens.FinanceAndEarningsScreen
+import com.example.ui.screens.SecurityCenterScreen
+import com.example.ui.screens.SettingsApiCenterScreen
+import com.example.ui.theme.DeepSlate
+import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.MidnightNavy
+import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AetherRootApp(
+    viewModel: AetherViewModel = viewModel()
+) {
+    var currentDestination by rememberSaveable { mutableStateOf(AetherDestination.CEO_COMMAND_CENTER) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val agents by viewModel.agents.collectAsStateWithLifecycle()
+    val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val platforms by viewModel.platforms.collectAsStateWithLifecycle()
+    val products by viewModel.products.collectAsStateWithLifecycle()
+    val leads by viewModel.leads.collectAsStateWithLifecycle()
+    val financeEntries by viewModel.financeEntries.collectAsStateWithLifecycle()
+    val memoryEntries by viewModel.memoryEntries.collectAsStateWithLifecycle()
+    val approvals by viewModel.approvals.collectAsStateWithLifecycle()
+    val auditLogs by viewModel.auditLogs.collectAsStateWithLifecycle()
+    val apiSlots by viewModel.apiSlots.collectAsStateWithLifecycle()
+    val tools by viewModel.tools.collectAsStateWithLifecycle()
+    val browserHistory by viewModel.browserHistory.collectAsStateWithLifecycle()
+    val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
+    val agentMessages by viewModel.agentMessages.collectAsStateWithLifecycle()
+    val traceSpans by viewModel.traceSpans.collectAsStateWithLifecycle()
+    val citations by viewModel.citations.collectAsStateWithLifecycle()
+    val sandboxProjects by viewModel.sandboxProjects.collectAsStateWithLifecycle()
+    val benchmarks by viewModel.benchmarks.collectAsStateWithLifecycle()
+    val backups by viewModel.backups.collectAsStateWithLifecycle()
+    val supportTickets by viewModel.supportTickets.collectAsStateWithLifecycle()
+    val cycleRuns by viewModel.cycleRuns.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val androidAutoState by viewModel.androidAutomationState.collectAsStateWithLifecycle()
+    val paperclipOverview by viewModel.paperclipOverview.collectAsStateWithLifecycle()
+    val transient by viewModel.transient.collectAsStateWithLifecycle()
+
+    LaunchedEffect(transient.bannerMessage) {
+        val msg = transient.bannerMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearBanner()
+        }
+    }
+
+    if (currentDestination != AetherDestination.CEO_COMMAND_CENTER) {
+        BackHandler {
+            currentDestination = AetherDestination.CEO_COMMAND_CENTER
+        }
+    }
+
+    val hasLiveExternalProvider = apiSlots.any {
+        it.isEnabled && it.providerType != "GEMINI_FIREBASE" && it.lastTestStatus == "ONLINE"
+    }
+
+    val primaryBottomDestinations = listOf(
+        AetherDestination.CEO_COMMAND_CENTER,
+        AetherDestination.AI_CHAT,
+        AetherDestination.AI_WORKFORCE,
+        AetherDestination.AUTONOMOUS_TASKS,
+        AetherDestination.SETTINGS
+    )
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isExpanded = maxWidth >= 780.dp
+
+        val drawerContent: @Composable () -> Unit = {
+            Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(280.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(12.dp)
+            ) {
+                Text(
+                    text = "AETHER AI",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = ElectricCyan,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+                Text(
+                    text = "Autonomous Intelligence Empire",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
+                Spacer(Modifier.padding(6.dp))
+                AetherDestination.entries.forEach { dest ->
+                    NavigationDrawerItem(
+                        label = { Text(dest.title) },
+                        icon = { Icon(dest.icon, contentDescription = dest.title) },
+                        selected = currentDestination == dest,
+                        onClick = {
+                            currentDestination = dest
+                            scope.launch { drawerState.close() }
+                        },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = DeepSlate,
+                            selectedIconColor = ElectricCyan,
+                            selectedTextColor = ElectricCyan
+                        ),
+                        modifier = Modifier.testTag("drawer_nav_${dest.route}")
+                    )
+                }
+            }
+        }
+
+        val mainScaffold: @Composable () -> Unit = {
+            Scaffold(
+                containerColor = ObsidianBlack,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                contentWindowInsets = WindowInsets.navigationBars,
+                topBar = {
+                    TopAppBar(
+                        title = { Text(currentDestination.title, style = MaterialTheme.typography.titleLarge) },
+                        navigationIcon = {
+                            if (!isExpanded) {
+                                IconButton(
+                                    onClick = { scope.launch { drawerState.open() } },
+                                    modifier = Modifier.testTag("open_modules_drawer_button")
+                                ) {
+                                    Icon(Icons.Filled.Menu, contentDescription = "Open all 15 Aether AI modules", tint = ElectricCyan)
+                                }
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MidnightNavy,
+                            titleContentColor = ElectricCyan
+                        )
+                    )
+                },
+                bottomBar = {
+                    if (!isExpanded) {
+                        NavigationBar(containerColor = MidnightNavy) {
+                            primaryBottomDestinations.forEach { dest ->
+                                NavigationBarItem(
+                                    selected = currentDestination == dest,
+                                    onClick = { currentDestination = dest },
+                                    icon = { Icon(dest.icon, contentDescription = dest.title) },
+                                    label = { Text(dest.shortLabel, maxLines = 1) },
+                                    modifier = Modifier.testTag("bottom_nav_${dest.route}")
+                                )
+                            }
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (isExpanded) {
+                        NavigationRail(containerColor = MidnightNavy) {
+                            primaryBottomDestinations.forEach { dest ->
+                                NavigationRailItem(
+                                    selected = currentDestination == dest,
+                                    onClick = { currentDestination = dest },
+                                    icon = { Icon(dest.icon, contentDescription = dest.title) },
+                                    label = { Text(dest.shortLabel) }
+                                )
+                            }
+                        }
+                    }
+
+                    when (currentDestination) {
+                        AetherDestination.CEO_COMMAND_CENTER -> CeoCommandCenterScreen(
+                            agents = agents,
+                            tasks = tasks,
+                            financeEntries = financeEntries,
+                            platforms = platforms,
+                            approvals = approvals,
+                            auditLogs = auditLogs,
+                            apiSlots = apiSlots,
+                            cycleRuns = cycleRuns,
+                            emergencyStopActive = settings.emergencyStopActive,
+                            cloudStatus = transient.cloudStatus,
+                            paperclipOverview = paperclipOverview,
+                            paperclipStatus = transient.paperclipStatus,
+                            transient = transient,
+                            initialDirective = settings.ceoDirective,
+                            onRunConsultation = viewModel::launchCeoConsultation,
+                            onRun15StepCycle = viewModel::run15StepOperatingCycle,
+                            onRunAcceptanceSuite = viewModel::runAcceptanceSuite,
+                            onSyncPaperclip = viewModel::syncPaperclipCompany,
+                            onRunPaperclipIssue = viewModel::createAndRunPaperclipIssue,
+                            onEmergencyStop = viewModel::triggerEmergencyStop,
+                            onResumeEmergencyStop = viewModel::resumeFromEmergencyStop,
+                            onNavigate = { currentDestination = it }
+                        )
+                        AetherDestination.AI_CHAT -> AiChatScreen(
+                            messages = chatMessages,
+                            isBusy = transient.isBusy,
+                            hasLiveExternalProvider = hasLiveExternalProvider,
+                            onSendMessage = viewModel::sendChatMessage
+                        )
+                        AetherDestination.AI_WORKFORCE -> AiWorkforceScreen(
+                            agents = agents,
+                            mcpTools = viewModel.mcpTools,
+                            agentMessages = agentMessages,
+                            paperclipOverview = paperclipOverview,
+                            onAssignAgentModel = viewModel::updateAgentModel,
+                            onAssignPaperclipAdapter = viewModel::assignPaperclipAdapter,
+                            onTriggerHeartbeat = { agentId -> viewModel.triggerPaperclipHeartbeat(agentId) },
+                            onSendA2aExchange = viewModel::sendSupervisedA2aExchange
+                        )
+                        AetherDestination.EARNING_PLATFORMS -> EarningPlatformsScreen(
+                            platforms = platforms,
+                            citations = citations,
+                            pakistanFocus = settings.pakistanFocusEnabled,
+                            onSavePlatform = viewModel::addOrUpdatePlatform
+                        )
+                        AetherDestination.AUTONOMOUS_TASKS -> AutonomousTasksScreen(
+                            tasks = tasks,
+                            isBusy = transient.isBusy,
+                            onExecuteTask = viewModel::executeTask,
+                            onRecoverTask = viewModel::recoverTask,
+                            onCreateTask = viewModel::createManualTask
+                        )
+                        AetherDestination.BROWSER_AUTOMATION -> BrowserAutomationScreen(
+                            tabs = transient.browserTabs,
+                            activeTabIndex = transient.activeBrowserTabIndex,
+                            history = browserHistory,
+                            onSelectTab = viewModel::selectBrowserTab,
+                            onAddTab = viewModel::addBrowserTab,
+                            onRecordVerification = viewModel::recordBrowserVerification
+                        )
+                        AetherDestination.ANDROID_AUTOMATION -> AndroidAutomationScreen(
+                            state = androidAutoState,
+                            onArmToggle = viewModel::setAutomationArmed
+                        )
+                        AetherDestination.AI_TOOL_FACTORY -> AiToolFactoryScreen(
+                            tools = tools,
+                            sandboxProjects = sandboxProjects,
+                            transient = transient,
+                            onSearchOpenSource = viewModel::searchOpenSource,
+                            onRegisterTool = viewModel::registerToolFromRepo,
+                            onCreateAgent = viewModel::createSpecialistAgent,
+                            onCreateSandboxModule = viewModel::createSandboxModule,
+                            onRollbackSandbox = viewModel::rollbackSandbox
+                        )
+                        AetherDestination.DIGITAL_PRODUCTS -> DigitalProductsScreen(
+                            products = products,
+                            onCreateProduct = viewModel::addDigitalProduct
+                        )
+                        AetherDestination.CLIENTS_AND_SALES -> ClientsAndSalesScreen(
+                            leads = leads,
+                            supportTickets = supportTickets,
+                            onAddLead = viewModel::addClientLead,
+                            onCreateTicket = viewModel::createSupportTicket
+                        )
+                        AetherDestination.FINANCE_AND_EARNINGS -> FinanceAndEarningsScreen(
+                            entries = financeEntries,
+                            resourceSnapshot = transient.resourceSnapshot,
+                            onRefreshResources = viewModel::refreshResourceSnapshot,
+                            onRecordEntry = viewModel::recordFinanceEntry
+                        )
+                        AetherDestination.COMPANY_MEMORY -> CompanyMemoryScreen(
+                            memoryEntries = memoryEntries,
+                            onGenerateReport = viewModel::generateBusinessReport
+                        )
+                        AetherDestination.ANALYTICS -> AnalyticsScreen(
+                            tasks = tasks,
+                            agents = agents,
+                            apiSlots = apiSlots,
+                            financeEntries = financeEntries,
+                            traceSpans = traceSpans,
+                            benchmarks = benchmarks,
+                            onRunBenchmark = viewModel::runBenchmarkForAgent
+                        )
+                        AetherDestination.SECURITY_CENTER -> SecurityCenterScreen(
+                            approvals = approvals,
+                            auditLogs = auditLogs,
+                            backups = backups,
+                            emergencyStopActive = settings.emergencyStopActive,
+                            transient = transient,
+                            onResolveApproval = viewModel::resolveApproval,
+                            onTestFirewall = viewModel::testPromptInjectionFirewall,
+                            onEmergencyStop = viewModel::triggerEmergencyStop,
+                            onResumeEmergencyStop = viewModel::resumeFromEmergencyStop,
+                            onCreateBackup = viewModel::createEncryptedBackup,
+                            onRunRestoreSelfTest = viewModel::runBackupRestoreSelfTest,
+                            onRestoreBackup = viewModel::restoreBackup
+                        )
+                        AetherDestination.SETTINGS -> SettingsApiCenterScreen(
+                            apiSlots = apiSlots,
+                            testResults = transient.apiTestResults,
+                            settings = settings,
+                            cloudStatus = transient.cloudStatus,
+                            paperclipStatus = transient.paperclipStatus,
+                            getMaskedKey = viewModel::getMaskedKeyPreview,
+                            getMaskedPaperclipToken = viewModel::getPaperclipTokenPreview,
+                            onSaveSlot = viewModel::saveApiSlot,
+                            onDeleteSlot = viewModel::deleteApiSlot,
+                            onTestSlot = viewModel::testApiSlot,
+                            onSaveCloudUrl = viewModel::saveCloudBackendUrl,
+                            onCheckCloudHealth = viewModel::checkCloudBackend,
+                            onSavePaperclipConfig = viewModel::savePaperclipConfiguration,
+                            onSyncPaperclip = viewModel::syncPaperclipCompany,
+                            onSaveTelemetryAndSpend = viewModel::saveTelemetryAndSpendSettings,
+                            onToggleBackgroundSync = viewModel::toggleBackgroundSync,
+                            onUpdateRouting = viewModel::updateRoutingPreferences
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isExpanded) {
+            PermanentNavigationDrawer(
+                drawerContent = {
+                    PermanentDrawerSheet(drawerContainerColor = MidnightNavy) { drawerContent() }
+                },
+                content = mainScaffold
+            )
+        } else {
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                drawerContent = {
+                    ModalDrawerSheet(drawerContainerColor = MidnightNavy) { drawerContent() }
+                },
+                content = mainScaffold
+            )
+        }
+    }
+}

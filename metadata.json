@@ -1,0 +1,6 @@
+{
+  "name": "Aether AI",
+  "description": "Autonomous AI intelligence organization with a Super AI CEO, specialized multi-agent departments, multi-platform earning intelligence, browser & Android automation, API provider management, and human-approved security controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

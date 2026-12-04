@@ -1,0 +1,205 @@
+-- Aether AI Cloud Autonomous Engine — PostgreSQL Schema
+CREATE TABLE IF NOT EXISTS agents (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    department TEXT NOT NULL,
+    role_title TEXT NOT NULL,
+    model_provider TEXT NOT NULL,
+    model_id TEXT NOT NULL,
+    permissions_csv TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'IDLE',
+    tasks_completed INTEGER NOT NULL DEFAULT 0,
+    tasks_failed INTEGER NOT NULL DEFAULT 0,
+    quality_score DOUBLE PRECISION NOT NULL DEFAULT 1.0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+    id UUID PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    department TEXT NOT NULL,
+    assigned_agent_id TEXT REFERENCES agents(id),
+    status TEXT NOT NULL DEFAULT 'QUEUED',
+    priority INTEGER NOT NULL DEFAULT 2,
+    verification_evidence TEXT DEFAULT '',
+    error_message TEXT DEFAULT '',
+    requires_approval BOOLEAN NOT NULL DEFAULT FALSE,
+    approval_category TEXT NOT NULL DEFAULT 'NONE',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS platforms (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    official_url TEXT NOT NULL,
+    category TEXT NOT NULL,
+    accepts_pakistan BOOLEAN NOT NULL DEFAULT TRUE,
+    payment_methods TEXT NOT NULL,
+    fees_description TEXT NOT NULL,
+    automation_policy TEXT NOT NULL,
+    verification_status TEXT NOT NULL DEFAULT 'UNVERIFIED',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS finance_entries (
+    id UUID PRIMARY KEY,
+    entry_type TEXT NOT NULL CHECK (entry_type IN ('INCOME_VERIFIED', 'INCOME_PENDING', 'EXPENSE')),
+    amount_usd NUMERIC(12, 2) NOT NULL CHECK (amount_usd >= 0),
+    source_platform TEXT NOT NULL,
+    description TEXT NOT NULL,
+    evidence_ref TEXT NOT NULL,
+    is_approved BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS approval_requests (
+    id UUID PRIMARY KEY,
+    action_type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    requested_by_agent TEXT NOT NULL,
+    payload_preview TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    resolved_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS memory_entries (
+    id UUID PRIMARY KEY,
+    category TEXT NOT NULL,
+    title TEXT NOT NULL,
+    content TEXT NOT NULL,
+    confidence_score DOUBLE PRECISION NOT NULL,
+    evidence_summary TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id UUID PRIMARY KEY,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT NOT NULL,
+    policy_result TEXT NOT NULL,
+    details TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Extension tables (Parts 20 - 32)
+
+CREATE TABLE IF NOT EXISTS agent_messages (
+    id UUID PRIMARY KEY,
+    from_agent TEXT NOT NULL,
+    to_agent TEXT NOT NULL,
+    protocol TEXT NOT NULL CHECK (protocol IN ('MCP', 'A2A')),
+    message_type TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    permission_checked BOOLEAN NOT NULL DEFAULT TRUE,
+    allowed BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS trace_spans (
+    id TEXT PRIMARY KEY,
+    trace_id TEXT NOT NULL,
+    agent_name TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    model_used TEXT NOT NULL,
+    tokens_in INTEGER NOT NULL DEFAULT 0,
+    tokens_out INTEGER NOT NULL DEFAULT 0,
+    cost_usd DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL,
+    error_detail TEXT DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS sandbox_projects (
+    id UUID PRIMARY KEY,
+    name TEXT NOT NULL,
+    branch_name TEXT NOT NULL,
+    static_check_result TEXT NOT NULL,
+    vulnerability_check TEXT NOT NULL,
+    test_result TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS backups (
+    id UUID PRIMARY KEY,
+    file_name TEXT NOT NULL,
+    sha256_checksum TEXT NOT NULL,
+    record_count INTEGER NOT NULL,
+    encrypted BOOLEAN NOT NULL DEFAULT TRUE,
+    verified_restore BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Paperclip Control Plane Orchestration Tables (PostgreSQL, zero Firebase)
+
+CREATE TABLE IF NOT EXISTS paperclip_companies (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    issue_prefix TEXT NOT NULL,
+    budget_monthly_cents INTEGER NOT NULL DEFAULT 5000,
+    spent_monthly_cents INTEGER NOT NULL DEFAULT 0,
+    upstream_company_id TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS paperclip_org_agents (
+    id TEXT PRIMARY KEY,
+    company_id TEXT NOT NULL REFERENCES paperclip_companies(id),
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    department TEXT NOT NULL,
+    reports_to_id TEXT,
+    adapter_type TEXT NOT NULL,
+    model_provider TEXT NOT NULL,
+    model_id TEXT NOT NULL,
+    permissions_csv TEXT NOT NULL,
+    budget_monthly_cents INTEGER NOT NULL DEFAULT 500,
+    spent_monthly_cents INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS paperclip_goals (
+    id TEXT PRIMARY KEY,
+    company_id TEXT NOT NULL REFERENCES paperclip_companies(id),
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    department TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS paperclip_issues (
+    id UUID PRIMARY KEY,
+    company_id TEXT NOT NULL REFERENCES paperclip_companies(id),
+    goal_id TEXT REFERENCES paperclip_goals(id),
+    identifier TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    department TEXT NOT NULL,
+    workflow_type TEXT NOT NULL,
+    assignee_agent_id TEXT REFERENCES paperclip_org_agents(id),
+    checked_out_by_agent_id TEXT,
+    status TEXT NOT NULL DEFAULT 'TODO',
+    priority TEXT NOT NULL DEFAULT 'MEDIUM',
+    requires_approval BOOLEAN NOT NULL DEFAULT FALSE,
+    verification_evidence TEXT DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS paperclip_heartbeats (
+    id UUID PRIMARY KEY,
+    agent_id TEXT NOT NULL REFERENCES paperclip_org_agents(id),
+    issue_id UUID REFERENCES paperclip_issues(id),
+    adapter_type TEXT NOT NULL,
+    status TEXT NOT NULL,
+    cost_cents INTEGER NOT NULL DEFAULT 0,
+    summary TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

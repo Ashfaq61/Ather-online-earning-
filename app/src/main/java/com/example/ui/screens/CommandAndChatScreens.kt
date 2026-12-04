@@ -1,0 +1,604 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.local.AgentEntity
+import com.example.data.local.ApiSlotEntity
+import com.example.data.local.ApprovalRequestEntity
+import com.example.data.local.AuditLogEntity
+import com.example.data.local.CycleRunEntity
+import com.example.data.local.FinanceEntryEntity
+import com.example.data.local.PlatformEntity
+import com.example.data.local.TaskEntity
+import com.example.data.network.CloudStatusResponse
+import com.example.paperclip.PaperclipOverview
+import com.example.paperclip.PaperclipStatusDto
+import com.example.paperclip.PaperclipWorkflowType
+import com.example.quality.AcceptanceStatus
+import com.example.ui.AetherUiTransientState
+import com.example.ui.components.AetherPanelCard
+import com.example.ui.components.AnimatedAiBrainCanvas
+import com.example.ui.components.FirebaseNoticeBanner
+import com.example.ui.components.MetricTile
+import com.example.ui.components.StatusPill
+import com.example.ui.components.statusColor
+import com.example.ui.navigation.AetherDestination
+import com.example.ui.theme.AmberWarning
+import com.example.ui.theme.CrimsonAlert
+import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.EmeraldVerified
+import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.SovereignViolet
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextSecondary
+
+@Composable
+fun CeoCommandCenterScreen(
+    agents: List<AgentEntity>,
+    tasks: List<TaskEntity>,
+    financeEntries: List<FinanceEntryEntity>,
+    platforms: List<PlatformEntity>,
+    approvals: List<ApprovalRequestEntity>,
+    auditLogs: List<AuditLogEntity>,
+    apiSlots: List<ApiSlotEntity>,
+    cycleRuns: List<CycleRunEntity>,
+    emergencyStopActive: Boolean,
+    cloudStatus: CloudStatusResponse,
+    paperclipOverview: PaperclipOverview,
+    paperclipStatus: PaperclipStatusDto,
+    transient: AetherUiTransientState,
+    initialDirective: String,
+    onRunConsultation: (String) -> Unit,
+    onRun15StepCycle: (String) -> Unit,
+    onRunAcceptanceSuite: () -> Unit,
+    onSyncPaperclip: () -> Unit,
+    onRunPaperclipIssue: (String, String, String, PaperclipWorkflowType, Boolean) -> Unit,
+    onEmergencyStop: () -> Unit,
+    onResumeEmergencyStop: () -> Unit,
+    onNavigate: (AetherDestination) -> Unit
+) {
+    var objectiveInput by remember(initialDirective) { mutableStateOf(initialDirective) }
+
+    val activeAgents = agents.count { it.status == "ACTIVE" }
+    val runningTasks = tasks.count { it.status == "RUNNING" || it.status == "QUEUED" || it.status == "RECOVERING" }
+    val completedTasks = tasks.count { it.status == "COMPLETED" }
+    val failedTasks = tasks.count { it.status == "FAILED" }
+    val verifiedEarnings = financeEntries.filter { it.entryType == "INCOME_VERIFIED" }.sumOf { it.amountUsd }
+    val pendingPayments = financeEntries.filter { it.entryType == "INCOME_PENDING" }.sumOf { it.amountUsd }
+    val pendingApprovals = approvals.count { it.status == "PENDING" }
+    val liveExternalProviders = apiSlots.count { it.isEnabled && it.providerType != "GEMINI_FIREBASE" && it.lastTestStatus == "ONLINE" }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            AetherPanelCard(borderColor = if (emergencyStopActive) CrimsonAlert else ElectricCyan) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(148.dp)
+                        .clip(MaterialTheme.shapes.small)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_neural_core),
+                        contentDescription = "Aether AI Neural Core Visualization",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(0.32f),
+                        contentScale = ContentScale.Crop
+                    )
+                    AnimatedAiBrainCanvas(
+                        isThinking = transient.isBusy && !emergencyStopActive,
+                        activeCount = activeAgents,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "AETHER CEO COMMAND",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = ElectricCyan
+                        )
+                        Text(
+                            text = "Central Brain • Multi-Agent Verification & Governance",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                    StatusPill(
+                        text = when {
+                            emergencyStopActive -> "E-STOP ACTIVE"
+                            cloudStatus.reachable -> "CLOUD LIVE"
+                            else -> "LOCAL MODE"
+                        },
+                        color = when {
+                            emergencyStopActive -> CrimsonAlert
+                            cloudStatus.reachable -> EmeraldVerified
+                            else -> AmberWarning
+                        }
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (emergencyStopActive) {
+                        Button(
+                            onClick = onResumeEmergencyStop,
+                            modifier = Modifier.weight(1f).testTag("resume_estop_button"),
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldVerified, contentColor = ObsidianBlack)
+                        ) {
+                            Text("Resume Operations")
+                        }
+                    } else {
+                        Button(
+                            onClick = onEmergencyStop,
+                            modifier = Modifier.weight(1f).testTag("emergency_stop_button"),
+                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonAlert)
+                        ) {
+                            Icon(Icons.Filled.Warning, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Emergency Stop")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { onNavigate(AetherDestination.SECURITY_CENTER) },
+                        modifier = Modifier.testTag("open_security_gate_button")
+                    ) {
+                        Icon(Icons.Filled.Security, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Approvals ($pendingApprovals)")
+                    }
+                }
+            }
+        }
+
+        if (liveExternalProviders == 0) {
+            item {
+                FirebaseNoticeBanner(noticeText = stringResource(R.string.firebase_ai_notice))
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    MetricTile("Active Agents", "$activeAgents / ${agents.size}", ElectricCyan, Modifier.weight(1f))
+                    MetricTile("Running / Queue", "$runningTasks", SovereignViolet, Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    MetricTile("Completed", "$completedTasks", EmeraldVerified, Modifier.weight(1f))
+                    MetricTile("Failed", "$failedTasks", if (failedTasks > 0) CrimsonAlert else TextSecondary, Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    MetricTile("Verified Earnings", "$${"%.2f".format(verifiedEarnings)}", EmeraldVerified, Modifier.weight(1f))
+                    MetricTile("Pending Payouts", "$${"%.2f".format(pendingPayments)}", AmberWarning, Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    MetricTile("Opportunities", "${platforms.size} tracked", ElectricCyan, Modifier.weight(1f))
+                    MetricTile("Human Approvals", "$pendingApprovals pending", if (pendingApprovals > 0) AmberWarning else EmeraldVerified, Modifier.weight(1f))
+                }
+            }
+        }
+
+        item {
+            AetherPanelCard(borderColor = SovereignViolet) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Psychology, contentDescription = null, tint = SovereignViolet)
+                    Spacer(Modifier.width(8.dp))
+                    Text("CEO Strategy & 15-Step Operating Cycle", style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Launch multi-department consultation or execute the full 15-step verified autonomous business operating cycle.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = objectiveInput,
+                    onValueChange = { objectiveInput = it },
+                    label = { Text("Business Objective") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ceo_objective_input"),
+                    minLines = 2
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { onRunConsultation(objectiveInput) },
+                        enabled = !transient.isBusy && objectiveInput.isNotBlank() && !emergencyStopActive,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("run_ceo_consultation_button"),
+                        colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBlack)
+                    ) {
+                        if (transient.isBusy) {
+                            CircularProgressIndicator(modifier = Modifier.height(18.dp).width(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Filled.Bolt, contentDescription = null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Consult")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { onRun15StepCycle(objectiveInput) },
+                        enabled = !transient.isBusy && objectiveInput.isNotBlank() && !emergencyStopActive,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("run_15_step_cycle_button")
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("15-Step Cycle")
+                    }
+                }
+            }
+        }
+
+        item {
+            val comp = paperclipOverview.company
+            val spentUsd = comp.spentMonthlyCents / 100.0
+            val capUsd = comp.budgetMonthlyCents / 100.0
+            AetherPanelCard(borderColor = ElectricCyan) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Paperclip Orchestration Engine", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                        Text(
+                            text = "${comp.name} (${comp.issuePrefix}) • Org Agents: ${paperclipOverview.agents.size} • Goals: ${paperclipOverview.goals.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+                    StatusPill(
+                        text = if (paperclipOverview.cloudConnected) "CLOUD SYNCED" else "LOCAL MIRROR",
+                        color = if (paperclipOverview.cloudConnected) EmeraldVerified else AmberWarning
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Hard Monthly Budget: $${"%.2f".format(spentUsd)} / $${"%.2f".format(capUsd)} (${comp.spentMonthlyCents}/${comp.budgetMonthlyCents}c) • Issues: ${paperclipOverview.issues.size} • Heartbeats: ${paperclipOverview.heartbeats.size}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (comp.spentMonthlyCents >= comp.budgetMonthlyCents) CrimsonAlert else TextSecondary
+                )
+                Text(
+                    text = paperclipStatus.summaryMessage,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted
+                )
+                if (paperclipOverview.heartbeats.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    paperclipOverview.heartbeats.take(3).forEach { hb ->
+                        Text(
+                            text = "• [${hb.status}] ${hb.agentId} (${hb.costCents}c): ${hb.summary}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EmeraldVerified
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            onRunPaperclipIssue(
+                                "Verify Pakistan-Eligible Earning Opportunities",
+                                objectiveInput.ifBlank { "Research Upwork, GitHub Sponsors, and Gumroad payout fees and Terms of Service." },
+                                "RESEARCH",
+                                PaperclipWorkflowType.EARNING_RESEARCH,
+                                false
+                            )
+                        },
+                        enabled = !transient.isBusy && !emergencyStopActive,
+                        modifier = Modifier.weight(1f).testTag("run_paperclip_issue_button"),
+                        colors = ButtonDefaults.buttonColors(containerColor = SovereignViolet)
+                    ) {
+                        Text("Run Issue Heartbeat")
+                    }
+                    OutlinedButton(
+                        onClick = onSyncPaperclip,
+                        enabled = !transient.isBusy,
+                        modifier = Modifier.testTag("sync_paperclip_button")
+                    ) {
+                        Text("Sync")
+                    }
+                }
+            }
+        }
+
+        if (cycleRuns.isNotEmpty()) {
+            item {
+                AetherPanelCard(borderColor = ElectricCyan) {
+                    Text("15-Step Autonomous Operating Cycle (${cycleRuns.count { it.status == "COMPLETED" }}/15 completed)", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                    Spacer(Modifier.height(8.dp))
+                    cycleRuns.forEach { step ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${step.stepNumber}. ${step.stepName}", style = MaterialTheme.typography.labelMedium)
+                                Text(step.evidence, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            }
+                            StatusPill(step.status, statusColor(step.status))
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            AetherPanelCard(borderColor = EmeraldVerified) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = EmeraldVerified)
+                        Spacer(Modifier.width(8.dp))
+                        Text("14-Test Final Autonomy Acceptance Suite", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Button(
+                        onClick = onRunAcceptanceSuite,
+                        enabled = !transient.isBusy,
+                        modifier = Modifier.testTag("run_acceptance_suite_button"),
+                        colors = ButtonDefaults.buttonColors(containerColor = SovereignViolet)
+                    ) {
+                        Text("Run 14 Tests")
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                val report = transient.acceptanceReport
+                if (report == null) {
+                    Text(
+                        text = "Runs real verification checks across research, A2A delegation, sandbox bug detection, prompt firewall, encrypted backup/restore, cloud worker reachability, and emergency stop.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                } else {
+                    Text(
+                        text = "Result: ${report.passedCount} PASS • ${report.failedCount} FAIL • ${report.notConfiguredCount} NOT CONFIGURED",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (report.failedCount == 0) EmeraldVerified else AmberWarning
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    report.results.forEach { tc ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(tc.name, style = MaterialTheme.typography.labelMedium)
+                                Text(tc.evidence, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                if (tc.limitationOrRequiredConfig != "None") {
+                                    Text("Note: ${tc.limitationOrRequiredConfig}", style = MaterialTheme.typography.labelSmall, color = AmberWarning)
+                                }
+                            }
+                            StatusPill(
+                                tc.status.name,
+                                when (tc.status) {
+                                    AcceptanceStatus.PASS -> EmeraldVerified
+                                    AcceptanceStatus.FAIL -> CrimsonAlert
+                                    AcceptanceStatus.NOT_CONFIGURED -> AmberWarning
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        transient.lastConsultation?.let { session ->
+            item {
+                AetherPanelCard(borderColor = ElectricCyan) {
+                    Text("Latest Consultation Report", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                    Spacer(Modifier.height(6.dp))
+                    Text(session.ceoDecision, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(10.dp))
+                    session.opinions.forEach { op ->
+                        Text(
+                            text = "${op.agentName} [${op.department}] • Conf ${(op.confidence * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SovereignViolet
+                        )
+                        Text(op.summary.take(240), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        Text(op.evidence, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                }
+            }
+        }
+
+        item {
+            AetherPanelCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("System Health & Recent Activity", style = MaterialTheme.typography.titleMedium)
+                    StatusPill(
+                        text = if (liveExternalProviders > 0) "$liveExternalProviders AI READY" else "CONFIG AI",
+                        color = if (liveExternalProviders > 0) EmeraldVerified else AmberWarning
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                if (auditLogs.isEmpty()) {
+                    Text(
+                        text = "No agent activity recorded yet. Start a CEO consultation or run Research.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted
+                    )
+                } else {
+                    auditLogs.take(5).forEach { log ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${log.actor} • ${log.action}", style = MaterialTheme.typography.labelMedium)
+                                Text(log.details, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            }
+                            StatusPill(log.policyResult, statusColor(log.policyResult))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AiChatScreen(
+    messages: List<com.example.data.local.ChatMessageEntity>,
+    isBusy: Boolean,
+    hasLiveExternalProvider: Boolean,
+    onSendMessage: (String) -> Unit
+) {
+    var input by remember { mutableStateOf("") }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (!hasLiveExternalProvider) {
+            FirebaseNoticeBanner(
+                noticeText = stringResource(R.string.firebase_ai_notice),
+                modifier = Modifier.padding(12.dp)
+            )
+        }
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (messages.isEmpty()) {
+                item {
+                    AetherPanelCard(borderColor = ElectricCyan) {
+                        Text("Direct CEO & Workforce Link", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Ask AETHER CEO to evaluate a platform, design a digital tool, audit risks, or coordinate departments. Every response uses your active API slot with automatic failover.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                }
+            }
+            items(messages, key = { it.id }) { msg ->
+                val isUser = msg.sender == "USER"
+                AetherPanelCard(
+                    borderColor = when {
+                        msg.isNotice -> AmberWarning
+                        isUser -> SovereignViolet
+                        else -> ElectricCyan
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = msg.agentName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isUser) SovereignViolet else ElectricCyan
+                        )
+                        Text(msg.modelUsed, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(msg.content, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                placeholder = { Text("Command AETHER CEO...") },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("chat_prompt_input"),
+                maxLines = 3
+            )
+            Spacer(Modifier.width(8.dp))
+            IconButton(
+                onClick = {
+                    if (input.isNotBlank()) {
+                        onSendMessage(input)
+                        input = ""
+                    }
+                },
+                enabled = !isBusy && input.isNotBlank(),
+                modifier = Modifier.testTag("chat_send_button")
+            ) {
+                if (isBusy) {
+                    CircularProgressIndicator(modifier = Modifier.height(20.dp).width(20.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send command", tint = ElectricCyan)
+                }
+            }
+        }
+    }
+}

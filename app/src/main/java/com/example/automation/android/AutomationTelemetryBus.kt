@@ -1,0 +1,96 @@
+package com.example.automation.android
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+data class UiNodeSummary(
+    val className: String,
+    val text: String,
+    val isClickable: Boolean,
+    val isEditable: Boolean,
+    val isScrollable: Boolean
+)
+
+data class NotificationEventSummary(
+    val packageName: String,
+    val title: String,
+    val timestamp: Long
+)
+
+data class AndroidAutomationState(
+    val accessibilityConnected: Boolean = false,
+    val notificationListenerConnected: Boolean = false,
+    val foregroundServiceRunning: Boolean = false,
+    val automationArmedByUser: Boolean = false,
+    val currentPackageName: String = "None",
+    val visibleNodes: List<UiNodeSummary> = emptyList(),
+    val recentNotifications: List<NotificationEventSummary> = emptyList(),
+    val lastActionStatus: String = "Idle — awaiting user authorization"
+)
+
+object AutomationTelemetryBus {
+    private val _state = MutableStateFlow(AndroidAutomationState())
+    val state: StateFlow<AndroidAutomationState> = _state.asStateFlow()
+
+    fun setAccessibilityConnected(connected: Boolean) {
+        _state.update {
+            it.copy(
+                accessibilityConnected = connected,
+                lastActionStatus = if (connected) "Accessibility service connected (standby)" else "Accessibility service disconnected"
+            )
+        }
+    }
+
+    fun setNotificationConnected(connected: Boolean) {
+        _state.update { it.copy(notificationListenerConnected = connected) }
+    }
+
+    fun setForegroundServiceRunning(running: Boolean, status: String? = null) {
+        _state.update {
+            it.copy(
+                foregroundServiceRunning = running,
+                lastActionStatus = status ?: it.lastActionStatus
+            )
+        }
+    }
+
+    fun setAutomationArmed(armed: Boolean) {
+        _state.update {
+            it.copy(
+                automationArmedByUser = armed,
+                lastActionStatus = if (armed) "Visible automation session armed" else "Automation disarmed"
+            )
+        }
+    }
+
+    fun updateVisibleUiTree(packageName: String, nodes: List<UiNodeSummary>) {
+        _state.update {
+            it.copy(
+                currentPackageName = packageName,
+                visibleNodes = nodes.take(30)
+            )
+        }
+    }
+
+    fun recordNotification(packageName: String, title: String) {
+        // Never retain sensitive OTPs or verification codes in telemetry history
+        val sanitizedTitle = if (title.contains("otp", ignoreCase = true) ||
+            title.contains("verification code", ignoreCase = true)
+        ) {
+            "[Redacted sensitive verification notification — human action required]"
+        } else {
+            title.take(80)
+        }
+        _state.update { current ->
+            val updated = (listOf(NotificationEventSummary(packageName, sanitizedTitle, System.currentTimeMillis())) +
+                current.recentNotifications).take(15)
+            current.copy(recentNotifications = updated)
+        }
+    }
+
+    fun updateLastActionStatus(status: String) {
+        _state.update { it.copy(lastActionStatus = status) }
+    }
+}

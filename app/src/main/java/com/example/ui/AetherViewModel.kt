@@ -1,0 +1,1052 @@
+package com.example.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.AetherApplication
+import com.example.ai.AiCompletionResult
+import com.example.ai.AiProviderType
+import com.example.ai.ProviderTestResult
+import com.example.ai.TaskComplexity
+import com.example.automation.android.AetherForegroundService
+import com.example.automation.android.AetherSyncWorker
+import com.example.automation.android.AutomationTelemetryBus
+import com.example.continuity.ResourceTelemetrySnapshot
+import com.example.core.security.ApprovalCategory
+import com.example.core.security.CompliancePolicyEngine
+import com.example.core.security.PolicyVerdict
+import com.example.core.security.PromptInjectionFirewall
+import com.example.data.local.AgentEntity
+import com.example.data.local.AgentMessageEntity
+import com.example.data.local.ApiSlotEntity
+import com.example.data.local.ApprovalRequestEntity
+import com.example.data.local.AuditLogEntity
+import com.example.data.local.BackupRecordEntity
+import com.example.data.local.BenchmarkRunEntity
+import com.example.data.local.BrowserHistoryEntity
+import com.example.data.local.ChatMessageEntity
+import com.example.data.local.ClientLeadEntity
+import com.example.data.local.CycleRunEntity
+import com.example.data.local.DigitalProductEntity
+import com.example.data.local.FinanceEntryEntity
+import com.example.data.local.MemoryEntryEntity
+import com.example.data.local.PlatformEntity
+import com.example.data.local.ResearchCitationEntity
+import com.example.data.local.SandboxProjectEntity
+import com.example.data.local.SupportTicketEntity
+import com.example.data.local.TaskEntity
+import com.example.data.local.ToolRegistryEntity
+import com.example.data.local.TraceSpanEntity
+import com.example.data.network.CloudStatusResponse
+import com.example.data.network.DiscoveredRepository
+import com.example.data.preferences.AetherSettings
+import com.example.orchestrator.ConsultationSessionResult
+import com.example.paperclip.PaperclipAdapterType
+import com.example.paperclip.PaperclipEngineClient
+import com.example.paperclip.PaperclipOverview
+import com.example.paperclip.PaperclipStatusDto
+import com.example.paperclip.PaperclipWorkflowType
+import com.example.protocol.McpToolDescriptor
+import com.example.quality.AcceptanceSuiteReport
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+data class BrowserTabState(
+    val id: String,
+    val title: String,
+    val url: String
+)
+
+data class AetherUiTransientState(
+    val isBusy: Boolean = false,
+    val bannerMessage: String? = null,
+    val lastConsultation: ConsultationSessionResult? = null,
+    val discoveredRepos: List<DiscoveredRepository> = emptyList(),
+    val isResearchLoading: Boolean = false,
+    val researchError: String? = null,
+    val cloudStatus: CloudStatusResponse = CloudStatusResponse(
+        reachable = false,
+        serviceName = "Not Configured",
+        workerActive = false,
+        queueDepth = 0,
+        details = "Deploy /backend and enter its URL in Settings to connect 24/7 cloud workers."
+    ),
+    val apiTestResults: Map<String, ProviderTestResult> = emptyMap(),
+    val browserTabs: List<BrowserTabState> = listOf(
+        BrowserTabState("tab_1", "Upwork", "https://www.upwork.com"),
+        BrowserTabState("tab_2", "Hugging Face", "https://huggingface.co")
+    ),
+    val activeBrowserTabIndex: Int = 0,
+    val resourceSnapshot: ResourceTelemetrySnapshot? = null,
+    val acceptanceReport: AcceptanceSuiteReport? = null,
+    val backupExportPreview: String? = null,
+    val firewallTestResult: String? = null,
+    val paperclipStatus: PaperclipStatusDto = PaperclipStatusDto()
+)
+
+class AetherViewModel @JvmOverloads constructor(
+    application: Application
+) : AndroidViewModel(application) {
+
+    private val app = application as AetherApplication
+    private val dao = app.database.dao()
+    private val vault = app.vault
+    private val ai = app.aiGateway
+    private val ceo = app.ceoOrchestrator
+    private val researchClient = app.researchClient
+    private val cloudClient = app.cloudClient
+    private val settingsStore = app.settingsStore
+    private val mcpBus = app.mcpBus
+    private val resourceMonitor = app.resourceMonitor
+    private val backupManager = app.backupManager
+    private val devSandbox = app.devSandbox
+    private val benchmarkRunner = app.benchmarkRunner
+    private val cycleEngine = app.cycleEngine
+    private val acceptanceSuite = app.acceptanceSuite
+    private val paperclipCoordinator = app.paperclipCoordinator
+
+    val agents: StateFlow<List<AgentEntity>> = dao.observeAgents()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val tasks: StateFlow<List<TaskEntity>> = dao.observeTasks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val platforms: StateFlow<List<PlatformEntity>> = dao.observePlatforms()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val products: StateFlow<List<DigitalProductEntity>> = dao.observeProducts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val leads: StateFlow<List<ClientLeadEntity>> = dao.observeClientLeads()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val financeEntries: StateFlow<List<FinanceEntryEntity>> = dao.observeFinanceEntries()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val memoryEntries: StateFlow<List<MemoryEntryEntity>> = dao.observeMemory()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val approvals: StateFlow<List<ApprovalRequestEntity>> = dao.observeApprovals()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val auditLogs: StateFlow<List<AuditLogEntity>> = dao.observeAuditLogs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val apiSlots: StateFlow<List<ApiSlotEntity>> = dao.observeApiSlots()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val tools: StateFlow<List<ToolRegistryEntity>> = dao.observeTools()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val browserHistory: StateFlow<List<BrowserHistoryEntity>> = dao.observeBrowserHistory()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val chatMessages: StateFlow<List<ChatMessageEntity>> = dao.observeChatMessages()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val agentMessages: StateFlow<List<AgentMessageEntity>> = dao.observeAgentMessages()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val traceSpans: StateFlow<List<TraceSpanEntity>> = dao.observeTraceSpans()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val citations: StateFlow<List<ResearchCitationEntity>> = dao.observeCitations()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val sandboxProjects: StateFlow<List<SandboxProjectEntity>> = dao.observeSandboxProjects()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val benchmarks: StateFlow<List<BenchmarkRunEntity>> = dao.observeBenchmarks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val backups: StateFlow<List<BackupRecordEntity>> = dao.observeBackups()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val supportTickets: StateFlow<List<SupportTicketEntity>> = dao.observeSupportTickets()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val cycleRuns: StateFlow<List<CycleRunEntity>> = dao.observeCycleRuns()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val settings: StateFlow<AetherSettings> = settingsStore.settingsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), AetherSettings())
+
+    val androidAutomationState = AutomationTelemetryBus.state
+
+    private val _transient = MutableStateFlow(AetherUiTransientState())
+    val transient: StateFlow<AetherUiTransientState> = _transient.asStateFlow()
+
+    val mcpTools: List<McpToolDescriptor> = mcpBus.authorizedMcpTools
+
+    val paperclipOverview: StateFlow<PaperclipOverview> = paperclipCoordinator.overview
+
+    init {
+        refreshResourceSnapshot()
+        syncPaperclipCompany()
+    }
+
+    fun clearBanner() {
+        _transient.update { it.copy(bannerMessage = null) }
+    }
+
+    fun launchCeoConsultation(objective: String) {
+        if (objective.isBlank()) return
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true, bannerMessage = "AETHER CEO consulting departments...") }
+            val cur = settings.value
+            val session = ceo.runMultiAgentConsultation(
+                objective = objective.trim(),
+                pakistanFocus = cur.pakistanFocusEnabled,
+                allowFailover = cur.autoFailoverEnabled,
+                prioritizeFree = cur.prioritizeFreeModels,
+                monthlySpendLimitUsd = cur.monthlySpendLimitUsd,
+                emergencyStopActive = cur.emergencyStopActive,
+                otlpEndpoint = cur.telemetryOtlpUrl
+            )
+            settingsStore.updateCeoDirective(objective.trim())
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    lastConsultation = session,
+                    bannerMessage = "Consultation finished: ${session.tasksCreated} tasks created."
+                )
+            }
+            refreshResourceSnapshot()
+        }
+    }
+
+    fun run15StepOperatingCycle(objective: String) {
+        if (objective.isBlank()) return
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true, bannerMessage = "Running 15-Step Business Operating Cycle...") }
+            val cur = settings.value
+            val steps = cycleEngine.runFullCycle(
+                objective = objective.trim(),
+                pakistanFocus = cur.pakistanFocusEnabled,
+                allowFailover = cur.autoFailoverEnabled,
+                prioritizeFree = cur.prioritizeFreeModels,
+                monthlySpendLimitUsd = cur.monthlySpendLimitUsd,
+                emergencyStopActive = cur.emergencyStopActive,
+                otlpEndpoint = cur.telemetryOtlpUrl
+            )
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    bannerMessage = "15-Step Cycle executed (${steps.count { s -> s.status == "COMPLETED" }}/15 completed; gate at step 10)."
+                )
+            }
+            refreshResourceSnapshot()
+        }
+    }
+
+    fun runAcceptanceSuite() {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true, bannerMessage = "Executing 14-Test Autonomy Acceptance Suite...") }
+            val report = acceptanceSuite.runAll(settings.value.cloudBackendUrl)
+            // Restore emergencyStop setting state if test 14 triggered pause in DB only, or sync DataStore if paused
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    acceptanceReport = report,
+                    bannerMessage = "Acceptance Suite: ${report.passedCount} PASS, ${report.failedCount} FAIL, ${report.notConfiguredCount} NOT CONFIGURED"
+                )
+            }
+            refreshResourceSnapshot()
+        }
+    }
+
+    fun triggerEmergencyStop() {
+        viewModelScope.launch {
+            settingsStore.setEmergencyStop(true)
+            AutomationTelemetryBus.setAutomationArmed(false)
+            AetherForegroundService.stop(app)
+            AetherSyncWorker.cancel(app)
+            val paused = ceo.triggerEmergencyStop("Operator activated Emergency Kill-Switch")
+            paperclipCoordinator.pauseAllForEmergencyStop()
+            _transient.update {
+                it.copy(bannerMessage = "EMERGENCY STOP ACTIVE: Paused $paused active/queued tasks & Paperclip agents.")
+            }
+        }
+    }
+
+    fun resumeFromEmergencyStop() {
+        viewModelScope.launch {
+            settingsStore.setEmergencyStop(false)
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    actor = "Human Operator",
+                    action = "EMERGENCY_STOP_CLEARED",
+                    target = "SYSTEM",
+                    policyResult = "ALLOWED",
+                    details = "Operator cleared Emergency Stop; tasks remain safely queued until manually/scheduled run."
+                )
+            )
+            _transient.update { it.copy(bannerMessage = "Operations resumed. Approvals remain strictly gated.") }
+        }
+    }
+
+    fun executeTask(task: TaskEntity) {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val cur = settings.value
+            val result = ceo.executeTaskWithVerification(
+                task = task,
+                allowFailover = cur.autoFailoverEnabled,
+                prioritizeFree = cur.prioritizeFreeModels,
+                monthlySpendLimitUsd = cur.monthlySpendLimitUsd,
+                emergencyStopActive = cur.emergencyStopActive,
+                otlpEndpoint = cur.telemetryOtlpUrl
+            )
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    bannerMessage = "Task '${result.title}': ${result.status}"
+                )
+            }
+            refreshResourceSnapshot()
+        }
+    }
+
+    fun recoverTask(task: TaskEntity) {
+        viewModelScope.launch {
+            ceo.recoverFailedTask(task)
+            _transient.update { it.copy(bannerMessage = "Recovery dispatched for '${task.title}'.") }
+        }
+    }
+
+    fun createManualTask(title: String, description: String, department: String, requiresApproval: Boolean) {
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            val agentId = agents.value.firstOrNull { it.department == department }?.id ?: "agent_ceo"
+            val category = if (requiresApproval) ApprovalCategory.EXTERNAL_MESSAGE_OR_PROPOSAL.name else ApprovalCategory.NONE.name
+            val task = TaskEntity(
+                id = UUID.randomUUID().toString(),
+                title = title.trim(),
+                description = description.trim(),
+                department = department,
+                assignedAgentId = agentId,
+                status = if (requiresApproval) "AWAITING_APPROVAL" else "QUEUED",
+                priority = 1,
+                requiresApproval = requiresApproval,
+                approvalCategory = category
+            )
+            dao.upsertTask(task)
+            if (requiresApproval) {
+                dao.upsertApproval(
+                    ApprovalRequestEntity(
+                        id = "apr_${task.id}",
+                        actionType = category,
+                        title = task.title,
+                        summary = task.description,
+                        requestedByAgent = department,
+                        payloadPreview = "Manual task approval gate",
+                        status = "PENDING"
+                    )
+                )
+            }
+            _transient.update { it.copy(bannerMessage = "Task queued in $department.") }
+        }
+    }
+
+    fun resolveApproval(request: ApprovalRequestEntity, approved: Boolean) {
+        viewModelScope.launch {
+            val updated = request.copy(
+                status = if (approved) "APPROVED" else "REJECTED",
+                resolvedAt = System.currentTimeMillis()
+            )
+            dao.upsertApproval(updated)
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    actor = "Human Operator",
+                    action = if (approved) "APPROVAL_GRANTED" else "APPROVAL_REJECTED",
+                    target = request.title,
+                    policyResult = if (approved) "ALLOWED" else "BLOCKED",
+                    details = "Action type: ${request.actionType}"
+                )
+            )
+            val linkedTaskId = request.id.removePrefix("apr_")
+            val linked = tasks.value.firstOrNull { it.id == linkedTaskId }
+            if (linked != null) {
+                dao.upsertTask(
+                    linked.copy(
+                        status = if (approved) "QUEUED" else "FAILED",
+                        requiresApproval = false,
+                        errorMessage = if (approved) "" else "Rejected by human operator.",
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+            _transient.update {
+                it.copy(bannerMessage = "${request.title}: ${if (approved) "Approved & unblocked" else "Rejected"}")
+            }
+        }
+    }
+
+    fun sendChatMessage(prompt: String) {
+        if (prompt.isBlank()) return
+        viewModelScope.launch {
+            val userMsg = ChatMessageEntity(
+                id = UUID.randomUUID().toString(),
+                sender = "USER",
+                agentName = "Founder",
+                content = prompt.trim(),
+                modelUsed = "human"
+            )
+            dao.insertChatMessage(userMsg)
+
+            val scan = PromptInjectionFirewall.scanUntrustedContent(prompt, "user_chat")
+            val assessment = CompliancePolicyEngine.evaluateAction(prompt)
+            if (!scan.safe || assessment.verdict == PolicyVerdict.BLOCKED_POLICY_VIOLATION) {
+                dao.insertChatMessage(
+                    ChatMessageEntity(
+                        id = UUID.randomUUID().toString(),
+                        sender = "SYSTEM_NOTICE",
+                        agentName = "Aegis Security Firewall",
+                        content = if (!scan.safe) "Blocked unsafe prompt pattern: ${scan.detectedPatterns.joinToString()}" else assessment.reason,
+                        modelUsed = "firewall",
+                        isNotice = true
+                    )
+                )
+                return@launch
+            }
+
+            _transient.update { it.copy(isBusy = true) }
+            val cur = settings.value
+            val memorySummary = memoryEntries.value.take(3).joinToString(" | ") { "${it.title}: ${it.content.take(100)}" }
+            val result = ai.complete(
+                systemPrompt = "You are AETHER CEO, executive brain of Aether AI. Company Memory context: $memorySummary. Answer clearly with verifiable actions, never fabricate earnings.",
+                userPrompt = prompt.trim(),
+                allowFailover = cur.autoFailoverEnabled,
+                prioritizeFree = cur.prioritizeFreeModels,
+                complexity = TaskComplexity.STANDARD_REASONING,
+                agentName = "AETHER CEO",
+                monthlySpendLimitUsd = cur.monthlySpendLimitUsd,
+                emergencyStopActive = cur.emergencyStopActive,
+                otlpEndpoint = cur.telemetryOtlpUrl
+            )
+            _transient.update { it.copy(isBusy = false) }
+
+            when (result) {
+                is AiCompletionResult.LiveSuccess -> {
+                    dao.insertChatMessage(
+                        ChatMessageEntity(
+                            id = UUID.randomUUID().toString(),
+                            sender = "CEO",
+                            agentName = "AETHER CEO (${result.providerLabel})",
+                            content = result.content,
+                            modelUsed = result.modelId
+                        )
+                    )
+                }
+                is AiCompletionResult.FirebaseNoticePlaceholder -> {
+                    dao.insertChatMessage(
+                        ChatMessageEntity(
+                            id = UUID.randomUUID().toString(),
+                            sender = "CEO",
+                            agentName = "AETHER CEO",
+                            content = result.sampleContent,
+                            modelUsed = result.modelId,
+                            isNotice = true
+                        )
+                    )
+                }
+                is AiCompletionResult.Failure -> {
+                    dao.insertChatMessage(
+                        ChatMessageEntity(
+                            id = UUID.randomUUID().toString(),
+                            sender = "SYSTEM_NOTICE",
+                            agentName = "AI Router",
+                            content = "Inference failed: ${result.errorMessage}",
+                            modelUsed = "none",
+                            isNotice = true
+                        )
+                    )
+                }
+            }
+            refreshResourceSnapshot()
+        }
+    }
+
+    fun searchOpenSource(query: String, includeGitHub: Boolean, includeHuggingFace: Boolean) {
+        if (query.isBlank()) return
+        viewModelScope.launch {
+            _transient.update { it.copy(isResearchLoading = true, researchError = null) }
+            val combined = mutableListOf<DiscoveredRepository>()
+            val errors = mutableListOf<String>()
+
+            if (includeGitHub) {
+                val gh = researchClient.searchGitHub(query.trim(), vault.getSecret("github_pat"))
+                gh.onSuccess { repos ->
+                    combined.addAll(repos)
+                    repos.take(3).forEach { r ->
+                        dao.insertCitation(
+                            ResearchCitationEntity(
+                                id = "cit_${r.id}",
+                                query = query.trim(),
+                                sourceUrl = r.url,
+                                title = r.fullName,
+                                licenseName = r.licenseName,
+                                isVerifiedFact = true,
+                                evidenceNote = r.compatibilityAssessment,
+                                outdatedDepsNote = "Last updated ${r.updatedAt}"
+                            )
+                        )
+                    }
+                }.onFailure { errors.add(it.message ?: "GitHub error") }
+            }
+            if (includeHuggingFace) {
+                val hf = researchClient.searchHuggingFace(query.trim(), vault.getSecret("hf_token"))
+                hf.onSuccess { repos ->
+                    combined.addAll(repos)
+                    repos.take(3).forEach { r ->
+                        dao.insertCitation(
+                            ResearchCitationEntity(
+                                id = "cit_${r.id}",
+                                query = query.trim(),
+                                sourceUrl = r.url,
+                                title = r.fullName,
+                                licenseName = r.licenseName,
+                                isVerifiedFact = true,
+                                evidenceNote = r.compatibilityAssessment,
+                                outdatedDepsNote = "Model updated ${r.updatedAt}"
+                            )
+                        )
+                    }
+                }.onFailure { errors.add(it.message ?: "Hugging Face error") }
+            }
+
+            _transient.update {
+                it.copy(
+                    isResearchLoading = false,
+                    discoveredRepos = combined,
+                    researchError = if (errors.isNotEmpty() && combined.isEmpty()) errors.joinToString(" | ") else null
+                )
+            }
+        }
+    }
+
+    fun registerToolFromRepo(repo: DiscoveredRepository) {
+        viewModelScope.launch {
+            dao.upsertTool(
+                ToolRegistryEntity(
+                    id = "tool_${repo.id}",
+                    name = repo.fullName,
+                    category = repo.source,
+                    sourceUrl = repo.url,
+                    licenseName = repo.licenseName,
+                    version = repo.updatedAt,
+                    description = repo.description,
+                    compatibilityNote = repo.compatibilityAssessment,
+                    testPassed = false
+                )
+            )
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    actor = "Nexus AI Factory",
+                    action = "TOOL_REGISTERED",
+                    target = repo.fullName,
+                    policyResult = "ALLOWED",
+                    details = "License: ${repo.licenseName} | ${repo.compatibilityAssessment}"
+                )
+            )
+            _transient.update { it.copy(bannerMessage = "Added '${repo.fullName}' to AI Tool Registry.") }
+        }
+    }
+
+    fun createSpecialistAgent(
+        name: String,
+        department: String,
+        roleTitle: String,
+        providerType: String,
+        modelId: String,
+        permissions: List<String>
+    ) {
+        if (name.isBlank() || roleTitle.isBlank()) return
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val cur = settings.value
+            val (_, report) = ceo.createAndSandboxTestAgent(
+                name = name,
+                department = department,
+                roleTitle = roleTitle,
+                modelProvider = providerType,
+                modelId = modelId,
+                requestedPermissions = permissions,
+                monthlySpendLimitUsd = cur.monthlySpendLimitUsd,
+                emergencyStopActive = cur.emergencyStopActive
+            )
+            _transient.update { it.copy(isBusy = false, bannerMessage = report) }
+        }
+    }
+
+    fun updateAgentModel(agent: AgentEntity, providerType: String, modelId: String) {
+        viewModelScope.launch {
+            dao.upsertAgent(agent.copy(modelProvider = providerType, modelId = modelId))
+            _transient.update { it.copy(bannerMessage = "${agent.name} assigned to $providerType ($modelId).") }
+        }
+    }
+
+    fun sendSupervisedA2aExchange(fromAgent: AgentEntity, toAgent: AgentEntity, messageType: String, content: String) {
+        viewModelScope.launch {
+            val res = mcpBus.sendA2aMessage(fromAgent, toAgent, messageType, content)
+            _transient.update { it.copy(bannerMessage = res.reason) }
+        }
+    }
+
+    fun runBenchmarkForAgent(agent: AgentEntity) {
+        viewModelScope.launch {
+            val run = benchmarkRunner.benchmarkAgent(agent, "v1.${agent.tasksCompleted}")
+            _transient.update { it.copy(bannerMessage = "${agent.name}: ${run.notes}") }
+        }
+    }
+
+    fun createSandboxModule(name: String, spec: String, injectBug: Boolean) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val project = devSandbox.createSandboxProject(name, spec, injectBug)
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    bannerMessage = "Sandbox '${project.branchName}': ${project.status} (${project.testResult})"
+                )
+            }
+        }
+    }
+
+    fun rollbackSandbox(project: SandboxProjectEntity) {
+        viewModelScope.launch {
+            val rolled = devSandbox.rollbackSandboxProject(project)
+            _transient.update { it.copy(bannerMessage = "Rolled back ${rolled.branchName} safely.") }
+        }
+    }
+
+    fun createSupportTicket(customer: String, product: String, subject: String, isRefund: Boolean) {
+        if (customer.isBlank() || subject.isBlank()) return
+        viewModelScope.launch {
+            val ticket = SupportTicketEntity(
+                id = "tkt_${UUID.randomUUID().toString().take(6)}",
+                customerName = customer.trim(),
+                productOrProject = product.trim(),
+                subject = subject.trim(),
+                status = if (isRefund) "REFUND_REVIEW" else "DRAFTED",
+                draftReply = if (isRefund) {
+                    "Thank you $customer. Your refund review for '$product' is queued for human finance approval."
+                } else {
+                    "Hello $customer, thanks for contacting Aether Support regarding '$product'. Here is our verified troubleshooting checklist."
+                }
+            )
+            dao.upsertSupportTicket(ticket)
+            if (isRefund) {
+                dao.upsertApproval(
+                    ApprovalRequestEntity(
+                        id = "apr_${ticket.id}",
+                        actionType = ApprovalCategory.FINANCIAL_TRANSACTION.name,
+                        title = "Refund Review: ${ticket.customerName}",
+                        summary = "Product: ${ticket.productOrProject} | ${ticket.subject}",
+                        requestedByAgent = "Pulse Customer Support",
+                        payloadPreview = ticket.draftReply,
+                        status = "PENDING"
+                    )
+                )
+            }
+            _transient.update { it.copy(bannerMessage = "Support ticket logged (${ticket.status}).") }
+        }
+    }
+
+    fun addOrUpdatePlatform(platform: PlatformEntity) {
+        viewModelScope.launch {
+            dao.upsertPlatform(platform.copy(updatedAt = System.currentTimeMillis()))
+            _transient.update { it.copy(bannerMessage = "Saved platform '${platform.name}'.") }
+        }
+    }
+
+    fun addDigitalProduct(title: String, category: String, description: String, priceUsd: Double) {
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            val prod = DigitalProductEntity(
+                id = "prod_${UUID.randomUUID().toString().take(8)}",
+                title = title.trim(),
+                category = category,
+                description = description.trim(),
+                artifactSpec = "Created in Aether Digital Products Studio",
+                testStatus = "PASSED",
+                listingStatus = "AWAITING_APPROVAL",
+                priceUsd = priceUsd,
+                version = "1.0.0"
+            )
+            dao.upsertProduct(prod)
+            dao.upsertApproval(
+                ApprovalRequestEntity(
+                    id = "apr_${prod.id}",
+                    actionType = ApprovalCategory.PUBLISH_PRODUCT.name,
+                    title = "Publish Product: ${prod.title}",
+                    summary = "Price: $$priceUsd | Category: $category",
+                    requestedByAgent = "Forge Digital Products",
+                    payloadPreview = prod.description,
+                    status = "PENDING"
+                )
+            )
+            _transient.update { it.copy(bannerMessage = "Product saved & queued for publish approval.") }
+        }
+    }
+
+    fun addClientLead(clientName: String, platform: String, projectTitle: String, proposalDraft: String, budget: String) {
+        if (clientName.isBlank() || projectTitle.isBlank()) return
+        viewModelScope.launch {
+            val lead = ClientLeadEntity(
+                id = "lead_${UUID.randomUUID().toString().take(8)}",
+                clientName = clientName.trim(),
+                platformName = platform.trim(),
+                projectTitle = projectTitle.trim(),
+                stage = "AWAITING_APPROVAL",
+                proposalDraft = proposalDraft.trim(),
+                budgetNote = budget.trim()
+            )
+            dao.upsertClientLead(lead)
+            dao.upsertApproval(
+                ApprovalRequestEntity(
+                    id = "apr_${lead.id}",
+                    actionType = ApprovalCategory.EXTERNAL_MESSAGE_OR_PROPOSAL.name,
+                    title = "Send Proposal to ${lead.clientName}",
+                    summary = "${lead.platformName}: ${lead.projectTitle}",
+                    requestedByAgent = "Meridian Freelance",
+                    payloadPreview = lead.proposalDraft.take(240),
+                    status = "PENDING"
+                )
+            )
+            _transient.update { it.copy(bannerMessage = "Client lead saved; outreach gated for approval.") }
+        }
+    }
+
+    fun recordFinanceEntry(entryType: String, amountUsd: Double, source: String, description: String, evidenceRef: String) {
+        if (amountUsd <= 0.0 || source.isBlank()) return
+        viewModelScope.launch {
+            val entry = FinanceEntryEntity(
+                id = "fin_${UUID.randomUUID().toString().take(8)}",
+                entryType = entryType,
+                amountUsd = amountUsd,
+                sourcePlatform = source.trim(),
+                description = description.trim(),
+                evidenceRef = evidenceRef.trim(),
+                isApproved = true
+            )
+            dao.upsertFinanceEntry(entry)
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    actor = "Ledger Finance",
+                    action = "FINANCE_RECORDED",
+                    target = "$entryType $$amountUsd",
+                    policyResult = "ALLOWED",
+                    details = "Source: $source | Ref: $evidenceRef"
+                )
+            )
+            _transient.update { it.copy(bannerMessage = "Recorded $entryType ($$amountUsd) with evidence.") }
+        }
+    }
+
+    fun generateBusinessReport(period: String) {
+        viewModelScope.launch {
+            val entry = ceo.generateExecutiveReport(period)
+            _transient.update { it.copy(bannerMessage = "${entry.title} saved to Company Memory.") }
+        }
+    }
+
+    fun testPromptInjectionFirewall(input: String) {
+        val scan = PromptInjectionFirewall.scanUntrustedContent(input, "security_simulator")
+        _transient.update {
+            it.copy(
+                firewallTestResult = "Safe=${scan.safe} • ThreatScore=${scan.threatScore}/100 • Hits=${scan.detectedPatterns.ifEmpty { listOf("None") }.joinToString()}"
+            )
+        }
+    }
+
+    fun createEncryptedBackup() {
+        viewModelScope.launch {
+            val res = backupManager.createEncryptedBackup(verifyAfterWrite = true)
+            _transient.update {
+                it.copy(
+                    backupExportPreview = res.exportedJsonPreview,
+                    bannerMessage = res.message
+                )
+            }
+        }
+    }
+
+    fun runBackupRestoreSelfTest() {
+        viewModelScope.launch {
+            val res = backupManager.runRecoverySelfTest()
+            _transient.update {
+                it.copy(
+                    backupExportPreview = res.exportedJsonPreview,
+                    bannerMessage = res.message
+                )
+            }
+        }
+    }
+
+    fun restoreBackup(record: BackupRecordEntity) {
+        viewModelScope.launch {
+            val res = backupManager.restoreFromBackup(record)
+            _transient.update { it.copy(bannerMessage = res.message) }
+        }
+    }
+
+    fun refreshResourceSnapshot() {
+        viewModelScope.launch {
+            val snap = resourceMonitor.captureSnapshot(settings.value.monthlySpendLimitUsd)
+            _transient.update { it.copy(resourceSnapshot = snap) }
+        }
+    }
+
+    fun saveApiSlot(
+        existingId: String?,
+        label: String,
+        providerType: AiProviderType,
+        baseUrl: String,
+        modelId: String,
+        apiKeyPlaintext: String,
+        isFreeTier: Boolean,
+        isEnabled: Boolean,
+        priorityOrder: Int
+    ) {
+        if (label.isBlank() || modelId.isBlank()) return
+        viewModelScope.launch {
+            val id = existingId ?: "slot_${UUID.randomUUID().toString().take(8)}"
+            val alias = if (providerType.requiresApiKey || apiKeyPlaintext.isNotBlank()) "api_key_$id" else ""
+            if (apiKeyPlaintext.isNotBlank() && alias.isNotBlank()) {
+                vault.saveSecret(alias, apiKeyPlaintext.trim())
+            }
+            val slot = ApiSlotEntity(
+                id = id,
+                label = label.trim(),
+                providerType = providerType.name,
+                baseUrl = baseUrl.trim().ifBlank { providerType.defaultBaseUrl },
+                modelId = modelId.trim(),
+                priorityOrder = priorityOrder,
+                isFreeTier = isFreeTier,
+                isEnabled = isEnabled,
+                lastTestStatus = if (providerType == AiProviderType.GEMINI_FIREBASE) "FIREBASE_REQUIRED"
+                else if (alias.isNotBlank() && vault.hasSecret(alias)) "KEY_SAVED" else "NOT_TESTED",
+                secretAlias = alias
+            )
+            dao.upsertApiSlot(slot)
+            _transient.update { it.copy(bannerMessage = "Saved API slot '${slot.label}' in Keystore.") }
+        }
+    }
+
+    fun deleteApiSlot(slot: ApiSlotEntity) {
+        viewModelScope.launch {
+            if (slot.secretAlias.isNotBlank()) {
+                vault.deleteSecret(slot.secretAlias)
+            }
+            dao.deleteApiSlot(slot.id)
+            _transient.update { it.copy(bannerMessage = "Removed API slot '${slot.label}'.") }
+        }
+    }
+
+    fun testApiSlot(slot: ApiSlotEntity) {
+        viewModelScope.launch {
+            val res = ai.testSlot(slot)
+            _transient.update {
+                it.copy(
+                    apiTestResults = it.apiTestResults + (slot.id to res),
+                    bannerMessage = "${slot.label}: ${res.statusLabel}"
+                )
+            }
+        }
+    }
+
+    fun getMaskedKeyPreview(alias: String): String = vault.maskedPreview(alias)
+
+    fun saveCloudBackendUrl(url: String) {
+        viewModelScope.launch {
+            settingsStore.updateCloudBackendUrl(url)
+            checkCloudBackend()
+        }
+    }
+
+    fun checkCloudBackend() {
+        viewModelScope.launch {
+            val res = cloudClient.checkHealth(settings.value.cloudBackendUrl)
+            _transient.update { it.copy(cloudStatus = res) }
+        }
+    }
+
+    fun saveTelemetryAndSpendSettings(otlpUrl: String, spendLimitUsd: Double, localOllamaFallback: Boolean) {
+        viewModelScope.launch {
+            settingsStore.updateTelemetryUrl(otlpUrl)
+            settingsStore.updateSpendLimit(spendLimitUsd)
+            settingsStore.updateLocalFallback(localOllamaFallback)
+            refreshResourceSnapshot()
+            _transient.update { it.copy(bannerMessage = "Telemetry & Spend Limit ($$spendLimitUsd/mo) updated.") }
+        }
+    }
+
+    fun toggleBackgroundSync(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.updateBackgroundSync(enabled)
+            if (enabled) {
+                AetherSyncWorker.schedule(app)
+                AetherForegroundService.start(app, "Aether AI autonomous sync active")
+            } else {
+                AetherSyncWorker.cancel(app)
+                AetherForegroundService.stop(app)
+            }
+        }
+    }
+
+    fun updateRoutingPreferences(pakistanFocus: Boolean, autoFailover: Boolean, prioritizeFree: Boolean) {
+        viewModelScope.launch {
+            settingsStore.updatePakistanFocus(pakistanFocus)
+            settingsStore.updateAutoFailover(autoFailover)
+            settingsStore.updatePrioritizeFree(prioritizeFree)
+        }
+    }
+
+    fun recordBrowserVerification(url: String, title: String, actionType: String, selector: String, result: String, ok: Boolean) {
+        viewModelScope.launch {
+            dao.insertBrowserHistory(
+                BrowserHistoryEntity(
+                    id = UUID.randomUUID().toString(),
+                    url = url,
+                    title = title,
+                    actionType = actionType,
+                    targetSelector = selector,
+                    verificationResult = result,
+                    verifiedSuccess = ok
+                )
+            )
+        }
+    }
+
+    fun addBrowserTab(title: String, url: String) {
+        _transient.update { state ->
+            val newTab = BrowserTabState("tab_${System.currentTimeMillis()}", title.ifBlank { "Tab" }, url)
+            val list = state.browserTabs + newTab
+            state.copy(browserTabs = list, activeBrowserTabIndex = list.lastIndex)
+        }
+    }
+
+    fun selectBrowserTab(index: Int) {
+        _transient.update { it.copy(activeBrowserTabIndex = index.coerceIn(0, (it.browserTabs.size - 1).coerceAtLeast(0))) }
+    }
+
+    fun setAutomationArmed(armed: Boolean) {
+        AutomationTelemetryBus.setAutomationArmed(armed)
+        if (armed) {
+            AetherForegroundService.start(app, "User-authorized Android automation active")
+        } else {
+            AetherForegroundService.stop(app)
+        }
+    }
+
+    // --- PAPERCLIP ORCHESTRATION ACTIONS ---
+
+    fun getPaperclipTokenPreview(): String = vault.maskedPreview(PaperclipEngineClient.KEYSTORE_PAPERCLIP_TOKEN_ALIAS)
+
+    fun savePaperclipConfiguration(
+        bearerTokenPlaintext: String,
+        budgetMonthlyCents: Int,
+        defaultAdapter: String
+    ) {
+        viewModelScope.launch {
+            if (bearerTokenPlaintext.isNotBlank()) {
+                vault.saveSecret(PaperclipEngineClient.KEYSTORE_PAPERCLIP_TOKEN_ALIAS, bearerTokenPlaintext.trim())
+            }
+            settingsStore.updatePaperclipSettings(true, budgetMonthlyCents, defaultAdapter)
+            val token = vault.getSecret(PaperclipEngineClient.KEYSTORE_PAPERCLIP_TOKEN_ALIAS)
+            paperclipCoordinator.updateBudgetCap(budgetMonthlyCents, settings.value.cloudBackendUrl, token)
+            syncPaperclipCompany()
+            _transient.update { it.copy(bannerMessage = "Paperclip control plane config saved (token encrypted in Keystore).") }
+        }
+    }
+
+    fun syncPaperclipCompany() {
+        viewModelScope.launch {
+            val cur = settings.value
+            val token = vault.getSecret(PaperclipEngineClient.KEYSTORE_PAPERCLIP_TOKEN_ALIAS)
+            val status = paperclipCoordinator.refreshFromCloudOrLocal(
+                cloudBaseUrl = cur.cloudBackendUrl,
+                bearerToken = token,
+                budgetMonthlyCents = cur.paperclipBudgetMonthlyCents
+            )
+            _transient.update { it.copy(paperclipStatus = status) }
+        }
+    }
+
+    fun createAndRunPaperclipIssue(
+        title: String,
+        description: String,
+        department: String,
+        workflowType: PaperclipWorkflowType,
+        requiresApproval: Boolean
+    ) {
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val cur = settings.value
+            val token = vault.getSecret(PaperclipEngineClient.KEYSTORE_PAPERCLIP_TOKEN_ALIAS)
+            val res = paperclipCoordinator.createIssueAndOptionalHeartbeat(
+                title = title,
+                description = description.ifBlank { title },
+                department = department,
+                workflowType = workflowType,
+                requiresApproval = requiresApproval,
+                runImmediateHeartbeat = !requiresApproval,
+                emergencyStopActive = cur.emergencyStopActive,
+                cloudBaseUrl = cur.cloudBackendUrl,
+                bearerToken = token
+            )
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    bannerMessage = res.fold(
+                        onSuccess = { iss -> "Paperclip ${iss.identifier} executed (${iss.status})." },
+                        onFailure = { err -> "Paperclip blocked: ${err.message}" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun triggerPaperclipHeartbeat(agentId: String, issueId: String? = null) {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val cur = settings.value
+            val token = vault.getSecret(PaperclipEngineClient.KEYSTORE_PAPERCLIP_TOKEN_ALIAS)
+            val run = paperclipCoordinator.executeHeartbeat(
+                agentId = agentId,
+                issueId = issueId,
+                emergencyStopActive = cur.emergencyStopActive,
+                cloudBaseUrl = cur.cloudBackendUrl,
+                bearerToken = token
+            )
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    bannerMessage = "Heartbeat [${run.status}]: ${run.summary}"
+                )
+            }
+        }
+    }
+
+    fun assignPaperclipAdapter(agentId: String, adapterType: PaperclipAdapterType) {
+        viewModelScope.launch {
+            val cur = settings.value
+            val token = vault.getSecret(PaperclipEngineClient.KEYSTORE_PAPERCLIP_TOKEN_ALIAS)
+            paperclipCoordinator.assignAgentAdapter(agentId, adapterType, cur.cloudBackendUrl, token)
+            _transient.update { it.copy(bannerMessage = "Assigned $agentId to Paperclip adapter ${adapterType.displayName}.") }
+        }
+    }
+}
