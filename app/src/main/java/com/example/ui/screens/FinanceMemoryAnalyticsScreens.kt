@@ -2,14 +2,17 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -30,11 +33,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.continuity.ResourceTelemetrySnapshot
 import com.example.data.local.AgentEntity
 import com.example.data.local.ApiSlotEntity
@@ -151,7 +158,8 @@ fun AnalyticsScreen(
     val failed = tasks.count { it.status == "FAILED" }.toFloat()
     val pending = tasks.count { it.status in setOf("QUEUED", "RUNNING", "RECOVERING", "AWAITING_APPROVAL") }.toFloat()
     val totalRequests = apiSlots.sumOf { it.requestsCount }
-    val verifiedIncome = financeEntries.filter { it.entryType == "INCOME_VERIFIED" }.sumOf { it.amountUsd }
+    // Strict audit: only genuine approved/reconciled income counts as verified revenue.
+    val verifiedIncome = financeEntries.filter { it.entryType == "INCOME_VERIFIED" && it.isApproved && it.amountUsd > 0.0 }.sumOf { it.amountUsd }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -163,13 +171,13 @@ fun AnalyticsScreen(
                 Text("Observability Traces & Agent Benchmarks", style = MaterialTheme.typography.titleLarge, color = ElectricCyan)
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    MetricTile("API Calls Logged", "$totalRequests", ElectricCyan, Modifier.weight(1f))
+                    MetricTile("API CALLS", "$totalRequests", ElectricCyan, Modifier.weight(1f))
                     MetricTile("Trace Spans", "${traceSpans.size}", SovereignViolet, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     MetricTile("Benchmarks", "${benchmarks.size}", EmeraldVerified, Modifier.weight(1f))
-                    MetricTile("Verified Revenue", "$${"%.2f".format(verifiedIncome)}", EmeraldVerified, Modifier.weight(1f))
+                    MetricTile("REVENUE", "$${"%.2f".format(verifiedIncome)}", EmeraldVerified, Modifier.weight(1f))
                 }
             }
         }
@@ -179,32 +187,66 @@ fun AnalyticsScreen(
                 Text("Task Pipeline Distribution", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(10.dp))
                 val maxVal = maxOf(1f, completed, failed, pending)
-                Canvas(
+                
+                // Fixed height drawing area with equal-width columns per bar
+                val bars = listOf(
+                    Triple("Completed", completed, EmeraldVerified),
+                    Triple("Open/Gated", pending, ElectricCyan),
+                    Triple("Failed", failed, CrimsonAlert)
+                )
+
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(120.dp)
+                        .height(140.dp)
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.BottomCenter
                 ) {
-                    val bars = listOf(
-                        Triple("Done", completed, EmeraldVerified),
-                        Triple("Open", pending, ElectricCyan),
-                        Triple("Failed", failed, CrimsonAlert)
-                    )
-                    val slotW = size.width / bars.size
-                    bars.forEachIndexed { idx, (_, value, color) ->
-                        val barH = (value / maxVal) * (size.height * 0.8f)
-                        val barW = slotW * 0.48f
-                        val x = idx * slotW + (slotW - barW) / 2f
-                        drawRect(
-                            color = color,
-                            topLeft = Offset(x, size.height - barH),
-                            size = Size(barW, barH.coerceAtLeast(4.dp.toPx()))
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        bars.forEach { (label, value, color) ->
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Bottom
+                            ) {
+                                Canvas(
+                                    modifier = Modifier
+                                        .width(36.dp)
+                                        .height(100.dp)
+                                ) {
+                                    val barH = (value / maxVal) * (size.height * 0.85f)
+                                    val actualH = if (value == 0f) 4f.coerceAtMost(size.height) else barH.coerceAtLeast(4f)
+                                    drawRect(
+                                        color = color,
+                                        topLeft = Offset((size.width - 24f) / 2f, size.height - actualH),
+                                        size = Size(24f, actualH)
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 11.sp,
+                                    color = color,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${value.toInt()}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = color
+                                )
+                            }
+                        }
                     }
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Text("Completed: ${completed.toInt()}", style = MaterialTheme.typography.labelSmall, color = EmeraldVerified)
-                    Text("Open/Gated: ${pending.toInt()}", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
-                    Text("Failed: ${failed.toInt()}", style = MaterialTheme.typography.labelSmall, color = CrimsonAlert)
                 }
             }
         }
