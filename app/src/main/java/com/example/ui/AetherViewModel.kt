@@ -93,7 +93,7 @@ data class AetherUiTransientState(
     val paperclipStatus: PaperclipStatusDto = PaperclipStatusDto()
 )
 
-class AetherViewModel @JvmOverloads constructor(
+class AetherViewModel constructor(
     application: Application
 ) : AndroidViewModel(application) {
 

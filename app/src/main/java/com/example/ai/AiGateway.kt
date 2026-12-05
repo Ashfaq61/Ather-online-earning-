@@ -215,7 +215,7 @@ class UnifiedAiGateway(
                 )
 
                 val usedFallback = firstFailedLabel != null && index > 0
-                if (usedFallback && firstFailedLabel != null) {
+                if (usedFallback) {
                     recordFallback(
                         fromLabel = firstFailedLabel,
                         toLabel = "${activeSlotState.label} [$modelToUse]",

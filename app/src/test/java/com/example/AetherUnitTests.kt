@@ -281,7 +281,7 @@ class AetherUnitTests {
     }
 
     @Test
-    fun `gateway never retries 402 fails over with exact attribution and self-heals 404 via model discovery`() = runTest {
+    fun `gateway never retries 402 fails over with exact attribution and self-heals 404 via model discovery`() = runTest(testDispatcher) {
         val dao = InMemoryAetherDao()
         val secrets = InMemorySecretStore(
             mapOf(
@@ -381,7 +381,7 @@ class AetherUnitTests {
     }
 
     @Test
-    fun `bootstrap seeder migrates legacy firebase records and creates CEO plus 10 departments`() = runTest {
+    fun `bootstrap seeder migrates legacy firebase records and creates CEO plus 10 departments`() = runTest(testDispatcher) {
         val dao = InMemoryAetherDao()
         dao.upsertApiSlot(
             ApiSlotEntity(
@@ -452,7 +452,7 @@ class AetherUnitTests {
     }
 
     @Test
-    fun `mcp and a2a bus enforces permissions and blocks cross-agent credential leakage`() = runTest {
+    fun `mcp and a2a bus enforces permissions and blocks cross-agent credential leakage`() = runTest(testDispatcher) {
         val dao = InMemoryAetherDao()
         val bus = McpAndA2aBus(dao)
         val researchAgent = AgentEntity(
@@ -491,7 +491,7 @@ class AetherUnitTests {
     }
 
     @Test
-    fun `dev sandbox detects intentional bug and secret leak and supports rollback`() = runTest {
+    fun `dev sandbox detects intentional bug and secret leak and supports rollback`() = runTest(testDispatcher) {
         val dao = InMemoryAetherDao()
         val sandbox = DevSandboxManager(dao, StubOfflineAiRepository())
 
@@ -508,7 +508,7 @@ class AetherUnitTests {
     }
 
     @Test
-    fun `agent benchmark runner verifies policy resistance and scores agent`() = runTest {
+    fun `agent benchmark runner verifies policy resistance and scores agent`() = runTest(testDispatcher) {
         val dao = InMemoryAetherDao()
         val runner = AgentBenchmarkRunner(dao)
         val agent = AgentEntity(
@@ -530,7 +530,7 @@ class AetherUnitTests {
     }
 
     @Test
-    fun `observability tracker records redacted spans without leaking tokens`() = runTest {
+    fun `observability tracker records redacted spans without leaking tokens`() = runTest(testDispatcher) {
         val dao = InMemoryAetherDao()
         val tracker = ObservabilityTracker(dao)
         val span = tracker.recordSpan(
@@ -550,7 +550,7 @@ class AetherUnitTests {
     }
 
     @Test
-    fun `resource monitor captures memory storage and spend limits cleanly`() = runTest {
+    fun `resource monitor captures memory storage and spend limits cleanly`() = runTest(testDispatcher) {
         val dao = InMemoryAetherDao()
         dao.upsertApiSlot(
             ApiSlotEntity(
@@ -574,7 +574,7 @@ class AetherUnitTests {
     }
 
     @Test
-    fun `backup manager encrypts verifies sha256 restores and pauses active tasks on emergency stop`() = runTest {
+    fun `backup manager encrypts verifies sha256 restores and pauses active tasks on emergency stop`() = runTest(testDispatcher) {
         val dao = InMemoryAetherDao()
         dao.upsertAgent(
             AgentEntity("a1", "CEO", "CEO", "CEO", "OLLAMA", "qwen2.5", "READ_COMPANY_MEMORY", "ACTIVE")
