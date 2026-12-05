@@ -293,3 +293,83 @@ data class CycleRunEntity(
     val evidence: String,
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+// --- REAL EARNINGS, BANKING & WITHDRAWAL ENTITIES ---
+
+@Entity(tableName = "payment_accounts")
+data class PaymentAccountEntity(
+    @PrimaryKey val id: String,
+    val providerType: String, // PAYONEER, PAKISTAN_BANK, WISE, PAYPAL, OTHER
+    val accountLabel: String,
+    val encryptedAccountNumber: String,
+    val maskedIdentifier: String,
+    val bankOrProviderName: String,
+    val currency: String = "USD",
+    val isVerified: Boolean = false,
+    val verificationNotes: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "earning_records")
+data class EarningRecordEntity(
+    @PrimaryKey val id: String,
+    val platformName: String,
+    val platformAccount: String,
+    val taskId: String,
+    val transactionId: String,
+    val grossAmount: Double,
+    val platformFees: Double,
+    val netAmount: Double,
+    val currency: String = "USD",
+    val exchangeRateToPkr: Double = 278.50,
+    val amountUsd: Double,
+    val amountPkr: Double,
+    val status: String, // ESTIMATED, IN_PROGRESS, SUBMITTED, APPROVED, PENDING_PAYOUT, PAID, WITHDRAWABLE, WITHDRAWN, REJECTED
+    val dateReceived: Long? = null,
+    val paymentReference: String = "",
+    val receiptOrEvidence: String = "",
+    val verificationStatus: String = "UNVERIFIED", // UNVERIFIED, PENDING_REVIEW, VERIFIED, MISMATCH_FLAGGED
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "withdrawal_requests")
+data class WithdrawalRequestEntity(
+    @PrimaryKey val id: String,
+    val platformName: String,
+    val receivingAccountId: String,
+    val receivingAccountMasked: String,
+    val receivingProvider: String,
+    val grossAmountUsd: Double,
+    val feeAmountUsd: Double,
+    val netAmountUsd: Double,
+    val exchangeRateToPkr: Double = 278.50,
+    val netAmountPkr: Double,
+    val status: String, // REQUESTED, PROCESSING, APPROVED, PAID, FAILED, REJECTED, REVERSED
+    val requestReference: String,
+    val processingTimeEst: String = "1-3 Business Days",
+    val minRequirementUsd: Double = 10.0,
+    val receiptRef: String = "",
+    val failureReason: String = "",
+    val requestedAt: Long = System.currentTimeMillis(),
+    val confirmedAt: Long? = null,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "payment_receipts")
+data class PaymentReceiptEntity(
+    @PrimaryKey val id: String,
+    val earningId: String? = null,
+    val withdrawalId: String? = null,
+    val transactionRef: String,
+    val receiptType: String, // PDF, SCREENSHOT, INVOICE, STATEMENT
+    val fileName: String,
+    val fileUriOrPath: String,
+    val sha256Hash: String,
+    val confirmedDate: Long = System.currentTimeMillis(),
+    val actualNetReceived: Double,
+    val currency: String = "USD",
+    val notes: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)

@@ -61,148 +61,42 @@ fun FinanceAndEarningsScreen(
     entries: List<FinanceEntryEntity>,
     resourceSnapshot: ResourceTelemetrySnapshot?,
     onRefreshResources: () -> Unit,
-    onRecordEntry: (String, Double, String, String, String) -> Unit
+    onRecordEntry: (String, Double, String, String, String) -> Unit,
+    earningRecords: List<com.example.data.local.EarningRecordEntity> = emptyList(),
+    paymentAccounts: List<com.example.data.local.PaymentAccountEntity> = emptyList(),
+    withdrawalRequests: List<com.example.data.local.WithdrawalRequestEntity> = emptyList(),
+    paymentReceipts: List<com.example.data.local.PaymentReceiptEntity> = emptyList(),
+    auditReport: com.example.finance.FinancialAuditReport? = null,
+    onAddAccount: (String, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
+    onVerifyAccount: (String, Boolean, String) -> Unit = { _, _, _ -> },
+    onDeleteAccount: (String) -> Unit = {},
+    onRecordEarning: (String, String, String, String, Double, Double, String, String, String, String) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> },
+    onUpdateEarningStatus: (String, String, String) -> Unit = { _, _, _ -> },
+    onRequestWithdrawal: (String, com.example.data.local.PaymentAccountEntity, Double) -> Unit = { _, _, _ -> },
+    onUploadReceipt: (String?, String?, String, String, String, String, Double, String) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onRunAudit: () -> Unit = {},
+    onExportCsv: () -> String = { "" }
 ) {
-    var showAdd by remember { mutableStateOf(false) }
-
-    val verifiedIncome = entries.filter { it.entryType == "INCOME_VERIFIED" }.sumOf { it.amountUsd }
-    val pendingIncome = entries.filter { it.entryType == "INCOME_PENDING" }.sumOf { it.amountUsd }
-    val expenses = entries.filter { it.entryType == "EXPENSE" }.sumOf { it.amountUsd }
-    val netProfit = verifiedIncome - expenses
-
-    Scaffold(
-        containerColor = ObsidianBlack,
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showAdd = true },
-                modifier = Modifier.testTag("add_finance_fab"),
-                containerColor = EmeraldVerified,
-                contentColor = ObsidianBlack
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "Record transaction")
-            }
-        }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                AetherPanelCard(borderColor = EmeraldVerified) {
-                    Text("Finance & Verified Ledger", style = MaterialTheme.typography.titleLarge, color = ElectricCyan)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Strictly tracks verified actual income, pending payouts, expenses, net profit, and transaction evidence. Zero fabricated figures.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        MetricTile("Verified Income", "$${"%.2f".format(verifiedIncome)}", EmeraldVerified, Modifier.weight(1f))
-                        MetricTile("Pending Payouts", "$${"%.2f".format(pendingIncome)}", AmberWarning, Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        MetricTile("Expenses", "$${"%.2f".format(expenses)}", CrimsonAlert, Modifier.weight(1f))
-                        MetricTile("Net Profit", "$${"%.2f".format(netProfit)}", if (netProfit >= 0) EmeraldVerified else CrimsonAlert, Modifier.weight(1f))
-                    }
-                }
-            }
-
-            item {
-                AetherPanelCard(borderColor = SovereignViolet) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Resource & Cost Autonomy", style = MaterialTheme.typography.titleMedium, color = SovereignViolet)
-                        OutlinedButton(onClick = onRefreshResources) { Text("Refresh") }
-                    }
-                    if (resourceSnapshot != null) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "CPU: ${resourceSnapshot.cpuCores} cores • Heap: ${"%.1f".format(resourceSnapshot.heapUsedMb)}/${"%.0f".format(resourceSnapshot.heapMaxMb)} MB • Free Disk: ${resourceSnapshot.storageFreeMb} MB",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                        Text(
-                            text = "Network Rx/Tx: ${"%.2f".format(resourceSnapshot.networkRxMb)} / ${"%.2f".format(resourceSnapshot.networkTxMb)} MB • Tokens: ${resourceSnapshot.totalTokensUsed}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "API Spend: $${"%.4f".format(resourceSnapshot.totalApiCostUsd)} / $${"%.2f".format(resourceSnapshot.monthlySpendLimitUsd)} limit" +
-                                if (resourceSnapshot.spendLimitReached) " (PAID PROVIDERS PAUSED)" else " (WITHIN CAP)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (resourceSnapshot.spendLimitReached) CrimsonAlert else EmeraldVerified
-                        )
-                    }
-                }
-            }
-
-            if (entries.isEmpty()) {
-                item {
-                    AetherPanelCard {
-                        Text("No financial transactions recorded yet.", style = MaterialTheme.typography.titleMedium)
-                        Text("Tap + to log verified payout evidence, pending invoices, or API/domain expenses.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                    }
-                }
-            }
-            items(entries, key = { it.id }) { entry ->
-                AetherPanelCard(borderColor = statusColor(entry.entryType)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("${entry.sourcePlatform} • $${"%.2f".format(entry.amountUsd)}", style = MaterialTheme.typography.titleMedium)
-                            Text(entry.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                        }
-                        StatusPill(entry.entryType, statusColor(entry.entryType))
-                    }
-                    Text("Evidence Ref: ${entry.evidenceRef.ifBlank { "None" }}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                }
-            }
-        }
-    }
-
-    if (showAdd) {
-        var entryType by remember { mutableStateOf("INCOME_VERIFIED") }
-        var amount by remember { mutableStateOf("") }
-        var source by remember { mutableStateOf("") }
-        var desc by remember { mutableStateOf("") }
-        var evidence by remember { mutableStateOf("") }
-
-        AlertDialog(
-            onDismissRequest = { showAdd = false },
-            title = { Text("Record Ledger Entry") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("INCOME_VERIFIED", "INCOME_PENDING", "EXPENSE").forEach { t ->
-                            FilterChip(
-                                selected = entryType == t,
-                                onClick = { entryType = t },
-                                label = { Text(t.replace("_", " ")) }
-                            )
-                        }
-                    }
-                    OutlinedTextField(amount, { amount = it }, label = { Text("Amount (USD)") })
-                    OutlinedTextField(source, { source = it }, label = { Text("Platform / Vendor") })
-                    OutlinedTextField(desc, { desc = it }, label = { Text("Description") })
-                    OutlinedTextField(evidence, { evidence = it }, label = { Text("Invoice / Receipt Reference") })
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val amt = amount.toDoubleOrNull() ?: 0.0
-                    if (amt > 0.0 && source.isNotBlank()) {
-                        onRecordEntry(entryType, amt, source, desc, evidence)
-                        showAdd = false
-                    }
-                }) { Text("Save Entry") }
-            },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
-        )
-    }
+    RealFinanceAndEarningsView(
+        entries = entries,
+        earningRecords = earningRecords,
+        paymentAccounts = paymentAccounts,
+        withdrawalRequests = withdrawalRequests,
+        paymentReceipts = paymentReceipts,
+        resourceSnapshot = resourceSnapshot,
+        auditReport = auditReport,
+        onRefreshResources = onRefreshResources,
+        onRecordEntry = onRecordEntry,
+        onAddAccount = onAddAccount,
+        onVerifyAccount = onVerifyAccount,
+        onDeleteAccount = onDeleteAccount,
+        onRecordEarning = onRecordEarning,
+        onUpdateEarningStatus = onUpdateEarningStatus,
+        onRequestWithdrawal = onRequestWithdrawal,
+        onUploadReceipt = onUploadReceipt,
+        onRunAudit = onRunAudit,
+        onExportCsv = onExportCsv
+    )
 }
 
 @Composable

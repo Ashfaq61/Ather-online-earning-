@@ -89,6 +89,10 @@ fun AetherRootApp(
     val products by viewModel.products.collectAsStateWithLifecycle()
     val leads by viewModel.leads.collectAsStateWithLifecycle()
     val financeEntries by viewModel.financeEntries.collectAsStateWithLifecycle()
+    val paymentAccounts by viewModel.paymentAccounts.collectAsStateWithLifecycle()
+    val earningRecords by viewModel.earningRecords.collectAsStateWithLifecycle()
+    val withdrawalRequests by viewModel.withdrawalRequests.collectAsStateWithLifecycle()
+    val paymentReceipts by viewModel.paymentReceipts.collectAsStateWithLifecycle()
     val memoryEntries by viewModel.memoryEntries.collectAsStateWithLifecycle()
     val approvals by viewModel.approvals.collectAsStateWithLifecycle()
     val auditLogs by viewModel.auditLogs.collectAsStateWithLifecycle()
@@ -330,7 +334,21 @@ fun AetherRootApp(
                             entries = financeEntries,
                             resourceSnapshot = transient.resourceSnapshot,
                             onRefreshResources = viewModel::refreshResourceSnapshot,
-                            onRecordEntry = viewModel::recordFinanceEntry
+                            onRecordEntry = viewModel::recordFinanceEntry,
+                            earningRecords = earningRecords,
+                            paymentAccounts = paymentAccounts,
+                            withdrawalRequests = withdrawalRequests,
+                            paymentReceipts = paymentReceipts,
+                            auditReport = transient.financialAuditReport,
+                            onAddAccount = viewModel::addPaymentAccount,
+                            onVerifyAccount = viewModel::verifyPaymentAccount,
+                            onDeleteAccount = viewModel::deletePaymentAccount,
+                            onRecordEarning = viewModel::recordEarningLedgerEntry,
+                            onUpdateEarningStatus = viewModel::updateEarningStatus,
+                            onRequestWithdrawal = viewModel::stageWithdrawalRequest,
+                            onUploadReceipt = viewModel::uploadReceipt,
+                            onRunAudit = viewModel::runFinancialAudit,
+                            onExportCsv = viewModel::exportFinancialCsv
                         )
                         AetherDestination.COMPANY_MEMORY -> CompanyMemoryScreen(
                             memoryEntries = memoryEntries,

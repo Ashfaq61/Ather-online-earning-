@@ -40,6 +40,7 @@ class AetherApplication : Application() {
     val mcpBus by lazy { McpAndA2aBus(database.dao()) }
     val aiGateway by lazy { UnifiedAiGateway(database.dao(), vault, observabilityTracker, settingsStore) }
     val resourceMonitor by lazy { ResourceAutonomyMonitor(database.dao()) }
+    val financialAuditor by lazy { com.example.finance.CeoFinancialAuditor(database.dao(), vault) }
     val backupManager by lazy {
         BackupRecoveryManager(
             dao = database.dao(),

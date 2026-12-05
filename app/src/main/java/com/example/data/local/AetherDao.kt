@@ -196,4 +196,62 @@ interface AetherDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCycleRun(step: CycleRunEntity)
+
+    // --- PAYMENT ACCOUNTS ---
+    @Query("SELECT * FROM payment_accounts ORDER BY createdAt DESC")
+    fun observePaymentAccounts(): Flow<List<PaymentAccountEntity>>
+
+    @Query("SELECT * FROM payment_accounts")
+    suspend fun getPaymentAccountsOnce(): List<PaymentAccountEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPaymentAccount(account: PaymentAccountEntity)
+
+    @Query("DELETE FROM payment_accounts WHERE id = :id")
+    suspend fun deletePaymentAccount(id: String)
+
+    // --- EARNING RECORDS ---
+    @Query("SELECT * FROM earning_records ORDER BY createdAt DESC")
+    fun observeEarningRecords(): Flow<List<EarningRecordEntity>>
+
+    @Query("SELECT * FROM earning_records")
+    suspend fun getEarningRecordsOnce(): List<EarningRecordEntity>
+
+    @Query("SELECT * FROM earning_records WHERE transactionId = :txId LIMIT 1")
+    suspend fun getEarningRecordByTransactionId(txId: String): EarningRecordEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertEarningRecord(record: EarningRecordEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertEarningRecords(records: List<EarningRecordEntity>)
+
+    @Query("DELETE FROM earning_records WHERE id = :id")
+    suspend fun deleteEarningRecord(id: String)
+
+    // --- WITHDRAWAL REQUESTS ---
+    @Query("SELECT * FROM withdrawal_requests ORDER BY requestedAt DESC")
+    fun observeWithdrawalRequests(): Flow<List<WithdrawalRequestEntity>>
+
+    @Query("SELECT * FROM withdrawal_requests")
+    suspend fun getWithdrawalRequestsOnce(): List<WithdrawalRequestEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWithdrawalRequest(req: WithdrawalRequestEntity)
+
+    @Query("UPDATE withdrawal_requests SET status = :status, confirmedAt = :confirmedAt, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateWithdrawalStatus(id: String, status: String, confirmedAt: Long?, updatedAt: Long = System.currentTimeMillis())
+
+    // --- PAYMENT RECEIPTS ---
+    @Query("SELECT * FROM payment_receipts ORDER BY confirmedDate DESC")
+    fun observePaymentReceipts(): Flow<List<PaymentReceiptEntity>>
+
+    @Query("SELECT * FROM payment_receipts")
+    suspend fun getPaymentReceiptsOnce(): List<PaymentReceiptEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPaymentReceipt(receipt: PaymentReceiptEntity)
+
+    @Query("DELETE FROM payment_receipts WHERE id = :id")
+    suspend fun deletePaymentReceipt(id: String)
 }

@@ -16,6 +16,7 @@ import com.example.continuity.ResourceAutonomyMonitor
 import com.example.core.security.ApprovalCategory
 import com.example.core.security.CompliancePolicyEngine
 import com.example.core.security.PolicyVerdict
+import com.example.core.security.KeystoreVault
 import com.example.core.security.PromptInjectionFirewall
 import com.example.core.security.SecretStore
 import com.example.data.local.AetherDao
@@ -41,6 +42,12 @@ import com.example.data.local.SupportTicketEntity
 import com.example.data.local.TaskEntity
 import com.example.data.local.ToolRegistryEntity
 import com.example.data.local.TraceSpanEntity
+import com.example.data.local.PaymentAccountEntity
+import com.example.data.local.EarningRecordEntity
+import com.example.data.local.WithdrawalRequestEntity
+import com.example.data.local.PaymentReceiptEntity
+import com.example.finance.FinancialManager
+import com.example.finance.CeoFinancialAuditor
 import com.example.observability.ObservabilityTracker
 import com.example.paperclip.PaperclipCoordinator
 import com.example.paperclip.PaperclipEngineClient
@@ -73,6 +80,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
@@ -698,6 +706,202 @@ class AetherUnitTests {
         advanceUntilIdle()
     }
 
+    @Test
+    fun `financial manager masks sensitive identifiers and rejects credentials`() {
+        val iban = "PK36SCBL0000001123456701"
+        val maskedIban = FinancialManager.maskAccountIdentifier(iban, "PAKISTAN_BANK")
+        assertTrue(maskedIban.endsWith("6701"))
+        assertTrue(maskedIban.contains("••••"))
+
+        val email = "ashfaq_finance@example.com"
+        val maskedEmail = FinancialManager.maskAccountIdentifier(email, "PAYONEER")
+        assertTrue(maskedEmail.contains("***@"))
+
+        // Reject passwords and PINs
+        assertTrue(FinancialManager.validateAccountDetails("PAKISTAN_BANK", "mypassword123", "Account Label").isFailure)
+        assertTrue(FinancialManager.validateAccountDetails("PAKISTAN_BANK", "1234", "Account Label").isFailure)
+
+        // Validate legitimate IBAN
+        assertTrue(FinancialManager.validateAccountDetails("PAKISTAN_BANK", iban, "Meezan Bank").isSuccess)
+    }
+
+    @Test
+    fun `financial manager calculates platform payout fees and enforces minimum limits`() {
+        val upworkFee = FinancialManager.calculatePlatformWithdrawalFee("Upwork", "Payoneer", 100.0)
+        assertEquals(2.0, upworkFee, 0.001)
+
+        val fiverrFee = FinancialManager.calculatePlatformWithdrawalFee("Fiverr", "Payoneer", 100.0)
+        assertEquals(3.0, fiverrFee, 0.001)
+
+        val minUpwork = FinancialManager.getMinimumWithdrawal("Upwork", "Payoneer")
+        assertEquals(10.0, minUpwork, 0.001)
+
+        val minFiverr = FinancialManager.getMinimumWithdrawal("Fiverr", "Payoneer")
+        assertEquals(20.0, minFiverr, 0.001)
+    }
+
+    @Test
+    fun `financial reconciliation engine flags duplicates discrepancies and missing receipts`() {
+        val e1 = EarningRecordEntity(
+            id = "e1",
+            platformName = "Upwork",
+            platformAccount = "acc1",
+            taskId = "task_001",
+            transactionId = "TX-1001",
+            grossAmount = 100.0,
+            platformFees = 2.0,
+            netAmount = 98.0,
+            currency = "USD",
+            exchangeRateToPkr = 278.50,
+            amountUsd = 98.0,
+            amountPkr = 98.0 * 278.50,
+            status = "PAID",
+            receiptOrEvidence = "hash_receipt_1",
+            createdAt = 1000L
+        )
+
+        // Math mismatch: gross 50, fees 5, but net recorded as 40 instead of 45
+        val e2 = EarningRecordEntity(
+            id = "e2",
+            platformName = "Fiverr",
+            platformAccount = "acc1",
+            taskId = "task_002",
+            transactionId = "TX-1002",
+            grossAmount = 50.0,
+            platformFees = 5.0,
+            netAmount = 40.0,
+            currency = "USD",
+            exchangeRateToPkr = 278.50,
+            amountUsd = 40.0,
+            amountPkr = 40.0 * 278.50,
+            status = "PAID",
+            receiptOrEvidence = "",
+            createdAt = 1000L
+        )
+
+        // Duplicate transaction ID with e1
+        val e3 = EarningRecordEntity(
+            id = "e3",
+            platformName = "Upwork",
+            platformAccount = "acc1",
+            taskId = "task_003",
+            transactionId = "TX-1001",
+            grossAmount = 100.0,
+            platformFees = 2.0,
+            netAmount = 98.0,
+            currency = "USD",
+            exchangeRateToPkr = 278.50,
+            amountUsd = 98.0,
+            amountPkr = 98.0 * 278.50,
+            status = "PAID",
+            receiptOrEvidence = "",
+            createdAt = 1000L
+        )
+
+        val recon = FinancialManager.reconcileFinancials(
+            earnings = listOf(e1, e2, e3),
+            withdrawals = emptyList(),
+            receipts = emptyList(),
+            apiAndToolExpensesUsd = 0.0
+        )
+
+        assertTrue(recon.discrepancies.isNotEmpty())
+        assertTrue(recon.discrepancies.any { it.code == "DUPLICATE_TXN_ID" })
+        assertTrue(recon.discrepancies.any { it.code == "FEE_MATH_MISMATCH" })
+        assertTrue(recon.discrepancies.any { it.code == "PAID_WITHOUT_RECEIPT" })
+    }
+
+    @Test
+    fun `ceo financial auditor prepares withdrawal and creates approval request`() = runTest(testDispatcher) {
+        val dao = InMemoryAetherDao()
+        val context = RuntimeEnvironment.getApplication()
+        val vault = KeystoreVault(context)
+        val auditor = CeoFinancialAuditor(dao, vault)
+
+        val account = PaymentAccountEntity(
+            id = "acc_pk_01",
+            providerType = "PAKISTAN_BANK",
+            accountLabel = "Meezan Bank Freelance PKR",
+            encryptedAccountNumber = "enc_iban_pk",
+            maskedIdentifier = "PK36 •••• •••• •••• 4821",
+            bankOrProviderName = "Meezan Bank",
+            currency = "PKR",
+            isVerified = true,
+            createdAt = 1000L
+        )
+        dao.upsertPaymentAccount(account)
+
+        val earning = EarningRecordEntity(
+            id = "e_withdrawable",
+            platformName = "Upwork",
+            platformAccount = "acc_pk_01",
+            taskId = "task_101",
+            transactionId = "TX-VERIFIED-101",
+            grossAmount = 100.0,
+            platformFees = 2.0,
+            netAmount = 98.0,
+            currency = "USD",
+            exchangeRateToPkr = 278.50,
+            amountUsd = 98.0,
+            amountPkr = 98.0 * 278.50,
+            status = "WITHDRAWABLE",
+            receiptOrEvidence = "receipt_hash_101",
+            createdAt = 1000L
+        )
+        dao.upsertEarningRecord(earning)
+
+        val result = auditor.prepareWithdrawalRequest(
+            platformName = "Upwork",
+            account = account,
+            amountUsd = 50.0
+        )
+        advanceUntilIdle()
+
+        assertTrue(result.isSuccess)
+        val withdrawal = result.getOrThrow()
+        assertEquals("REQUESTED", withdrawal.status)
+        assertEquals(50.0, withdrawal.grossAmountUsd, 0.001)
+
+        val approvals = dao.approvalsList
+        assertEquals(1, approvals.size)
+        val approval = approvals.first()
+        assertEquals("FINANCIAL_TRANSACTION", approval.actionType)
+        assertEquals("PENDING", approval.status)
+        assertTrue(approval.title.contains("Authorize Withdrawal"))
+    }
+
+    @Test
+    fun `financial manager generates csv report for tax and accounting`() {
+        val earning = EarningRecordEntity(
+            id = "e_tax_01",
+            platformName = "Upwork",
+            platformAccount = "acc_pk_01",
+            taskId = "task_tax",
+            transactionId = "TX-TAX-01",
+            grossAmount = 250.0,
+            platformFees = 10.0,
+            netAmount = 240.0,
+            currency = "USD",
+            exchangeRateToPkr = 278.50,
+            amountUsd = 240.0,
+            amountPkr = 240.0 * 278.50,
+            status = "PAID",
+            receiptOrEvidence = "hash_evidence_doc",
+            createdAt = 1700000000000L
+        )
+
+        val csv = FinancialManager.exportToCsv(
+            earnings = listOf(earning),
+            withdrawals = emptyList(),
+            accounts = emptyList()
+        )
+
+        assertTrue(csv.contains("OFFICIAL FINANCIAL LEDGER"))
+        assertTrue(csv.contains("TX-TAX-01"))
+        assertTrue(csv.contains("250.00"))
+        assertTrue(csv.contains("240.00"))
+    }
+
     private fun buildJsonResponse(req: okhttp3.Request, code: Int, jsonBody: String): Response {
         return Response.Builder()
             .request(req)
@@ -792,6 +996,10 @@ private class InMemoryAetherDao : AetherDao {
     private val backupList = mutableListOf<BackupRecordEntity>()
     private val ticketList = mutableListOf<SupportTicketEntity>()
     private val cycleList = mutableListOf<CycleRunEntity>()
+    private val paymentAccountsList = mutableListOf<PaymentAccountEntity>()
+    private val earningRecordsList = mutableListOf<EarningRecordEntity>()
+    private val withdrawalRequestsList = mutableListOf<WithdrawalRequestEntity>()
+    private val paymentReceiptsList = mutableListOf<PaymentReceiptEntity>()
 
     override fun observeAgents(): Flow<List<AgentEntity>> = MutableStateFlow(agentsList)
     override suspend fun getAgentsOnce(): List<AgentEntity> = agentsList.toList()
@@ -913,4 +1121,50 @@ private class InMemoryAetherDao : AetherDao {
         cycleList.removeAll { it.id == step.id }
         cycleList.add(step)
     }
+
+    override fun observePaymentAccounts(): Flow<List<PaymentAccountEntity>> = MutableStateFlow(paymentAccountsList)
+    override suspend fun getPaymentAccountsOnce(): List<PaymentAccountEntity> = paymentAccountsList.toList()
+    override suspend fun upsertPaymentAccount(account: PaymentAccountEntity) {
+        paymentAccountsList.removeAll { it.id == account.id }
+        paymentAccountsList.add(account)
+    }
+    override suspend fun deletePaymentAccount(id: String) { paymentAccountsList.removeAll { it.id == id } }
+
+    override fun observeEarningRecords(): Flow<List<EarningRecordEntity>> = MutableStateFlow(earningRecordsList)
+    override suspend fun getEarningRecordsOnce(): List<EarningRecordEntity> = earningRecordsList.toList()
+    override suspend fun getEarningRecordByTransactionId(txId: String): EarningRecordEntity? =
+        earningRecordsList.find { it.transactionId == txId }
+    override suspend fun upsertEarningRecord(record: EarningRecordEntity) {
+        earningRecordsList.removeAll { it.id == record.id }
+        earningRecordsList.add(record)
+    }
+    override suspend fun upsertEarningRecords(records: List<EarningRecordEntity>) {
+        records.forEach { upsertEarningRecord(it) }
+    }
+    override suspend fun deleteEarningRecord(id: String) { earningRecordsList.removeAll { it.id == id } }
+
+    override fun observeWithdrawalRequests(): Flow<List<WithdrawalRequestEntity>> = MutableStateFlow(withdrawalRequestsList)
+    override suspend fun getWithdrawalRequestsOnce(): List<WithdrawalRequestEntity> = withdrawalRequestsList.toList()
+    override suspend fun upsertWithdrawalRequest(req: WithdrawalRequestEntity) {
+        withdrawalRequestsList.removeAll { it.id == req.id }
+        withdrawalRequestsList.add(req)
+    }
+    override suspend fun updateWithdrawalStatus(id: String, status: String, confirmedAt: Long?, updatedAt: Long) {
+        val idx = withdrawalRequestsList.indexOfFirst { it.id == id }
+        if (idx != -1) {
+            withdrawalRequestsList[idx] = withdrawalRequestsList[idx].copy(
+                status = status,
+                confirmedAt = confirmedAt,
+                updatedAt = updatedAt
+            )
+        }
+    }
+
+    override fun observePaymentReceipts(): Flow<List<PaymentReceiptEntity>> = MutableStateFlow(paymentReceiptsList)
+    override suspend fun getPaymentReceiptsOnce(): List<PaymentReceiptEntity> = paymentReceiptsList.toList()
+    override suspend fun insertPaymentReceipt(receipt: PaymentReceiptEntity) {
+        paymentReceiptsList.removeAll { it.id == receipt.id }
+        paymentReceiptsList.add(receipt)
+    }
+    override suspend fun deletePaymentReceipt(id: String) { paymentReceiptsList.removeAll { it.id == id } }
 }

@@ -90,7 +90,9 @@ data class AetherUiTransientState(
     val acceptanceReport: AcceptanceSuiteReport? = null,
     val backupExportPreview: String? = null,
     val firewallTestResult: String? = null,
-    val paperclipStatus: PaperclipStatusDto = PaperclipStatusDto()
+    val paperclipStatus: PaperclipStatusDto = PaperclipStatusDto(),
+    val financialAuditReport: com.example.finance.FinancialAuditReport? = null,
+    val financialCsvExport: String? = null
 )
 
 class AetherViewModel constructor(
@@ -113,6 +115,19 @@ class AetherViewModel constructor(
     private val cycleEngine = app.cycleEngine
     private val acceptanceSuite = app.acceptanceSuite
     private val paperclipCoordinator = app.paperclipCoordinator
+    private val financialAuditor = app.financialAuditor
+
+    val paymentAccounts: StateFlow<List<com.example.data.local.PaymentAccountEntity>> = dao.observePaymentAccounts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val earningRecords: StateFlow<List<com.example.data.local.EarningRecordEntity>> = dao.observeEarningRecords()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val withdrawalRequests: StateFlow<List<com.example.data.local.WithdrawalRequestEntity>> = dao.observeWithdrawalRequests()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val paymentReceipts: StateFlow<List<com.example.data.local.PaymentReceiptEntity>> = dao.observePaymentReceipts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val agents: StateFlow<List<AgentEntity>> = dao.observeAgents()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
@@ -782,6 +797,263 @@ class AetherViewModel constructor(
             )
             _transient.update { it.copy(bannerMessage = "Recorded $entryType ($$amountUsd) with evidence.") }
         }
+    }
+
+    fun addPaymentAccount(providerType: String, label: String, accountNumber: String, bankName: String, currency: String) {
+        val valResult = com.example.finance.FinancialManager.validateAccountDetails(providerType, accountNumber, label)
+        if (valResult.isFailure) {
+            _transient.update { it.copy(bannerMessage = "Validation error: ${valResult.exceptionOrNull()?.message}") }
+            return
+        }
+        viewModelScope.launch {
+            val masked = com.example.finance.FinancialManager.maskAccountIdentifier(accountNumber, providerType)
+            val encrypted = vault.encryptString(accountNumber.trim())
+            val account = com.example.data.local.PaymentAccountEntity(
+                id = "acc_${UUID.randomUUID().toString().take(8)}",
+                providerType = providerType.trim().uppercase(),
+                accountLabel = label.trim(),
+                encryptedAccountNumber = encrypted,
+                maskedIdentifier = masked,
+                bankOrProviderName = bankName.trim(),
+                currency = currency.trim().uppercase(),
+                isVerified = false,
+                verificationNotes = "Added by owner; verification pending micro-deposit or platform link."
+            )
+            dao.upsertPaymentAccount(account)
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    actor = "Founder",
+                    action = "PAYMENT_ACCOUNT_ADDED",
+                    target = "${account.providerType} (${account.maskedIdentifier})",
+                    policyResult = "ALLOWED",
+                    details = "Added receiving account '${account.accountLabel}' securely encrypted via Android Keystore."
+                )
+            )
+            _transient.update { it.copy(bannerMessage = "Payment account '${account.accountLabel}' added securely.") }
+        }
+    }
+
+    fun verifyPaymentAccount(accountId: String, isVerified: Boolean, notes: String) {
+        viewModelScope.launch {
+            val account = paymentAccounts.value.firstOrNull { it.id == accountId } ?: return@launch
+            dao.upsertPaymentAccount(
+                account.copy(
+                    isVerified = isVerified,
+                    verificationNotes = notes.trim(),
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+            _transient.update { it.copy(bannerMessage = "Account ${account.maskedIdentifier} marked as ${if (isVerified) "VERIFIED" else "UNVERIFIED"}.") }
+        }
+    }
+
+    fun deletePaymentAccount(accountId: String) {
+        viewModelScope.launch {
+            dao.deletePaymentAccount(accountId)
+            _transient.update { it.copy(bannerMessage = "Payment account removed.") }
+        }
+    }
+
+    fun recordEarningLedgerEntry(
+        platformName: String,
+        platformAccount: String,
+        taskId: String,
+        transactionId: String,
+        grossAmount: Double,
+        platformFees: Double,
+        currency: String = "USD",
+        status: String = "ESTIMATED",
+        paymentReference: String = "",
+        evidence: String = ""
+    ) {
+        if (grossAmount <= 0.0 || platformName.isBlank()) {
+            _transient.update { it.copy(bannerMessage = "Gross amount and platform name are required.") }
+            return
+        }
+        viewModelScope.launch {
+            val existing = if (transactionId.isNotBlank()) dao.getEarningRecordByTransactionId(transactionId.trim()) else null
+            if (existing != null) {
+                _transient.update { it.copy(bannerMessage = "Error: Duplicate transaction ID '${transactionId.trim()}' already exists.") }
+                return@launch
+            }
+
+            val net = (grossAmount - platformFees).coerceAtLeast(0.0)
+            val rate = com.example.finance.FinancialManager.DEFAULT_USD_TO_PKR_RATE
+            val pkrAmt = net * rate
+            val earningId = "ern_${UUID.randomUUID().toString().take(8)}"
+            val entry = com.example.data.local.EarningRecordEntity(
+                id = earningId,
+                platformName = platformName.trim(),
+                platformAccount = platformAccount.trim(),
+                taskId = taskId.trim(),
+                transactionId = transactionId.trim().ifBlank { "TXN-${earningId.uppercase()}" },
+                grossAmount = grossAmount,
+                platformFees = platformFees,
+                netAmount = net,
+                currency = currency.trim().uppercase(),
+                exchangeRateToPkr = rate,
+                amountUsd = net,
+                amountPkr = pkrAmt,
+                status = status.trim().uppercase(),
+                dateReceived = if (status.equals("PAID", ignoreCase = true)) System.currentTimeMillis() else null,
+                paymentReference = paymentReference.trim(),
+                receiptOrEvidence = evidence.trim(),
+                verificationStatus = if (evidence.isNotBlank()) "VERIFIED" else "UNVERIFIED"
+            )
+            dao.upsertEarningRecord(entry)
+
+            if (status.equals("PAID", ignoreCase = true) || status.equals("WITHDRAWABLE", ignoreCase = true)) {
+                dao.upsertFinanceEntry(
+                    FinanceEntryEntity(
+                        id = "fin_${entry.id}",
+                        entryType = "INCOME_VERIFIED",
+                        amountUsd = net,
+                        sourcePlatform = entry.platformName,
+                        description = "Verified earning for task ${entry.taskId} (${entry.transactionId})",
+                        evidenceRef = entry.receiptOrEvidence,
+                        isApproved = true
+                    )
+                )
+            }
+
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    actor = "Ledger Finance",
+                    action = "EARNING_LEDGER_RECORDED",
+                    target = "${entry.platformName}: $${entry.netAmount}",
+                    policyResult = "ALLOWED",
+                    details = "Status: ${entry.status} | Task: ${entry.taskId} | Tx: ${entry.transactionId}"
+                )
+            )
+            _transient.update { it.copy(bannerMessage = "Recorded earning ${entry.transactionId} ($${"%.2f".format(entry.netAmount)}) as ${entry.status}.") }
+        }
+    }
+
+    fun updateEarningStatus(earningId: String, newStatus: String, evidence: String = "") {
+        viewModelScope.launch {
+            val record = earningRecords.value.firstOrNull { it.id == earningId } ?: return@launch
+            val updated = record.copy(
+                status = newStatus.trim().uppercase(),
+                receiptOrEvidence = if (evidence.isNotBlank()) evidence else record.receiptOrEvidence,
+                verificationStatus = if (evidence.isNotBlank() || record.receiptOrEvidence.isNotBlank()) "VERIFIED" else record.verificationStatus,
+                dateReceived = if (newStatus.equals("PAID", ignoreCase = true) && record.dateReceived == null) System.currentTimeMillis() else record.dateReceived,
+                updatedAt = System.currentTimeMillis()
+            )
+            dao.upsertEarningRecord(updated)
+
+            if (newStatus.equals("PAID", ignoreCase = true) || newStatus.equals("WITHDRAWABLE", ignoreCase = true)) {
+                dao.upsertFinanceEntry(
+                    FinanceEntryEntity(
+                        id = "fin_${updated.id}",
+                        entryType = "INCOME_VERIFIED",
+                        amountUsd = updated.netAmount,
+                        sourcePlatform = updated.platformName,
+                        description = "Verified earning for task ${updated.taskId} (${updated.transactionId})",
+                        evidenceRef = updated.receiptOrEvidence,
+                        isApproved = true
+                    )
+                )
+            }
+            _transient.update { it.copy(bannerMessage = "Earning ${updated.transactionId} updated to $newStatus.") }
+        }
+    }
+
+    fun stageWithdrawalRequest(platformName: String, account: com.example.data.local.PaymentAccountEntity, amountUsd: Double) {
+        viewModelScope.launch {
+            val res = financialAuditor.prepareWithdrawalRequest(platformName, account, amountUsd)
+            if (res.isSuccess) {
+                _transient.update {
+                    it.copy(bannerMessage = "Withdrawal of $${"%.2f".format(amountUsd)} USD prepared; approval request sent to Security Center.")
+                }
+            } else {
+                _transient.update {
+                    it.copy(bannerMessage = "Withdrawal rejected: ${res.exceptionOrNull()?.message}")
+                }
+            }
+        }
+    }
+
+    fun uploadReceipt(
+        earningId: String?,
+        withdrawalId: String?,
+        transactionRef: String,
+        receiptType: String,
+        fileName: String,
+        fileUriOrPath: String,
+        amount: Double,
+        notes: String
+    ) {
+        if (transactionRef.isBlank() || amount <= 0.0) {
+            _transient.update { it.copy(bannerMessage = "Transaction reference and valid received amount are required.") }
+            return
+        }
+        viewModelScope.launch {
+            val hash = com.example.finance.FinancialManager.computeSha256("$transactionRef:$amount:$fileName:${System.currentTimeMillis()}")
+            val receipt = com.example.data.local.PaymentReceiptEntity(
+                id = "rcp_${UUID.randomUUID().toString().take(8)}",
+                earningId = earningId?.ifBlank { null },
+                withdrawalId = withdrawalId?.ifBlank { null },
+                transactionRef = transactionRef.trim(),
+                receiptType = receiptType.trim().uppercase(),
+                fileName = fileName.trim().ifBlank { "receipt_${transactionRef}.pdf" },
+                fileUriOrPath = fileUriOrPath.trim(),
+                sha256Hash = hash,
+                actualNetReceived = amount,
+                notes = notes.trim()
+            )
+            dao.insertPaymentReceipt(receipt)
+
+            if (!earningId.isNullOrBlank()) {
+                val earning = earningRecords.value.firstOrNull { it.id == earningId }
+                if (earning != null) {
+                    dao.upsertEarningRecord(
+                        earning.copy(
+                            receiptOrEvidence = "${receipt.receiptType}: ${receipt.fileName} [SHA256: ${hash.take(8)}...]",
+                            verificationStatus = "VERIFIED",
+                            status = if (earning.status == "SUBMITTED" || earning.status == "PENDING_PAYOUT") "PAID" else earning.status,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    )
+                }
+            }
+
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    actor = "Founder / Ledger Finance",
+                    action = "PAYMENT_RECEIPT_ATTACHED",
+                    target = transactionRef,
+                    policyResult = "ALLOWED",
+                    details = "Attached $receiptType receipt for $transactionRef ($$amount). SHA256: ${hash.take(12)}..."
+                )
+            )
+            _transient.update { it.copy(bannerMessage = "Receipt attached and verified ($amount USD).") }
+        }
+    }
+
+    fun runFinancialAudit() {
+        viewModelScope.launch {
+            val apiCost = resourceMonitor.captureSnapshot(settings.value.monthlySpendLimitUsd).totalApiCostUsd
+            val report = financialAuditor.runFinancialAudit(apiCost)
+            _transient.update {
+                it.copy(
+                    financialAuditReport = report,
+                    bannerMessage = "Reconciliation complete: Verified Income $${"%.2f".format(report.reconciliation.totalVerifiedReceivedUsd)} (Rs. ${"%.0f".format(report.reconciliation.totalVerifiedReceivedPkr)})."
+                )
+            }
+        }
+    }
+
+    fun exportFinancialCsv(): String {
+        val csv = com.example.finance.FinancialManager.exportToCsv(
+            earnings = earningRecords.value,
+            withdrawals = withdrawalRequests.value,
+            accounts = paymentAccounts.value
+        )
+        _transient.update { it.copy(financialCsvExport = csv, bannerMessage = "Financial report CSV generated (${csv.lines().size} lines).") }
+        return csv
     }
 
     fun generateBusinessReport(period: String) {

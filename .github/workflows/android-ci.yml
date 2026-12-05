@@ -136,6 +136,79 @@ jobs:
           path: ${{ steps.detect.outputs.android_root }}/${{ steps.verify_apk.outputs.apk_rel_path }}
           if-no-files-found: error
 
+      - name: Verify Permanent Release Signing Secrets & Build Release APK
+        id: release_sign
+        working-directory: ${{ steps.detect.outputs.android_root }}
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          PERMANENT_SHA1: "6F:65:A2:5D:D5:77:B0:6D:FC:9E:03:34:2E:62:0E:6F:D1:AA:9E:27"
+        run: |
+          MOD="${{ steps.detect.outputs.module }}"
+          MISSING=""
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then MISSING="${MISSING} RELEASE_KEYSTORE_BASE64"; fi
+          if [ -z "$STORE_PASSWORD" ]; then MISSING="${MISSING} STORE_PASSWORD"; fi
+          if [ -z "$KEY_PASSWORD" ]; then MISSING="${MISSING} KEY_PASSWORD"; fi
+
+          if [ -n "$MISSING" ]; then
+            echo "::notice ::Signed Release APK build skipped. Missing secret(s):$MISSING."
+            echo "Permanent locked release identity (SHA-1: $PERMANENT_SHA1) preserved without substitution. Debug APK built successfully."
+            echo "has_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Decoding release keystore to runner temp directory..."
+          KEYSTORE_FILE="${RUNNER_TEMP}/permanent-release.jks"
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+
+          EXPECTED_NORM=$(echo "$PERMANENT_SHA1" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          KEYTOOL_SHA1=$(keytool -list -v -keystore "$KEYSTORE_FILE" -alias "upload" -storepass "$STORE_PASSWORD" 2>/dev/null | grep -i "SHA1:" | head -n1 | awk '{print $NF}' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+
+          if [ "$KEYTOOL_SHA1" != "$EXPECTED_NORM" ]; then
+            rm -f "$KEYSTORE_FILE"
+            echo "::error ::CRITICAL: Release Keystore SHA-1 ($KEYTOOL_SHA1) does NOT match locked release identity ($EXPECTED_NORM / $PERMANENT_SHA1)! Aborting release build to prevent update disruption."
+            exit 1
+          fi
+          echo "Pre-build check passed: Keystore certificate SHA-1 matches permanent locked identity ($PERMANENT_SHA1)."
+
+          KEYSTORE_PATH="$KEYSTORE_FILE" ./gradlew :${MOD}:assembleRelease --no-daemon
+          rm -f "$KEYSTORE_FILE"
+
+          REL_APK=$(find "${MOD}/build/outputs/apk/release" -maxdepth 2 -name "*.apk" | head -n1)
+          if [ -z "$REL_APK" ] || [ ! -s "$REL_APK" ]; then
+            echo "::error ::Release APK was not generated or is empty."
+            exit 1
+          fi
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n1)
+          SIG_OUTPUT=$("$APKSIGNER" verify --verbose --print-certs "$REL_APK")
+          APK_SHA1=$(echo "$SIG_OUTPUT" | grep -i "Signer #1 certificate SHA-1 digest:" | head -n1 | awk '{print $NF}' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+
+          if [ "$APK_SHA1" != "$EXPECTED_NORM" ]; then
+            echo "::error ::CRITICAL: Built Release APK SHA-1 ($APK_SHA1) does NOT match permanent locked identity ($EXPECTED_NORM / $PERMANENT_SHA1)! Publishing blocked."
+            exit 1
+          fi
+
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name "aapt2" | sort -V | tail -n1)
+          BADGING=$("$AAPT2" dump badging "$REL_APK")
+          if ! echo "$BADGING" | grep -q "package: name='com.aistudio.aetherai.qxrmvk'"; then
+            echo "::error ::CRITICAL: Release APK package ID mismatch!"
+            exit 1
+          fi
+
+          echo "Release APK verified against permanent locked release identity ($PERMANENT_SHA1)."
+          ls -lh "$REL_APK"
+          echo "rel_apk_path=$REL_APK" >> "$GITHUB_OUTPUT"
+          echo "has_release=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Signed Release APK Artifact (Only When Verified)
+        if: ${{ steps.release_sign.outputs.has_release == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: aether-ai-release-apk
+          path: ${{ steps.detect.outputs.android_root }}/${{ steps.release_sign.outputs.rel_apk_path }}
+
   backend-typecheck:
     runs-on: ubuntu-latest
     defaults:

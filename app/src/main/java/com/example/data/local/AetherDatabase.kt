@@ -29,9 +29,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BenchmarkRunEntity::class,
         BackupRecordEntity::class,
         SupportTicketEntity::class,
-        CycleRunEntity::class
+        CycleRunEntity::class,
+        PaymentAccountEntity::class,
+        EarningRecordEntity::class,
+        WithdrawalRequestEntity::class,
+        PaymentReceiptEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AetherDatabase : RoomDatabase() {
@@ -160,6 +164,89 @@ abstract class AetherDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS payment_accounts (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        providerType TEXT NOT NULL,
+                        accountLabel TEXT NOT NULL,
+                        encryptedAccountNumber TEXT NOT NULL,
+                        maskedIdentifier TEXT NOT NULL,
+                        bankOrProviderName TEXT NOT NULL,
+                        currency TEXT NOT NULL,
+                        isVerified INTEGER NOT NULL,
+                        verificationNotes TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS earning_records (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        platformName TEXT NOT NULL,
+                        platformAccount TEXT NOT NULL,
+                        taskId TEXT NOT NULL,
+                        transactionId TEXT NOT NULL,
+                        grossAmount REAL NOT NULL,
+                        platformFees REAL NOT NULL,
+                        netAmount REAL NOT NULL,
+                        currency TEXT NOT NULL,
+                        exchangeRateToPkr REAL NOT NULL,
+                        amountUsd REAL NOT NULL,
+                        amountPkr REAL NOT NULL,
+                        status TEXT NOT NULL,
+                        dateReceived INTEGER,
+                        paymentReference TEXT NOT NULL,
+                        receiptOrEvidence TEXT NOT NULL,
+                        verificationStatus TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS withdrawal_requests (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        platformName TEXT NOT NULL,
+                        receivingAccountId TEXT NOT NULL,
+                        receivingAccountMasked TEXT NOT NULL,
+                        receivingProvider TEXT NOT NULL,
+                        grossAmountUsd REAL NOT NULL,
+                        feeAmountUsd REAL NOT NULL,
+                        netAmountUsd REAL NOT NULL,
+                        exchangeRateToPkr REAL NOT NULL,
+                        netAmountPkr REAL NOT NULL,
+                        status TEXT NOT NULL,
+                        requestReference TEXT NOT NULL,
+                        processingTimeEst TEXT NOT NULL,
+                        minRequirementUsd REAL NOT NULL,
+                        receiptRef TEXT NOT NULL,
+                        failureReason TEXT NOT NULL,
+                        requestedAt INTEGER NOT NULL,
+                        confirmedAt INTEGER,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS payment_receipts (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        earningId TEXT,
+                        withdrawalId TEXT,
+                        transactionRef TEXT NOT NULL,
+                        receiptType TEXT NOT NULL,
+                        fileName TEXT NOT NULL,
+                        fileUriOrPath TEXT NOT NULL,
+                        sha256Hash TEXT NOT NULL,
+                        confirmedDate INTEGER NOT NULL,
+                        actualNetReceived REAL NOT NULL,
+                        currency TEXT NOT NULL,
+                        notes TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )"""
+                )
+            }
+        }
+
         fun getInstance(context: Context): AetherDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -167,7 +254,7 @@ abstract class AetherDatabase : RoomDatabase() {
                     AetherDatabase::class.java,
                     "aether_ai_empire.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }
