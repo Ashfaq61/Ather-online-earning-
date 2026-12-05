@@ -11,6 +11,10 @@ jobs:
   android-apk-build:
     name: Build, Test & Verify Android APK
     runs-on: ubuntu-latest
+    env:
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
     permissions:
       contents: read
     steps:
