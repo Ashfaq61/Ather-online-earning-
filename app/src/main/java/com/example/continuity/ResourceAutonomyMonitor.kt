@@ -4,6 +4,7 @@ import android.net.TrafficStats
 import android.os.Environment
 import android.os.StatFs
 import com.example.data.local.AetherDao
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -29,10 +30,13 @@ data class ResourceTelemetrySnapshot(
  * Monitors real device compute, storage, network telemetry, and cumulative AI API spend.
  * Enforces automatic pause of paid workloads when monthly spending limits are reached.
  */
-class ResourceAutonomyMonitor(private val dao: AetherDao) {
+class ResourceAutonomyMonitor(
+    private val dao: AetherDao,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) {
 
     suspend fun captureSnapshot(monthlySpendLimitUsd: Double): ResourceTelemetrySnapshot =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             val runtime = Runtime.getRuntime()
             val cpuCores = runtime.availableProcessors().coerceAtLeast(1)
             val usedBytes = (runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0L)

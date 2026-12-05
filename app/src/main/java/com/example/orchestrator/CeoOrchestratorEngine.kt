@@ -19,11 +19,14 @@ import com.example.data.local.ResearchCitationEntity
 import com.example.data.local.TaskEntity
 import com.example.data.network.OpenSourceResearchClient
 import com.example.protocol.McpAndA2aBus
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 data class ConsultationOpinion(
@@ -48,7 +51,8 @@ class CeoOrchestratorEngine(
     private val aiRepository: AiRepository,
     private val researchClient: OpenSourceResearchClient,
     private val vault: KeystoreVault,
-    private val mcpBus: McpAndA2aBus = McpAndA2aBus(dao)
+    private val mcpBus: McpAndA2aBus = McpAndA2aBus(dao),
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default
 ) {
 
     suspend fun runMultiAgentConsultation(
@@ -407,35 +411,37 @@ class CeoOrchestratorEngine(
         if (runnable.isEmpty()) return 0
 
         val semaphore = Semaphore(maxConcurrency.coerceIn(1, 16))
-        val results = coroutineScope {
-            runnable.map { task ->
-                async {
-                    semaphore.withPermit {
-                        val agent = dao.getAgentsOnce().firstOrNull { it.id == task.assignedAgentId }
-                        val wasIdle = agent?.status == "IDLE"
-                        if (agent != null && wasIdle) {
-                            dao.upsertAgent(agent.copy(status = "ACTIVE"))
-                        }
-                        try {
-                            executeTaskWithVerification(
-                                task = task,
-                                allowFailover = allowFailover,
-                                prioritizeFree = prioritizeFree,
-                                monthlySpendLimitUsd = monthlySpendLimitUsd,
-                                emergencyStopActive = emergencyStopActive,
-                                otlpEndpoint = otlpEndpoint
-                            )
-                        } finally {
+        val results = withContext(dispatcher) {
+            coroutineScope {
+                runnable.map { task ->
+                    async {
+                        semaphore.withPermit {
+                            val agent = dao.getAgentsOnce().firstOrNull { it.id == task.assignedAgentId }
+                            val wasIdle = agent?.status == "IDLE"
                             if (agent != null && wasIdle) {
-                                val latest = dao.getAgentsOnce().firstOrNull { it.id == agent.id }
-                                if (latest != null && latest.id !in setOf("agent_ceo", "agent_security")) {
-                                    dao.upsertAgent(latest.copy(status = "IDLE"))
+                                dao.upsertAgent(agent.copy(status = "ACTIVE"))
+                            }
+                            try {
+                                executeTaskWithVerification(
+                                    task = task,
+                                    allowFailover = allowFailover,
+                                    prioritizeFree = prioritizeFree,
+                                    monthlySpendLimitUsd = monthlySpendLimitUsd,
+                                    emergencyStopActive = emergencyStopActive,
+                                    otlpEndpoint = otlpEndpoint
+                                )
+                            } finally {
+                                if (agent != null && wasIdle) {
+                                    val latest = dao.getAgentsOnce().firstOrNull { it.id == agent.id }
+                                    if (latest != null && latest.id !in setOf("agent_ceo", "agent_security")) {
+                                        dao.upsertAgent(latest.copy(status = "IDLE"))
+                                    }
                                 }
                             }
                         }
                     }
-                }
-            }.awaitAll()
+                }.awaitAll()
+            }
         }
         return results.size
     }

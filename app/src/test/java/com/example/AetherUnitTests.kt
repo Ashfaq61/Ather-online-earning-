@@ -9,6 +9,7 @@ import com.example.ai.OllamaHostMode
 import com.example.ai.ProviderTestResult
 import com.example.ai.TaskComplexity
 import com.example.ai.UnifiedAiGateway
+import com.example.automation.android.AutomationTelemetryBus
 import com.example.automation.browser.BrowserAgentController
 import com.example.continuity.BackupPayloadCipher
 import com.example.continuity.BackupRecoveryManager
@@ -20,6 +21,7 @@ import com.example.core.security.KeystoreVault
 import com.example.core.security.PromptInjectionFirewall
 import com.example.core.security.SecretStore
 import com.example.data.local.AetherDao
+import com.example.data.local.AetherDatabase
 import com.example.data.local.AgentEntity
 import com.example.data.local.AgentMessageEntity
 import com.example.data.local.ApiSlotEntity
@@ -63,6 +65,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -97,18 +100,27 @@ import javax.crypto.spec.GCMParameterSpec
 @Config(sdk = [34])
 class AetherUnitTests {
 
-    private val testDispatcher = StandardTestDispatcher()
+    private lateinit var testDispatcher: TestDispatcher
     private var activeCoordinator: PaperclipCoordinator? = null
 
     @Before
     fun setUp() {
+        testDispatcher = StandardTestDispatcher()
         Dispatchers.setMain(testDispatcher)
+        (RuntimeEnvironment.getApplication() as? AetherApplication)?.shutdownForTests()
+        AetherDatabase.resetInstanceForTests()
+        AutomationTelemetryBus.resetForTests()
+        activeCoordinator = null
     }
 
     @After
     fun tearDown() {
-        activeCoordinator?.scope?.cancel()
+        activeCoordinator?.resetStateForTests()
+        activeCoordinator?.shutdown()
         activeCoordinator = null
+        (RuntimeEnvironment.getApplication() as? AetherApplication)?.shutdownForTests()
+        AetherDatabase.resetInstanceForTests()
+        AutomationTelemetryBus.resetForTests()
         Dispatchers.resetMain()
     }
 
@@ -364,13 +376,21 @@ class AetherUnitTests {
             )
         )
 
-        val gateway = UnifiedAiGateway(dao, secrets, httpClient = mockClient)
+        val gateway = UnifiedAiGateway(
+            dao = dao,
+            vault = secrets,
+            observability = ObservabilityTracker(dao, testDispatcher),
+            httpClient = mockClient,
+            ioDispatcher = testDispatcher,
+            discoveryEngine = ModelDiscoveryEngine(mockClient, testDispatcher)
+        )
         val res = gateway.complete(
             systemPrompt = "System",
             userPrompt = "Hello",
             preferredProvider = AiProviderType.HUGGINGFACE.name,
             allowFailover = true
         )
+        advanceUntilIdle()
 
         assertEquals(1, hfCallCount.get()) // Strict: HTTP 402 MUST NOT retry!
         assertTrue(res is AiCompletionResult.LiveSuccess)
@@ -542,7 +562,7 @@ class AetherUnitTests {
     @Test
     fun `observability tracker records redacted spans without leaking tokens`() = runTest(testDispatcher) {
         val dao = InMemoryAetherDao()
-        val tracker = ObservabilityTracker(dao)
+        val tracker = ObservabilityTracker(dao, testDispatcher)
         val span = tracker.recordSpan(
             traceId = "trace_01",
             agentName = "Vanguard Research",
@@ -555,6 +575,7 @@ class AetherUnitTests {
             status = "ERROR",
             errorDetail = "Auth failed for Bearer ghp_1234567890abcdefghij1234"
         )
+        advanceUntilIdle()
         assertFalse(span.errorDetail.contains("ghp_1234567890"))
         assertTrue(span.errorDetail.contains("[REDACTED_SECRET]"))
     }
@@ -576,8 +597,9 @@ class AetherUnitTests {
                 secretAlias = "api_key_paid"
             )
         )
-        val monitor = ResourceAutonomyMonitor(dao)
+        val monitor = ResourceAutonomyMonitor(dao, testDispatcher)
         val snap = monitor.captureSnapshot(monthlySpendLimitUsd = 5.0)
+        advanceUntilIdle()
         assertTrue(snap.cpuCores >= 1)
         assertTrue(snap.heapMaxMb > 0.0)
         assertTrue(snap.spendLimitReached)
@@ -596,8 +618,9 @@ class AetherUnitTests {
         val tempDir = Files.createTempDirectory("aether_bkp_test").toFile()
         try {
             val cipher = JvmAesBackupCipher()
-            val manager = BackupRecoveryManager(dao, tempDir, cipher)
+            val manager = BackupRecoveryManager(dao, tempDir, cipher, testDispatcher)
             val selfTest = manager.runRecoverySelfTest()
+            advanceUntilIdle()
             assertTrue(selfTest.success)
             assertTrue(selfTest.record?.verifiedRestore == true)
 
@@ -605,9 +628,11 @@ class AetherUnitTests {
             val tampered = bkpFile.readText().replace(selfTest.record.sha256Checksum, "0000tampered")
             bkpFile.writeText(tampered)
             val (verifyOk, _) = manager.verifyBackupFile(bkpFile)
+            advanceUntilIdle()
             assertFalse(verifyOk)
 
             val paused = dao.pauseActiveTasks()
+            advanceUntilIdle()
             assertEquals(1, paused)
             assertEquals("PAUSED", dao.getAllTasksOnce().first().status)
         } finally {
@@ -623,7 +648,12 @@ class AetherUnitTests {
         assertFalse(PaperclipEngineClient.isValidPrivateEndpoint("javascript:alert(1)"))
 
         val dao = InMemoryAetherDao()
-        val coordinator = PaperclipCoordinator(dao, PaperclipEngineClient(), backgroundScope).also { activeCoordinator = it }
+        val coordinator = PaperclipCoordinator(
+            dao = dao,
+            client = PaperclipEngineClient(testDispatcher),
+            scope = backgroundScope,
+            dispatcher = testDispatcher
+        ).also { activeCoordinator = it }
         advanceUntilIdle()
         val overview = coordinator.overview.value
 
@@ -638,7 +668,12 @@ class AetherUnitTests {
     @Test
     fun `paperclip coordinator enforces atomic issue checkout and hard monthly budget cap`() = runTest(testDispatcher) {
         val dao = InMemoryAetherDao()
-        val coordinator = PaperclipCoordinator(dao, PaperclipEngineClient(), backgroundScope).also { activeCoordinator = it }
+        val coordinator = PaperclipCoordinator(
+            dao = dao,
+            client = PaperclipEngineClient(testDispatcher),
+            scope = backgroundScope,
+            dispatcher = testDispatcher
+        ).also { activeCoordinator = it }
         advanceUntilIdle()
 
         val created = coordinator.createIssueAndOptionalHeartbeat(
@@ -655,36 +690,46 @@ class AetherUnitTests {
         advanceUntilIdle()
 
         val firstClaim = coordinator.atomicCheckoutIssue(created.id, "agent_research")
+        advanceUntilIdle()
         assertTrue(firstClaim.isSuccess)
         assertEquals("IN_PROGRESS", firstClaim.getOrThrow().status)
 
         val secondClaim = coordinator.atomicCheckoutIssue(created.id, "agent_freelance")
+        advanceUntilIdle()
         assertTrue(secondClaim.isFailure)
 
         coordinator.updateBudgetCap(budgetMonthlyCents = 4, cloudBaseUrl = "", bearerToken = null)
         advanceUntilIdle()
 
         val hb1 = coordinator.executeLocalHeartbeat("agent_ceo", null, emergencyStopActive = false, estimatedCostCents = 2)
+        advanceUntilIdle()
         assertEquals("COMPLETED", hb1.status)
         val hb2 = coordinator.executeLocalHeartbeat("agent_ceo", null, emergencyStopActive = false, estimatedCostCents = 2)
+        advanceUntilIdle()
         assertEquals("COMPLETED", hb2.status)
         assertEquals(4, coordinator.overview.value.company.spentMonthlyCents)
 
         val hb3 = coordinator.executeLocalHeartbeat("agent_ceo", null, emergencyStopActive = false, estimatedCostCents = 2)
+        advanceUntilIdle()
         assertEquals("BLOCKED_BUDGET", hb3.status)
 
         coordinator.updateBudgetCap(budgetMonthlyCents = 2000, cloudBaseUrl = "", bearerToken = null)
         advanceUntilIdle()
 
         val hb4 = coordinator.executeLocalHeartbeat("agent_ceo", null, emergencyStopActive = false, estimatedCostCents = 2)
-        assertEquals("COMPLETED", hb4.status)
         advanceUntilIdle()
+        assertEquals("COMPLETED", hb4.status)
     }
 
     @Test
     fun `paperclip coordinator blocks emergency stop and policy-violating issues`() = runTest(testDispatcher) {
         val dao = InMemoryAetherDao()
-        val coordinator = PaperclipCoordinator(dao, PaperclipEngineClient(), backgroundScope).also { activeCoordinator = it }
+        val coordinator = PaperclipCoordinator(
+            dao = dao,
+            client = PaperclipEngineClient(testDispatcher),
+            scope = backgroundScope,
+            dispatcher = testDispatcher
+        ).also { activeCoordinator = it }
         advanceUntilIdle()
 
         val blockedIssue = coordinator.createIssueAndOptionalHeartbeat(
@@ -913,8 +958,9 @@ class AetherUnitTests {
         val engine = CeoOrchestratorEngine(
             dao = dao,
             aiRepository = StubOfflineAiRepository(),
-            researchClient = OpenSourceResearchClient(),
-            vault = vault
+            researchClient = OpenSourceResearchClient(ioDispatcher = testDispatcher),
+            vault = vault,
+            dispatcher = testDispatcher
         )
 
         val secTask = TaskEntity(

@@ -259,5 +259,12 @@ abstract class AetherDatabase : RoomDatabase() {
                     .also { INSTANCE = it }
             }
         }
+
+        fun resetInstanceForTests() {
+            synchronized(this) {
+                runCatching { INSTANCE?.close() }
+                INSTANCE = null
+            }
+        }
     }
 }

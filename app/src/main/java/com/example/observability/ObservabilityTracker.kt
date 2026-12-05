@@ -3,6 +3,7 @@ package com.example.observability
 import com.example.core.security.PromptInjectionFirewall
 import com.example.data.local.AetherDao
 import com.example.data.local.TraceSpanEntity
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -18,7 +19,10 @@ import java.util.concurrent.TimeUnit
  * OpenTelemetry & Langfuse/Opik-compatible observability tracker.
  * Automatically redacts private credentials from every recorded span.
  */
-class ObservabilityTracker(private val dao: AetherDao) {
+class ObservabilityTracker(
+    private val dao: AetherDao,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
@@ -62,7 +66,7 @@ class ObservabilityTracker(private val dao: AetherDao) {
         return span
     }
 
-    private suspend fun exportOtlpSpanBestEffort(endpoint: String, span: TraceSpanEntity) = withContext(Dispatchers.IO) {
+    private suspend fun exportOtlpSpanBestEffort(endpoint: String, span: TraceSpanEntity) = withContext(ioDispatcher) {
         runCatching {
             val payload = JSONObject().apply {
                 put(

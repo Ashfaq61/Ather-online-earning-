@@ -1,5 +1,6 @@
 package com.example.data.network
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -34,11 +35,12 @@ class OpenSourceResearchClient(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
-        .build()
+        .build(),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
 
     suspend fun verifyOfficialPlatformUrl(officialUrl: String): PlatformUrlProbeResult =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             val trimmed = officialUrl.trim()
             val isHttps = trimmed.startsWith("https://", ignoreCase = true)
             if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) {
@@ -82,7 +84,7 @@ class OpenSourceResearchClient(
         }
 
     suspend fun searchGitHub(query: String, githubToken: String? = null): Result<List<DiscoveredRepository>> =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             try {
                 val encoded = URLEncoder.encode(query, "UTF-8")
                 val url = "https://api.github.com/search/repositories?q=$encoded&sort=updated&order=desc&per_page=8"
@@ -135,7 +137,7 @@ class OpenSourceResearchClient(
         }
 
     suspend fun searchHuggingFace(query: String, hfToken: String? = null): Result<List<DiscoveredRepository>> =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             try {
                 val encoded = URLEncoder.encode(query, "UTF-8")
                 val url = "https://huggingface.co/api/models?search=$encoded&sort=downloads&direction=-1&limit=8"

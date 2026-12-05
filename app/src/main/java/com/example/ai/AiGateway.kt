@@ -6,6 +6,7 @@ import com.example.data.local.AetherDao
 import com.example.data.local.ApiSlotEntity
 import com.example.data.preferences.AppSettingsDataStore
 import com.example.observability.ObservabilityTracker
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +42,8 @@ class UnifiedAiGateway(
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
         .build(),
-    private val discoveryEngine: ModelDiscoveryEngine = ModelDiscoveryEngine(httpClient)
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val discoveryEngine: ModelDiscoveryEngine = ModelDiscoveryEngine(httpClient, ioDispatcher)
 ) : AiRepository {
 
     private val _discoveredModelsBySlot = MutableStateFlow<Map<String, List<DiscoveredModel>>>(emptyMap())
@@ -62,7 +64,7 @@ class UnifiedAiGateway(
         monthlySpendLimitUsd: Double,
         emergencyStopActive: Boolean,
         otlpEndpoint: String
-    ): AiCompletionResult = withContext(Dispatchers.IO) {
+    ): AiCompletionResult = withContext(ioDispatcher) {
         val traceId = UUID.randomUUID().toString().replace("-", "").take(16)
         if (emergencyStopActive) {
             observability.recordSpan(
@@ -299,7 +301,7 @@ class UnifiedAiGateway(
         )
     }
 
-    override suspend fun testSlot(slot: ApiSlotEntity): ProviderTestResult = withContext(Dispatchers.IO) {
+    override suspend fun testSlot(slot: ApiSlotEntity): ProviderTestResult = withContext(ioDispatcher) {
         val providerType = AiProviderType.fromStoredName(slot.providerType)
         val apiKey = vault.getSecret(slot.secretAlias)
 
@@ -433,7 +435,7 @@ class UnifiedAiGateway(
     }
 
     suspend fun discoverModelsForSlot(slot: ApiSlotEntity): ModelDiscoveryResult =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             val apiKey = vault.getSecret(slot.secretAlias)
             val result = discoveryEngine.discoverModels(slot, apiKey)
             if (result.models.isNotEmpty()) {

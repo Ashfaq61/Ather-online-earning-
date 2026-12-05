@@ -11,6 +11,7 @@ import com.example.data.local.PlatformEntity
 import com.example.data.local.TaskEntity
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -54,7 +55,8 @@ data class BackupOperationResult(
 class BackupRecoveryManager(
     private val dao: AetherDao,
     private val backupDir: File,
-    private val cipher: BackupPayloadCipher
+    private val cipher: BackupPayloadCipher,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
 
     private val moshi: Moshi = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
@@ -62,7 +64,7 @@ class BackupRecoveryManager(
     private val envelopeAdapter = moshi.adapter(EncryptedBackupEnvelope::class.java)
 
     suspend fun createEncryptedBackup(verifyAfterWrite: Boolean = true): BackupOperationResult =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             runCatching {
                 if (!backupDir.exists()) backupDir.mkdirs()
 
@@ -136,7 +138,7 @@ class BackupRecoveryManager(
             }
         }
 
-    suspend fun verifyBackupFile(file: File): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+    suspend fun verifyBackupFile(file: File): Pair<Boolean, String> = withContext(ioDispatcher) {
         if (!file.exists()) return@withContext false to "Backup file does not exist."
         runCatching {
             val envelope = envelopeAdapter.fromJson(file.readText(Charsets.UTF_8))
@@ -156,7 +158,7 @@ class BackupRecoveryManager(
     }
 
     suspend fun restoreFromBackup(record: BackupRecordEntity): BackupOperationResult =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             val file = File(backupDir, record.fileName)
             val (ok, verifyMsg) = verifyBackupFile(file)
             if (!ok) {

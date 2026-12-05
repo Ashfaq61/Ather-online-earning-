@@ -2,6 +2,7 @@ package com.example.ai
 
 import com.example.core.security.PromptInjectionFirewall
 import com.example.data.local.ApiSlotEntity
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -19,7 +20,8 @@ class ModelDiscoveryEngine(
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
-        .build()
+        .build(),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
 
     fun analyzeOllamaUrl(rawUrl: String): OllamaHostMode {
@@ -105,7 +107,7 @@ class ModelDiscoveryEngine(
     suspend fun discoverModels(
         slot: ApiSlotEntity,
         apiKey: String?
-    ): ModelDiscoveryResult = withContext(Dispatchers.IO) {
+    ): ModelDiscoveryResult = withContext(ioDispatcher) {
         val providerType = AiProviderType.fromStoredName(slot.providerType)
         if (providerType.requiresApiKey && apiKey.isNullOrBlank()) {
             return@withContext ModelDiscoveryResult(

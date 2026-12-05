@@ -2,6 +2,7 @@ package com.example.paperclip
 
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -15,7 +16,9 @@ import java.util.concurrent.TimeUnit
  * Authenticated private HTTPS client for AETHER AI's Paperclip Cloud Bridge (/api/paperclip/ routes).
  * Never talks to Firebase, never logs bearer tokens, and blocks insecure non-HTTPS remote URLs.
  */
-class PaperclipEngineClient {
+class PaperclipEngineClient(
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -151,7 +154,7 @@ class PaperclipEngineClient {
         bearerToken: String?,
         path: String,
         parser: (String) -> T
-    ): Result<T> = withContext(Dispatchers.IO) {
+    ): Result<T> = withContext(ioDispatcher) {
         if (!isValidPrivateEndpoint(baseUrl)) {
             return@withContext Result.failure(IllegalArgumentException("Paperclip endpoint must use HTTPS (or loopback HTTP for local testing)."))
         }
@@ -183,7 +186,7 @@ class PaperclipEngineClient {
         path: String,
         payload: Map<String, Any>,
         parser: (String) -> T
-    ): Result<T> = withContext(Dispatchers.IO) {
+    ): Result<T> = withContext(ioDispatcher) {
         if (!isValidPrivateEndpoint(baseUrl)) {
             return@withContext Result.failure(IllegalArgumentException("Paperclip endpoint must use HTTPS (or loopback HTTP for local testing)."))
         }

@@ -6,9 +6,13 @@ import com.example.core.security.PromptInjectionFirewall
 import com.example.data.local.AetherDao
 import com.example.data.local.AgentEntity
 import com.example.data.local.AuditLogEntity
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,9 +29,27 @@ import java.util.UUID
 class PaperclipCoordinator(
     private val dao: AetherDao,
     private val client: PaperclipEngineClient,
-    val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val scope: CoroutineScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> }
+    ),
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default
 ) {
     private val mutex = Mutex()
+
+    fun resetStateForTests() {
+        _overview.value = PaperclipOverview(
+            cloudConnected = false,
+            company = PaperclipCompanyDto(),
+            agents = defaultOrgNodes(5000),
+            goals = defaultGoals,
+            issues = emptyList(),
+            heartbeats = emptyList()
+        )
+    }
+
+    fun shutdown() {
+        scope.coroutineContext[Job]?.cancelChildren()
+    }
 
     private val defaultGoals = listOf(
         PaperclipGoalDto(

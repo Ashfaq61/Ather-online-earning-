@@ -114,4 +114,8 @@ object AutomationTelemetryBus {
     fun updateLastActionStatus(status: String) {
         _state.update { it.copy(lastActionStatus = status) }
     }
+
+    fun resetForTests() {
+        _state.value = AndroidAutomationState()
+    }
 }

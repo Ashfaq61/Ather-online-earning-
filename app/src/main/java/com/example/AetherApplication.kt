@@ -1,6 +1,8 @@
 package com.example
 
 import android.app.Application
+import android.os.Build
+import android.util.Log
 import com.example.ai.UnifiedAiGateway
 import com.example.continuity.BackupRecoveryManager
 import com.example.continuity.ResourceAutonomyMonitor
@@ -19,15 +21,22 @@ import com.example.protocol.McpAndA2aBus
 import com.example.quality.AcceptanceTestSuite
 import com.example.quality.AgentBenchmarkRunner
 import com.example.sandbox.DevSandboxManager
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 
 class AetherApplication : Application() {
-    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        Log.w("AetherApplication", "Handled background initialization error", throwable)
+    }
+
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
 
     val database by lazy { AetherDatabase.getInstance(this) }
     val vault by lazy { KeystoreVault(this) }
@@ -35,7 +44,7 @@ class AetherApplication : Application() {
     val researchClient by lazy { OpenSourceResearchClient() }
     val cloudClient by lazy { CloudBackendClient() }
     val paperclipClient by lazy { PaperclipEngineClient() }
-    val paperclipCoordinator by lazy { PaperclipCoordinator(database.dao(), paperclipClient) }
+    val paperclipCoordinator by lazy { PaperclipCoordinator(database.dao(), paperclipClient, applicationScope) }
     val observabilityTracker by lazy { ObservabilityTracker(database.dao()) }
     val mcpBus by lazy { McpAndA2aBus(database.dao()) }
     val aiGateway by lazy { UnifiedAiGateway(database.dao(), vault, observabilityTracker, settingsStore) }
@@ -82,13 +91,29 @@ class AetherApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Robolectric unit tests instantiate a fresh Application per test method and inject
+        // isolated TestScope/InMemoryAetherDao instances; launching real Dispatchers.IO
+        // Room/DataStore tasks across test teardown leaks async exceptions before runTest.
+        if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) return
         applicationScope.launch {
-            CompanyBootstrapSeeder.seedOrMigrate(database.dao())
-            val cur = settingsStore.settingsFlow.first()
-            paperclipCoordinator.hydrateFromDaoAgents(
-                budgetMonthlyCents = cur.paperclipBudgetMonthlyCents,
-                defaultAdapter = cur.paperclipDefaultAdapter
-            )
+            runCatching {
+                CompanyBootstrapSeeder.seedOrMigrate(database.dao())
+                val cur = settingsStore.settingsFlow.first()
+                paperclipCoordinator.hydrateFromDaoAgents(
+                    budgetMonthlyCents = cur.paperclipBudgetMonthlyCents,
+                    defaultAdapter = cur.paperclipDefaultAdapter
+                )
+            }
         }
+    }
+
+    override fun onTerminate() {
+        shutdownForTests()
+        super.onTerminate()
+    }
+
+    fun shutdownForTests() {
+        applicationScope.coroutineContext[Job]?.cancelChildren()
+        AetherDatabase.resetInstanceForTests()
     }
 }
