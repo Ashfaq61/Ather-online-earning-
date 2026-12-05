@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.BorderGlow
 import com.example.ui.theme.CrimsonAlert
@@ -114,8 +115,10 @@ fun MetricTile(
             Text(
                 text = label.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
                 color = TextMuted,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(4.dp))

@@ -115,9 +115,9 @@ fun AetherRootApp(
     val fallbackHistory by viewModel.fallbackHistory.collectAsStateWithLifecycle()
     val transient by viewModel.transient.collectAsStateWithLifecycle()
 
-    LaunchedEffect(transient.bannerMessage) {
+    LaunchedEffect(transient.bannerMessage, currentDestination) {
         val msg = transient.bannerMessage
-        if (!msg.isNullOrBlank()) {
+        if (!msg.isNullOrBlank() && currentDestination != AetherDestination.CEO_COMMAND_CENTER) {
             snackbarHostState.showSnackbar(msg)
             viewModel.clearBanner()
         }
@@ -266,6 +266,7 @@ fun AetherRootApp(
                             onRunPaperclipIssue = viewModel::createAndRunPaperclipIssue,
                             onEmergencyStop = viewModel::triggerEmergencyStop,
                             onResumeEmergencyStop = viewModel::resumeFromEmergencyStop,
+                            onDismissBanner = viewModel::clearBanner,
                             onNavigate = { currentDestination = it }
                         )
                         AetherDestination.AI_CHAT -> AiChatScreen(
@@ -400,7 +401,8 @@ fun AetherRootApp(
                             onSyncPaperclip = viewModel::syncPaperclipCompany,
                             onSaveTelemetryAndSpend = viewModel::saveTelemetryAndSpendSettings,
                             onToggleBackgroundSync = viewModel::toggleBackgroundSync,
-                            onUpdateRouting = viewModel::updateRoutingPreferences
+                            onUpdateRouting = viewModel::updateRoutingPreferences,
+                            onUpdateConcurrency = viewModel::updateConcurrencySetting
                         )
                     }
                 }

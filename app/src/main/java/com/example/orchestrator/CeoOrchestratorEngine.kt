@@ -19,6 +19,11 @@ import com.example.data.local.ResearchCitationEntity
 import com.example.data.local.TaskEntity
 import com.example.data.network.OpenSourceResearchClient
 import com.example.protocol.McpAndA2aBus
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
 
 data class ConsultationOpinion(
@@ -356,6 +361,83 @@ class CeoOrchestratorEngine(
                 approvalCategory = ApprovalCategory.EXTERNAL_MESSAGE_OR_PROPOSAL.name
             )
         )
+    }
+
+    /**
+     * Root cause of "Only 2 of 11 agents active while 10 tasks are Running/Queued":
+     * 1. CompanyBootstrapSeeder seeds only 2 agents (agent_ceo, agent_security) as "ACTIVE"
+     *    and initializes the remaining 9 specialist agents as "IDLE".
+     * 2. Consultations previously decomposed objectives into QUEUED tasks without concurrently
+     *    dispatching them or promoting assigned specialist agents to "ACTIVE" during execution.
+     * 3. Tasks marked AWAITING_APPROVAL remain strictly gated by pending human approvals, and
+     *    execution pauses if emergencyStopActive is true or monthlySpendLimitUsd is exhausted.
+     *
+     * dispatchQueuedTasks dispatches runnable QUEUED/RECOVERING tasks concurrently up to
+     * [maxConcurrency] (default 4, configurable 1..16 in Settings) while keeping approval,
+     * emergency-stop, and monthly spend budget gates strictly enforced.
+     */
+    suspend fun dispatchQueuedTasks(
+        maxConcurrency: Int = 4,
+        allowFailover: Boolean = true,
+        prioritizeFree: Boolean = true,
+        monthlySpendLimitUsd: Double = 5.0,
+        emergencyStopActive: Boolean = false,
+        otlpEndpoint: String = ""
+    ): Int {
+        if (emergencyStopActive) return 0
+
+        val currentSpend = dao.getAllApiSlotsOnce().sumOf { it.estimatedCostUsd }
+        if (monthlySpendLimitUsd > 0.0 && currentSpend >= monthlySpendLimitUsd) {
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    id = uuid(),
+                    actor = "AETHER CEO",
+                    action = "DISPATCH_GATED_BUDGET",
+                    target = "TASK_QUEUE",
+                    policyResult = "BLOCKED",
+                    details = "Monthly spend cap reached ($${"%.2f".format(currentSpend)} / $${"%.2f".format(monthlySpendLimitUsd)})."
+                )
+            )
+            return 0
+        }
+
+        val runnable = dao.getRunnableTasksOnce()
+            .filter { !it.requiresApproval && it.status in setOf("QUEUED", "RECOVERING") }
+            .sortedBy { it.priority }
+        if (runnable.isEmpty()) return 0
+
+        val semaphore = Semaphore(maxConcurrency.coerceIn(1, 16))
+        val results = coroutineScope {
+            runnable.map { task ->
+                async {
+                    semaphore.withPermit {
+                        val agent = dao.getAgentsOnce().firstOrNull { it.id == task.assignedAgentId }
+                        val wasIdle = agent?.status == "IDLE"
+                        if (agent != null && wasIdle) {
+                            dao.upsertAgent(agent.copy(status = "ACTIVE"))
+                        }
+                        try {
+                            executeTaskWithVerification(
+                                task = task,
+                                allowFailover = allowFailover,
+                                prioritizeFree = prioritizeFree,
+                                monthlySpendLimitUsd = monthlySpendLimitUsd,
+                                emergencyStopActive = emergencyStopActive,
+                                otlpEndpoint = otlpEndpoint
+                            )
+                        } finally {
+                            if (agent != null && wasIdle) {
+                                val latest = dao.getAgentsOnce().firstOrNull { it.id == agent.id }
+                                if (latest != null && latest.id !in setOf("agent_ceo", "agent_security")) {
+                                    dao.upsertAgent(latest.copy(status = "IDLE"))
+                                }
+                            }
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        return results.size
     }
 
     suspend fun executeTaskWithVerification(

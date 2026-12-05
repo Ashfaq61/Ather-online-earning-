@@ -232,11 +232,21 @@ class AetherViewModel constructor(
                 otlpEndpoint = cur.telemetryOtlpUrl
             )
             settingsStore.updateCeoDirective(objective.trim())
+            val dispatched = if (!cur.emergencyStopActive) {
+                ceo.dispatchQueuedTasks(
+                    maxConcurrency = cur.maxConcurrency,
+                    allowFailover = cur.autoFailoverEnabled,
+                    prioritizeFree = cur.prioritizeFreeModels,
+                    monthlySpendLimitUsd = cur.monthlySpendLimitUsd,
+                    emergencyStopActive = cur.emergencyStopActive,
+                    otlpEndpoint = cur.telemetryOtlpUrl
+                )
+            } else 0
             _transient.update {
                 it.copy(
                     isBusy = false,
                     lastConsultation = session,
-                    bannerMessage = "Consultation finished: ${session.tasksCreated} tasks created."
+                    bannerMessage = "Consultation finished: ${session.tasksCreated} tasks created, $dispatched dispatched (max ${cur.maxConcurrency} concurrent)."
                 )
             }
             refreshResourceSnapshot()
@@ -405,6 +415,17 @@ class AetherViewModel constructor(
                         updatedAt = System.currentTimeMillis()
                     )
                 )
+                if (approved && !settings.value.emergencyStopActive) {
+                    val cur = settings.value
+                    ceo.dispatchQueuedTasks(
+                        maxConcurrency = cur.maxConcurrency,
+                        allowFailover = cur.autoFailoverEnabled,
+                        prioritizeFree = cur.prioritizeFreeModels,
+                        monthlySpendLimitUsd = cur.monthlySpendLimitUsd,
+                        emergencyStopActive = cur.emergencyStopActive,
+                        otlpEndpoint = cur.telemetryOtlpUrl
+                    )
+                }
             }
             _transient.update {
                 it.copy(bannerMessage = "${request.title}: ${if (approved) "Approved & unblocked" else "Rejected"}")
@@ -1240,6 +1261,13 @@ class AetherViewModel constructor(
             settingsStore.updateLocalFallback(localOllamaFallback)
             refreshResourceSnapshot()
             _transient.update { it.copy(bannerMessage = "Telemetry & Spend Limit ($$spendLimitUsd/mo) updated.") }
+        }
+    }
+
+    fun updateConcurrencySetting(limit: Int) {
+        viewModelScope.launch {
+            settingsStore.updateMaxConcurrency(limit)
+            _transient.update { it.copy(bannerMessage = "Max task concurrency limit updated to $limit.") }
         }
     }
 

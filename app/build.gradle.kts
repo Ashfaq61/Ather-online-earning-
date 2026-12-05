@@ -22,6 +22,31 @@ android {
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
   // and updating Android apps in AI Studio.
   signingConfigs {
+    create("permanent") {
+      val isCi = System.getenv("CI") != null
+      val ksFile = file("aether.keystore")
+      if (isCi) {
+        if (!ksFile.exists() || System.getenv("KEYSTORE_PASSWORD").isNullOrBlank() || System.getenv("KEY_ALIAS").isNullOrBlank() || System.getenv("KEY_PASSWORD").isNullOrBlank()) {
+          throw GradleException("ERROR: Permanent signing configuration failed! In CI mode, aether.keystore and all signing environment variables (KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) must be present.")
+        }
+        storeFile = ksFile
+        storePassword = System.getenv("KEYSTORE_PASSWORD")
+        keyAlias = System.getenv("KEY_ALIAS")
+        keyPassword = System.getenv("KEY_PASSWORD")
+      } else {
+        if (ksFile.exists()) {
+          storeFile = ksFile
+          storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "android"
+          keyAlias = System.getenv("KEY_ALIAS") ?: "androiddebugkey"
+          keyPassword = System.getenv("KEY_PASSWORD") ?: "android"
+        } else {
+          storeFile = file("${rootDir}/debug.keystore")
+          storePassword = "android"
+          keyAlias = "androiddebugkey"
+          keyPassword = "android"
+        }
+      }
+    }
     create("release") {
       val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
       storeFile = file(keystorePath)
@@ -49,7 +74,7 @@ android {
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      signingConfig = signingConfigs.getByName("permanent")
     }
   }
   compileOptions {

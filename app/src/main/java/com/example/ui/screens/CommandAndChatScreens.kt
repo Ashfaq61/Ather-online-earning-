@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Security
@@ -99,6 +101,7 @@ fun CeoCommandCenterScreen(
     onRunPaperclipIssue: (String, String, String, PaperclipWorkflowType, Boolean) -> Unit,
     onEmergencyStop: () -> Unit,
     onResumeEmergencyStop: () -> Unit,
+    onDismissBanner: () -> Unit = {},
     onNavigate: (AetherDestination) -> Unit
 ) {
     var objectiveInput by remember(initialDirective) { mutableStateOf(initialDirective) }
@@ -107,8 +110,25 @@ fun CeoCommandCenterScreen(
     val runningTasks = tasks.count { it.status == "RUNNING" || it.status == "QUEUED" || it.status == "RECOVERING" }
     val completedTasks = tasks.count { it.status == "COMPLETED" }
     val failedTasks = tasks.count { it.status == "FAILED" }
-    val verifiedEarnings = financeEntries.filter { it.entryType == "INCOME_VERIFIED" }.sumOf { it.amountUsd }
-    val pendingPayments = financeEntries.filter { it.entryType == "INCOME_PENDING" }.sumOf { it.amountUsd }
+    // Earnings audit: AcceptanceTestSuite Test 9 previously inserted a synthetic $250.00 row
+    // (id = "acc_inc_*", description = "Acceptance verified test income") into finance_entries
+    // on each run, inflating Verified Earnings to $1000.00. Compute strictly from genuine
+    // recorded, approved transactions with non-blank evidence so unverified/demo rows show $0.00.
+    val verifiedEarnings = financeEntries
+        .filter {
+            it.entryType == "INCOME_VERIFIED" &&
+                it.isApproved &&
+                it.evidenceRef.isNotBlank() &&
+                !it.id.startsWith("acc_inc_") &&
+                !it.description.contains("Acceptance verified test income", ignoreCase = true)
+        }
+        .sumOf { it.amountUsd }
+    val pendingPayments = financeEntries
+        .filter {
+            it.entryType == "INCOME_PENDING" &&
+                !it.id.startsWith("acc_inc_")
+        }
+        .sumOf { it.amountUsd }
     val pendingApprovals = approvals.count { it.status == "PENDING" }
     val liveExternalProviders = apiSlots.count { it.isEnabled && it.lastTestStatus == "ONLINE" }
 
@@ -117,6 +137,40 @@ fun CeoCommandCenterScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (!transient.bannerMessage.isNullOrBlank()) {
+            item(key = "ceo_status_banner") {
+                AetherPanelCard(borderColor = ElectricCyan) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Info,
+                            contentDescription = "Command status",
+                            tint = ElectricCyan
+                        )
+                        Text(
+                            text = transient.bannerMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = onDismissBanner,
+                            modifier = Modifier.testTag("dismiss_ceo_banner_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Dismiss notification",
+                                tint = TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             AetherPanelCard(borderColor = if (emergencyStopActive) CrimsonAlert else ElectricCyan) {
                 Box(
@@ -171,33 +225,51 @@ fun CeoCommandCenterScreen(
                     )
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     if (emergencyStopActive) {
                         Button(
                             onClick = onResumeEmergencyStop,
-                            modifier = Modifier.weight(1f).testTag("resume_estop_button"),
+                            modifier = Modifier.fillMaxWidth().testTag("resume_estop_button"),
                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldVerified, contentColor = ObsidianBlack)
                         ) {
-                            Text("Resume Operations")
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Resume Operations", maxLines = 1, softWrap = false)
+                            }
                         }
                     } else {
                         Button(
                             onClick = onEmergencyStop,
-                            modifier = Modifier.weight(1f).testTag("emergency_stop_button"),
+                            modifier = Modifier.fillMaxWidth().testTag("emergency_stop_button"),
                             colors = ButtonDefaults.buttonColors(containerColor = CrimsonAlert)
                         ) {
-                            Icon(Icons.Filled.Warning, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Emergency Stop")
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.Warning, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Emergency Stop", maxLines = 1, softWrap = false)
+                            }
                         }
                     }
                     OutlinedButton(
                         onClick = { onNavigate(AetherDestination.SECURITY_CENTER) },
-                        modifier = Modifier.testTag("open_security_gate_button")
+                        modifier = Modifier.fillMaxWidth().testTag("open_security_gate_button")
                     ) {
-                        Icon(Icons.Filled.Security, contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
-                        Text("Approvals ($pendingApprovals)")
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.Security, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Approvals ($pendingApprovals)", maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             }
@@ -212,20 +284,20 @@ fun CeoCommandCenterScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    MetricTile("Active Agents", "$activeAgents / ${agents.size}", ElectricCyan, Modifier.weight(1f))
-                    MetricTile("Running / Queue", "$runningTasks", SovereignViolet, Modifier.weight(1f))
+                    MetricTile("ACTIVE AGENTS", "$activeAgents / ${agents.size}", ElectricCyan, Modifier.weight(1f))
+                    MetricTile("RUNNING", "$runningTasks", SovereignViolet, Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    MetricTile("Completed", "$completedTasks", EmeraldVerified, Modifier.weight(1f))
-                    MetricTile("Failed", "$failedTasks", if (failedTasks > 0) CrimsonAlert else TextSecondary, Modifier.weight(1f))
+                    MetricTile("COMPLETED", "$completedTasks", EmeraldVerified, Modifier.weight(1f))
+                    MetricTile("FAILED", "$failedTasks", if (failedTasks > 0) CrimsonAlert else TextSecondary, Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    MetricTile("Verified Earnings", "$${"%.2f".format(verifiedEarnings)}", EmeraldVerified, Modifier.weight(1f))
-                    MetricTile("Pending Payouts", "$${"%.2f".format(pendingPayments)}", AmberWarning, Modifier.weight(1f))
+                    MetricTile("EARNINGS", "$${"%.2f".format(verifiedEarnings)}", EmeraldVerified, Modifier.weight(1f))
+                    MetricTile("PAYOUTS", "$${"%.2f".format(pendingPayments)}", AmberWarning, Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    MetricTile("Opportunities", "${platforms.size} tracked", ElectricCyan, Modifier.weight(1f))
-                    MetricTile("Human Approvals", "$pendingApprovals pending", if (pendingApprovals > 0) AmberWarning else EmeraldVerified, Modifier.weight(1f))
+                    MetricTile("OPPORTUNITIES", "${platforms.size} tracked", ElectricCyan, Modifier.weight(1f))
+                    MetricTile("APPROVALS", "$pendingApprovals pending", if (pendingApprovals > 0) AmberWarning else EmeraldVerified, Modifier.weight(1f))
                 }
             }
         }

@@ -276,7 +276,8 @@ fun SettingsApiCenterScreen(
     onSyncPaperclip: () -> Unit,
     onSaveTelemetryAndSpend: (String, Double, Boolean) -> Unit,
     onToggleBackgroundSync: (Boolean) -> Unit,
-    onUpdateRouting: (Boolean, Boolean, Boolean) -> Unit
+    onUpdateRouting: (Boolean, Boolean, Boolean) -> Unit,
+    onUpdateConcurrency: (Int) -> Unit = {}
 ) {
     var editingSlot by remember { mutableStateOf<ApiSlotEntity?>(null) }
     var showAddSlot by remember { mutableStateOf(false) }
@@ -288,6 +289,7 @@ fun SettingsApiCenterScreen(
     var otlpUrlInput by remember(settings.telemetryOtlpUrl) { mutableStateOf(settings.telemetryOtlpUrl) }
     var spendLimitInput by remember(settings.monthlySpendLimitUsd) { mutableStateOf(settings.monthlySpendLimitUsd.toString()) }
     var localOllamaFallback by remember(settings.preferLocalOllamaFallback) { mutableStateOf(settings.preferLocalOllamaFallback) }
+    var maxConcurrencyInput by remember(settings.maxConcurrency) { mutableStateOf(settings.maxConcurrency.toString()) }
 
     val totalRequests = apiSlots.sumOf { it.requestsCount }
     val totalSuccess = apiSlots.sumOf { it.successCount }
@@ -490,6 +492,13 @@ fun SettingsApiCenterScreen(
                         label = { Text("Monthly Paid Spend Cap (USD)") },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = maxConcurrencyInput,
+                        onValueChange = { maxConcurrencyInput = it },
+                        label = { Text("Max Concurrent Agents (1-16, default 4)") },
+                        modifier = Modifier.fillMaxWidth().testTag("max_concurrency_input")
+                    )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Prefer Local Ollama Fallback", style = MaterialTheme.typography.bodyMedium)
                         Switch(checked = localOllamaFallback, onCheckedChange = { localOllamaFallback = it })
@@ -500,6 +509,8 @@ fun SettingsApiCenterScreen(
                             spendLimitInput.toDoubleOrNull() ?: 5.0,
                             localOllamaFallback
                         )
+                        val parsedLimit = (maxConcurrencyInput.toIntOrNull() ?: 4).coerceIn(1, 16)
+                        onUpdateConcurrency(parsedLimit)
                     }) { Text("Save Governance & Telemetry") }
                 }
             }

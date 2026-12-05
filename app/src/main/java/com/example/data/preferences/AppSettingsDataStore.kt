@@ -26,7 +26,8 @@ data class AetherSettings(
     val paperclipEnabled: Boolean = true,
     val paperclipBudgetMonthlyCents: Int = 5000,
     val paperclipDefaultAdapter: String = "OPENROUTER_WORKER",
-    val activePrimarySlotId: String = ""
+    val activePrimarySlotId: String = "",
+    val maxConcurrency: Int = 4
 )
 
 class AppSettingsDataStore(private val context: Context) {
@@ -45,6 +46,7 @@ class AppSettingsDataStore(private val context: Context) {
         val PAPERCLIP_BUDGET_CENTS = intPreferencesKey("paperclip_budget_cents")
         val PAPERCLIP_ADAPTER = stringPreferencesKey("paperclip_adapter")
         val ACTIVE_PRIMARY_SLOT_ID = stringPreferencesKey("active_primary_slot_id")
+        val MAX_CONCURRENCY = intPreferencesKey("max_concurrency")
     }
 
     val settingsFlow: Flow<AetherSettings> = context.applicationContext.dataStore.data.map { prefs ->
@@ -63,7 +65,8 @@ class AppSettingsDataStore(private val context: Context) {
             paperclipEnabled = prefs[Keys.PAPERCLIP_ENABLED] ?: true,
             paperclipBudgetMonthlyCents = prefs[Keys.PAPERCLIP_BUDGET_CENTS] ?: 5000,
             paperclipDefaultAdapter = prefs[Keys.PAPERCLIP_ADAPTER] ?: "OPENROUTER_WORKER",
-            activePrimarySlotId = prefs[Keys.ACTIVE_PRIMARY_SLOT_ID].orEmpty()
+            activePrimarySlotId = prefs[Keys.ACTIVE_PRIMARY_SLOT_ID].orEmpty(),
+            maxConcurrency = prefs[Keys.MAX_CONCURRENCY] ?: 4
         )
     }
 
@@ -109,6 +112,10 @@ class AppSettingsDataStore(private val context: Context) {
 
     suspend fun updateActivePrimarySlot(slotId: String) {
         context.applicationContext.dataStore.edit { it[Keys.ACTIVE_PRIMARY_SLOT_ID] = slotId.trim() }
+    }
+
+    suspend fun updateMaxConcurrency(limit: Int) {
+        context.applicationContext.dataStore.edit { it[Keys.MAX_CONCURRENCY] = limit.coerceIn(1, 16) }
     }
 
     suspend fun updatePaperclipSettings(enabled: Boolean, budgetMonthlyCents: Int, defaultAdapter: String) {

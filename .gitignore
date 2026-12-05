@@ -28,3 +28,6 @@ debug.keystore
 debug.keystore.base64
 my-upload-key.jks
 google-services.json
+aether.keystore
+app/aether.keystore
+

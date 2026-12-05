@@ -46,9 +46,11 @@ import com.example.data.local.PaymentAccountEntity
 import com.example.data.local.EarningRecordEntity
 import com.example.data.local.WithdrawalRequestEntity
 import com.example.data.local.PaymentReceiptEntity
+import com.example.data.network.OpenSourceResearchClient
 import com.example.finance.FinancialManager
 import com.example.finance.CeoFinancialAuditor
 import com.example.observability.ObservabilityTracker
+import com.example.orchestrator.CeoOrchestratorEngine
 import com.example.paperclip.PaperclipCoordinator
 import com.example.paperclip.PaperclipEngineClient
 import com.example.paperclip.PaperclipWorkflowType
@@ -900,6 +902,79 @@ class AetherUnitTests {
         assertTrue(csv.contains("TX-TAX-01"))
         assertTrue(csv.contains("250.00"))
         assertTrue(csv.contains("240.00"))
+    }
+
+    @Test
+    fun `ceo orchestrator dispatches runnable tasks up to maxConcurrency while preserving approval and emergency gates`() = runTest(testDispatcher) {
+        val dao = InMemoryAetherDao()
+        CompanyBootstrapSeeder.seedOrMigrate(dao)
+        val context = RuntimeEnvironment.getApplication()
+        val vault = KeystoreVault(context)
+        val engine = CeoOrchestratorEngine(
+            dao = dao,
+            aiRepository = StubOfflineAiRepository(),
+            researchClient = OpenSourceResearchClient(),
+            vault = vault
+        )
+
+        val secTask = TaskEntity(
+            id = "t_sec",
+            title = "Compliance Check",
+            description = "Verify terms and compliance limits.",
+            department = "SECURITY",
+            assignedAgentId = "agent_security",
+            status = "QUEUED",
+            priority = 1
+        )
+        val qaTask = TaskEntity(
+            id = "t_qa",
+            title = "QA Review",
+            description = "Check deliverable edge cases.",
+            department = "QA",
+            assignedAgentId = "agent_qa",
+            status = "QUEUED",
+            priority = 2
+        )
+        val finTask = TaskEntity(
+            id = "t_fin",
+            title = "Finance Ledger Check",
+            description = "Audit current margin ratios.",
+            department = "FINANCE",
+            assignedAgentId = "agent_finance",
+            status = "QUEUED",
+            priority = 2
+        )
+        val gatedTask = TaskEntity(
+            id = "t_gated",
+            title = "External Proposal",
+            description = "Send client proposal (requires approval).",
+            department = "MARKETING",
+            assignedAgentId = "agent_marketing",
+            status = "AWAITING_APPROVAL",
+            priority = 3,
+            requiresApproval = true,
+            approvalCategory = ApprovalCategory.EXTERNAL_MESSAGE_OR_PROPOSAL.name
+        )
+        listOf(secTask, qaTask, finTask, gatedTask).forEach { dao.upsertTask(it) }
+
+        val blockedCount = engine.dispatchQueuedTasks(
+            maxConcurrency = 4,
+            emergencyStopActive = true
+        )
+        assertEquals(0, blockedCount)
+
+        val dispatchedCount = engine.dispatchQueuedTasks(
+            maxConcurrency = 4,
+            emergencyStopActive = false
+        )
+        advanceUntilIdle()
+        assertEquals(3, dispatchedCount)
+
+        val tasksAfter = dao.getAllTasksOnce().associateBy { it.id }
+        assertEquals("COMPLETED", tasksAfter["t_sec"]?.status)
+        assertEquals("COMPLETED", tasksAfter["t_qa"]?.status)
+        assertEquals("COMPLETED", tasksAfter["t_fin"]?.status)
+        assertEquals("AWAITING_APPROVAL", tasksAfter["t_gated"]?.status)
     }
 
     private fun buildJsonResponse(req: okhttp3.Request, code: Int, jsonBody: String): Response {
