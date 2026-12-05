@@ -134,15 +134,14 @@ jobs:
         id: verify_apk
         working-directory: ${{ steps.detect.outputs.android_root }}
         run: |
-          MOD="${{ steps.detect.outputs.module }}"
-          APK_PATH=$(find "${MOD}/build/outputs/apk/debug" -maxdepth 2 -name "*.apk" | head -n1)
-          if [ -z "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
-            echo "ERROR: Debug APK not found or empty!"
-            exit 1
-          fi
-          echo "apk_rel_path=$APK_PATH" >> "$GITHUB_OUTPUT"
-          ls -lh "$APK_PATH"
-          keytool -printcert -jarfile "$APK_PATH" | grep -E "Owner|SHA1"
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -f "$APK"
+          ls -l "$APK"
+          echo "apk_rel_path=$APK" >> "$GITHUB_OUTPUT"
+          keytool -printcert -jarfile "$APK" | grep -E "Owner|SHA1|SHA256" || {
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n1)
+            "$APKSIGNER" verify --print-certs "$APK" | grep -E "Signer|SHA-1|SHA-256"
+          }
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
