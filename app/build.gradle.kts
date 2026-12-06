@@ -1,3 +1,11 @@
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.Sync
+import org.gradle.api.tasks.testing.Test
+import org.gradle.process.CommandLineArgumentProvider
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
@@ -99,6 +107,36 @@ secrets {
   defaultPropertiesFileName = ".env.example"
 }
 
+val robolectricDeps by configurations.creating {
+  isCanBeConsumed = false
+  isCanBeResolved = true
+  isTransitive = false
+}
+
+val syncRobolectricDeps by tasks.registering(Sync::class) {
+  from(robolectricDeps)
+  into(layout.buildDirectory.dir("robolectric-deps"))
+}
+
+abstract class RobolectricOfflineArgsProvider : CommandLineArgumentProvider {
+  @get:InputDirectory
+  @get:PathSensitive(PathSensitivity.RELATIVE)
+  abstract val depsDir: DirectoryProperty
+
+  override fun asArguments(): Iterable<String> = listOf(
+    "-Drobolectric.offline=true",
+    "-Drobolectric.dependency.dir=${depsDir.get().asFile.absolutePath}"
+  )
+}
+
+val robolectricDepsDirProvider = layout.dir(syncRobolectricDeps.map { it.destinationDir })
+tasks.withType<Test>().configureEach {
+  dependsOn(syncRobolectricDeps)
+  val argsProvider = project.objects.newInstance(RobolectricOfflineArgsProvider::class.java)
+  argsProvider.depsDir.set(robolectricDepsDirProvider)
+  jvmArgumentProviders.add(argsProvider)
+}
+
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
@@ -140,6 +178,7 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
+  robolectricDeps("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)

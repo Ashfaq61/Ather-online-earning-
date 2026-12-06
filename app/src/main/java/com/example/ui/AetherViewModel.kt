@@ -136,6 +136,32 @@ class AetherViewModel constructor(
     private val githubClient = app.githubClient
     private val requirementsManager = app.requirementsManager
     private val toolRegistry = app.toolRegistryManager
+    val dramaEngine = app.mmDramaEngine
+    val adsEngine = app.mmAdsEngine
+    val reviewEngine = app.mmReviewEngine
+    val discoveryEngine = app.mmDiscoveryEngine
+    val countryEngine = app.mmCountryEngine
+    val profitEngine = app.mmProfitEngine
+    val mmAccountManager = app.mmAccountManager
+    val mmCeoOrchestrator = app.mmCeoOrchestrator
+
+    val dramaTasks: StateFlow<List<com.example.moneymatrix.data.MoneyMatrixDramaTaskEntity>> = dao.observeDramaTasks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val adTasks: StateFlow<List<com.example.moneymatrix.data.MoneyMatrixAdTaskEntity>> = dao.observeAdTasks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val reviewOpportunities: StateFlow<List<com.example.moneymatrix.data.MoneyMatrixReviewOpportunityEntity>> = dao.observeReviewOpportunities()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val globalPlatforms: StateFlow<List<com.example.moneymatrix.data.MoneyMatrixGlobalPlatformEntity>> = dao.observeGlobalPlatforms()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val moneyMatrixAccounts: StateFlow<List<com.example.moneymatrix.data.MoneyMatrixAccountEntity>> = dao.observeMoneyMatrixAccounts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val moneyMatrixReports: StateFlow<List<com.example.moneymatrix.data.MoneyMatrixReportEntity>> = dao.observeMoneyMatrixReports()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val releaseHistory: StateFlow<List<com.example.data.local.ReleaseHistoryEntity>> = dao.observeReleaseHistory()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
@@ -2047,6 +2073,126 @@ class AetherViewModel constructor(
             val items = requirementsManager.getManagedRequirements()
             val summary = requirementsManager.auditRequirements(settings.value.languagePreference)
             _transient.update { it.copy(requirementsItems = items, requirementsAuditSummary = summary) }
+        }
+    }
+
+    // --- MONEY MATRIX ACTIONS ---
+    fun seedMoneyMatrixIfEmpty() {
+        viewModelScope.launch {
+            dramaEngine.seedInitialDramaTasksIfEmpty()
+            adsEngine.seedInitialAdTasksIfEmpty()
+            reviewEngine.seedInitialReviewOpportunitiesIfEmpty()
+            discoveryEngine.seedInitialGlobalPlatformsIfEmpty()
+            mmAccountManager.seedInitialAccountsIfEmpty()
+            mmCeoOrchestrator.seedInitialReportsIfEmpty()
+        }
+    }
+
+    fun recordDramaWatchProgress(taskId: String, additionalSeconds: Int) {
+        viewModelScope.launch {
+            val updated = dramaEngine.recordWatchProgress(taskId, additionalSeconds)
+            if (updated != null) {
+                _transient.update { it.copy(bannerMessage = "Drama watch progress recorded: ${updated.watchedSeconds}s watched (${updated.status}).") }
+            }
+        }
+    }
+
+    fun confirmDramaRewardCredit(taskId: String) {
+        viewModelScope.launch {
+            val credited = dramaEngine.confirmRewardCredit(taskId)
+            if (credited != null) {
+                _transient.update { it.copy(bannerMessage = "Drama reward credited: ${credited.rewardAmount} ${credited.rewardCurrency}!") }
+            }
+        }
+    }
+
+    fun recordAdTaskCompletion(taskId: String) {
+        viewModelScope.launch {
+            val completed = adsEngine.recordAdTaskCompletion(taskId)
+            if (completed != null) {
+                _transient.update { it.copy(bannerMessage = "Ad task completed: +$${completed.rewardAmountUsd} credited (${completed.dailyCompletedCount}/${completed.dailyLimitCount}).") }
+            } else {
+                _transient.update { it.copy(bannerMessage = "Ad task blocked: Platform stopped paying or scam risk.") }
+            }
+        }
+    }
+
+    fun updateAdPlatformPayingStatus(taskId: String, newStatus: String, reason: String) {
+        viewModelScope.launch {
+            val updated = adsEngine.updatePlatformPayingStatus(taskId, newStatus, reason)
+            if (updated != null) {
+                _transient.update { it.copy(bannerMessage = "Updated ${updated.platformName} to $newStatus.") }
+            }
+        }
+    }
+
+    fun assignAndDraftReviewOutline(oppId: String, outline: String) {
+        viewModelScope.launch {
+            val updated = reviewEngine.assignAndDraftOutline(oppId, outline)
+            if (updated != null) {
+                _transient.update { it.copy(bannerMessage = "Review outline drafted for ${updated.title}.") }
+            }
+        }
+    }
+
+    fun updateReviewSubmissionStatus(oppId: String, newStatus: String, notes: String = "") {
+        viewModelScope.launch {
+            val updated = reviewEngine.updateSubmissionStatus(oppId, newStatus, notes)
+            if (updated != null) {
+                _transient.update { it.copy(bannerMessage = "Review ${updated.title} status updated to $newStatus.") }
+            }
+        }
+    }
+
+    fun registerEvaluatedPlatform(platform: com.example.moneymatrix.data.MoneyMatrixGlobalPlatformEntity) {
+        viewModelScope.launch {
+            discoveryEngine.registerEvaluatedPlatform(platform)
+            _transient.update { it.copy(bannerMessage = "Evaluated platform ${platform.name} registered (Score: ${platform.riskAndScamScore}%).") }
+        }
+    }
+
+    fun registerMoneyMatrixAccount(
+        platformId: String,
+        platformName: String,
+        email: String,
+        username: String,
+        secret: String,
+        country: String = "Pakistan"
+    ) {
+        viewModelScope.launch {
+            val acc = mmAccountManager.registerAccount(platformId, platformName, email, username, secret, country)
+            _transient.update { it.copy(bannerMessage = "Account registered for ${acc.platformName} (Credentials encrypted in Keystore).") }
+        }
+    }
+
+    fun requestKycVerificationApproval(accountId: String, documentType: String, reason: String) {
+        viewModelScope.launch {
+            val req = mmAccountManager.requestKycVerificationApproval(accountId, documentType, reason)
+            if (req != null) {
+                _transient.update { it.copy(bannerMessage = "KYC approval enqueued for Human CEO approval (${req.id}).") }
+            }
+        }
+    }
+
+    fun requestWithdrawalApproval(accountId: String, amountUsd: Double, method: String, dest: String) {
+        viewModelScope.launch {
+            val req = mmAccountManager.requestWithdrawalApproval(accountId, amountUsd, method, dest)
+            if (req != null) {
+                _transient.update { it.copy(bannerMessage = "Withdrawal request for $${String.format("%.2f", amountUsd)} enqueued for approval.") }
+            }
+        }
+    }
+
+    fun generateMoneyMatrixCeoReport(reportType: String = "DAILY") {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val report = mmCeoOrchestrator.generateExecutiveReport(reportType)
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    bannerMessage = "CEO Executive Report generated: Net $${String.format("%.2f", report.totalNetUsd)} (Rs. ${String.format("%.0f", report.totalPkr)})."
+                )
+            }
         }
     }
 }

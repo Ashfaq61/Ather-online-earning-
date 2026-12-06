@@ -115,6 +115,12 @@ fun AetherRootApp(
     val releaseHistory by viewModel.releaseHistory.collectAsStateWithLifecycle()
     val trustedSigningIdentity by viewModel.trustedSigningIdentity.collectAsStateWithLifecycle()
     val toolVersionHistory by viewModel.toolVersionHistory.collectAsStateWithLifecycle()
+    val dramaTasks by viewModel.dramaTasks.collectAsStateWithLifecycle()
+    val adTasks by viewModel.adTasks.collectAsStateWithLifecycle()
+    val reviewOpps by viewModel.reviewOpportunities.collectAsStateWithLifecycle()
+    val globalPlatforms by viewModel.globalPlatforms.collectAsStateWithLifecycle()
+    val mmAccounts by viewModel.moneyMatrixAccounts.collectAsStateWithLifecycle()
+    val mmReports by viewModel.moneyMatrixReports.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val androidAutoState by viewModel.androidAutomationState.collectAsStateWithLifecycle()
     val paperclipOverview by viewModel.paperclipOverview.collectAsStateWithLifecycle()
@@ -289,6 +295,26 @@ fun AetherRootApp(
                             onToggleAutonomousMode = viewModel::toggleAutonomousMode,
                             onPauseOperations = viewModel::pauseAutonomousOperations,
                             onResumeOperations = viewModel::resumeAutonomousOperations
+                        )
+                        AetherDestination.MONEY_MATRIX -> com.example.ui.screens.MoneyMatrixScreen(
+                            dramaTasks = dramaTasks,
+                            adTasks = adTasks,
+                            reviewOpportunities = reviewOpps,
+                            globalPlatforms = globalPlatforms,
+                            accounts = mmAccounts,
+                            reports = mmReports,
+                            specialists = viewModel.mmCeoOrchestrator.specialistWorkforce,
+                            onRecordDramaProgress = viewModel::recordDramaWatchProgress,
+                            onConfirmDramaCredit = viewModel::confirmDramaRewardCredit,
+                            onCompleteAdTask = viewModel::recordAdTaskCompletion,
+                            onUpdateAdPlatformStatus = viewModel::updateAdPlatformPayingStatus,
+                            onDraftReviewOutline = viewModel::assignAndDraftReviewOutline,
+                            onUpdateReviewStatus = viewModel::updateReviewSubmissionStatus,
+                            onRegisterPlatform = viewModel::registerEvaluatedPlatform,
+                            onRegisterAccount = viewModel::registerMoneyMatrixAccount,
+                            onRequestKycApproval = viewModel::requestKycVerificationApproval,
+                            onRequestWithdrawalApproval = viewModel::requestWithdrawalApproval,
+                            onGenerateReport = viewModel::generateMoneyMatrixCeoReport
                         )
                         AetherDestination.AI_CHAT -> AiChatScreen(
                             messages = chatMessages,

@@ -352,4 +352,112 @@ interface AetherDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTrustedSigningIdentity(identity: TrustedSigningIdentityEntity)
+
+    // --- MONEY MATRIX: DRAMA WATCHING EARNING ENGINE ---
+    @Query("SELECT * FROM mm_drama_tasks ORDER BY updatedAt DESC")
+    fun observeDramaTasks(): Flow<List<com.example.moneymatrix.data.MoneyMatrixDramaTaskEntity>>
+
+    @Query("SELECT * FROM mm_drama_tasks ORDER BY updatedAt DESC")
+    suspend fun getDramaTasksOnce(): List<com.example.moneymatrix.data.MoneyMatrixDramaTaskEntity>
+
+    @Query("SELECT * FROM mm_drama_tasks WHERE id = :id LIMIT 1")
+    suspend fun getDramaTaskByIdOnce(id: String): com.example.moneymatrix.data.MoneyMatrixDramaTaskEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDramaTask(task: com.example.moneymatrix.data.MoneyMatrixDramaTaskEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDramaTasks(tasks: List<com.example.moneymatrix.data.MoneyMatrixDramaTaskEntity>)
+
+    @Query("DELETE FROM mm_drama_tasks WHERE id = :id")
+    suspend fun deleteDramaTask(id: String)
+
+    // --- MONEY MATRIX: ADS WATCHING EARNING ENGINE ---
+    @Query("SELECT * FROM mm_ad_tasks ORDER BY updatedAt DESC")
+    fun observeAdTasks(): Flow<List<com.example.moneymatrix.data.MoneyMatrixAdTaskEntity>>
+
+    @Query("SELECT * FROM mm_ad_tasks ORDER BY updatedAt DESC")
+    suspend fun getAdTasksOnce(): List<com.example.moneymatrix.data.MoneyMatrixAdTaskEntity>
+
+    @Query("SELECT * FROM mm_ad_tasks WHERE id = :id LIMIT 1")
+    suspend fun getAdTaskByIdOnce(id: String): com.example.moneymatrix.data.MoneyMatrixAdTaskEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAdTask(task: com.example.moneymatrix.data.MoneyMatrixAdTaskEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAdTasks(tasks: List<com.example.moneymatrix.data.MoneyMatrixAdTaskEntity>)
+
+    @Query("DELETE FROM mm_ad_tasks WHERE id = :id")
+    suspend fun deleteAdTask(id: String)
+
+    // --- MONEY MATRIX: REVIEW & FEEDBACK EARNING ENGINE ---
+    @Query("SELECT * FROM mm_review_opportunities ORDER BY updatedAt DESC")
+    fun observeReviewOpportunities(): Flow<List<com.example.moneymatrix.data.MoneyMatrixReviewOpportunityEntity>>
+
+    @Query("SELECT * FROM mm_review_opportunities ORDER BY updatedAt DESC")
+    suspend fun getReviewOpportunitiesOnce(): List<com.example.moneymatrix.data.MoneyMatrixReviewOpportunityEntity>
+
+    @Query("SELECT * FROM mm_review_opportunities WHERE id = :id LIMIT 1")
+    suspend fun getReviewOpportunityByIdOnce(id: String): com.example.moneymatrix.data.MoneyMatrixReviewOpportunityEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertReviewOpportunity(opp: com.example.moneymatrix.data.MoneyMatrixReviewOpportunityEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertReviewOpportunities(opps: List<com.example.moneymatrix.data.MoneyMatrixReviewOpportunityEntity>)
+
+    @Query("DELETE FROM mm_review_opportunities WHERE id = :id")
+    suspend fun deleteReviewOpportunity(id: String)
+
+    // --- MONEY MATRIX: GLOBAL PLATFORM DISCOVERY ---
+    @Query("SELECT * FROM mm_global_platforms ORDER BY riskAndScamScore DESC, name ASC")
+    fun observeGlobalPlatforms(): Flow<List<com.example.moneymatrix.data.MoneyMatrixGlobalPlatformEntity>>
+
+    @Query("SELECT * FROM mm_global_platforms ORDER BY riskAndScamScore DESC, name ASC")
+    suspend fun getGlobalPlatformsOnce(): List<com.example.moneymatrix.data.MoneyMatrixGlobalPlatformEntity>
+
+    @Query("SELECT * FROM mm_global_platforms WHERE id = :id LIMIT 1")
+    suspend fun getGlobalPlatformByIdOnce(id: String): com.example.moneymatrix.data.MoneyMatrixGlobalPlatformEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGlobalPlatform(platform: com.example.moneymatrix.data.MoneyMatrixGlobalPlatformEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGlobalPlatforms(platforms: List<com.example.moneymatrix.data.MoneyMatrixGlobalPlatformEntity>)
+
+    @Query("DELETE FROM mm_global_platforms WHERE id = :id")
+    suspend fun deleteGlobalPlatform(id: String)
+
+    // --- MONEY MATRIX: AUTONOMOUS ACCOUNT MANAGEMENT ---
+    @Query("SELECT * FROM mm_accounts ORDER BY updatedAt DESC")
+    fun observeMoneyMatrixAccounts(): Flow<List<com.example.moneymatrix.data.MoneyMatrixAccountEntity>>
+
+    @Query("SELECT * FROM mm_accounts ORDER BY updatedAt DESC")
+    suspend fun getMoneyMatrixAccountsOnce(): List<com.example.moneymatrix.data.MoneyMatrixAccountEntity>
+
+    @Query("SELECT * FROM mm_accounts WHERE id = :id LIMIT 1")
+    suspend fun getMoneyMatrixAccountByIdOnce(id: String): com.example.moneymatrix.data.MoneyMatrixAccountEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMoneyMatrixAccount(account: com.example.moneymatrix.data.MoneyMatrixAccountEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMoneyMatrixAccounts(accounts: List<com.example.moneymatrix.data.MoneyMatrixAccountEntity>)
+
+    @Query("DELETE FROM mm_accounts WHERE id = :id")
+    suspend fun deleteMoneyMatrixAccount(id: String)
+
+    // --- MONEY MATRIX: CEO REPORTS & PROFIT LEDGER ---
+    @Query("SELECT * FROM mm_reports ORDER BY periodEnd DESC LIMIT 100")
+    fun observeMoneyMatrixReports(): Flow<List<com.example.moneymatrix.data.MoneyMatrixReportEntity>>
+
+    @Query("SELECT * FROM mm_reports ORDER BY periodEnd DESC")
+    suspend fun getMoneyMatrixReportsOnce(): List<com.example.moneymatrix.data.MoneyMatrixReportEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMoneyMatrixReport(report: com.example.moneymatrix.data.MoneyMatrixReportEntity)
+
+    @Query("DELETE FROM mm_reports WHERE id = :id")
+    suspend fun deleteMoneyMatrixReport(id: String)
 }

@@ -148,7 +148,7 @@ jobs:
         working-directory: ${{ steps.detect.outputs.android_root }}
         run: |
           MOD="${{ steps.detect.outputs.module }}"
-          ./gradlew :${MOD}:testDebugUnitTest --tests "com.example.ExampleUnitTest" --tests "com.example.AetherUnitTests" --no-daemon
+          ./gradlew :${MOD}:testDebugUnitTest --tests "com.example.ExampleUnitTest" --tests "com.example.MavenArtifactFetcherTests" --tests "com.example.AetherUnitTests" --no-daemon
 
       - name: Run Robolectric & Full Debug Unit Test Suite
         working-directory: ${{ steps.detect.outputs.android_root }}

@@ -55,6 +55,14 @@ class AetherApplication : Application() {
     val githubClient by lazy { com.example.github.GitHubAutonomousClient(database.dao(), vault) }
     val requirementsManager by lazy { com.example.ceo.RequirementsManager(database.dao(), vault) }
     val toolRegistryManager by lazy { com.example.quality.ToolRegistryManager(database.dao()) }
+    val mmCountryEngine by lazy { com.example.moneymatrix.engine.GlobalCountryEngine() }
+    val mmProfitEngine by lazy { com.example.moneymatrix.engine.ProfitIntelligenceEngine(database.dao(), mmCountryEngine) }
+    val mmDramaEngine by lazy { com.example.moneymatrix.engine.DramaWatchingEngine(database.dao()) }
+    val mmAdsEngine by lazy { com.example.moneymatrix.engine.AdsWatchingEngine(database.dao()) }
+    val mmReviewEngine by lazy { com.example.moneymatrix.engine.ReviewEarningEngine(database.dao()) }
+    val mmDiscoveryEngine by lazy { com.example.moneymatrix.engine.GlobalPlatformDiscoveryEngine(database.dao()) }
+    val mmAccountManager by lazy { com.example.moneymatrix.engine.MoneyMatrixAccountManager(database.dao(), vault) }
+    val mmCeoOrchestrator by lazy { com.example.moneymatrix.engine.MoneyMatrixCeoOrchestrator(database.dao(), mmCountryEngine, mmProfitEngine) }
     val backupManager by lazy {
         BackupRecoveryManager(
             dao = database.dao(),
@@ -104,6 +112,8 @@ class AetherApplication : Application() {
         applicationScope.launch {
             runCatching {
                 CompanyBootstrapSeeder.seedOrMigrate(database.dao())
+                CompanyBootstrapSeeder.seedMoneyMatrix(database.dao(), vault)
+                com.example.moneymatrix.worker.MoneyMatrixSyncWorker.schedule(this@AetherApplication)
                 val cur = settingsStore.settingsFlow.first()
                 paperclipCoordinator.hydrateFromDaoAgents(
                     budgetMonthlyCents = cur.paperclipBudgetMonthlyCents,

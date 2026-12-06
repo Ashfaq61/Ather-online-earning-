@@ -40,9 +40,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         GitHubCiRunEntity::class,
         ReleaseHistoryEntity::class,
         TrustedSigningIdentityEntity::class,
-        ToolVersionHistoryEntity::class
+        ToolVersionHistoryEntity::class,
+        com.example.moneymatrix.data.MoneyMatrixDramaTaskEntity::class,
+        com.example.moneymatrix.data.MoneyMatrixAdTaskEntity::class,
+        com.example.moneymatrix.data.MoneyMatrixReviewOpportunityEntity::class,
+        com.example.moneymatrix.data.MoneyMatrixGlobalPlatformEntity::class,
+        com.example.moneymatrix.data.MoneyMatrixAccountEntity::class,
+        com.example.moneymatrix.data.MoneyMatrixReportEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AetherDatabase : RoomDatabase() {
@@ -412,6 +418,131 @@ abstract class AetherDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_drama_tasks (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        platformName TEXT NOT NULL,
+                        dramaTitle TEXT NOT NULL,
+                        episodeTitle TEXT NOT NULL,
+                        officialWatchUrl TEXT NOT NULL,
+                        durationMinutes INTEGER NOT NULL,
+                        watchedSeconds INTEGER NOT NULL,
+                        rewardPoints INTEGER NOT NULL,
+                        rewardCurrency TEXT NOT NULL,
+                        rewardAmount REAL NOT NULL,
+                        status TEXT NOT NULL,
+                        payoutEvidenceNote TEXT NOT NULL,
+                        countryAvailabilityCsv TEXT NOT NULL,
+                        timeSpentMinutes INTEGER NOT NULL,
+                        isVerifiedPaying INTEGER NOT NULL,
+                        scamRiskScore REAL NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_ad_tasks (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        platformName TEXT NOT NULL,
+                        officialUrl TEXT NOT NULL,
+                        adFormat TEXT NOT NULL,
+                        rewardAmountUsd REAL NOT NULL,
+                        viewingTimeSeconds INTEGER NOT NULL,
+                        earningsPerMinuteUsd REAL NOT NULL,
+                        dailyLimitCount INTEGER NOT NULL,
+                        dailyCompletedCount INTEGER NOT NULL,
+                        status TEXT NOT NULL,
+                        platformPayingStatus TEXT NOT NULL,
+                        lastCreditedAt INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_review_opportunities (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        platformName TEXT NOT NULL,
+                        officialUrl TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        compensationUsd REAL NOT NULL,
+                        estimatedMinutes INTEGER NOT NULL,
+                        hourlyEquivalentUsd REAL NOT NULL,
+                        eligibilityCriteria TEXT NOT NULL,
+                        eligibleCountriesCsv TEXT NOT NULL,
+                        submissionStatus TEXT NOT NULL,
+                        reviewOutline TEXT NOT NULL,
+                        disclosureIncentiveRequired INTEGER NOT NULL,
+                        payoutProofVerified INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_global_platforms (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        officialWebsite TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        countryAvailabilityCsv TEXT NOT NULL,
+                        registrationRequirements TEXT NOT NULL,
+                        ageRequirements TEXT NOT NULL,
+                        earningMethod TEXT NOT NULL,
+                        minWithdrawalUsd REAL NOT NULL,
+                        paymentMethodsCsv TEXT NOT NULL,
+                        actualPayoutEvidence TEXT NOT NULL,
+                        userReviewsAndComplaints TEXT NOT NULL,
+                        termsAndConditionsSummary TEXT NOT NULL,
+                        apiAvailability TEXT NOT NULL,
+                        riskAndScamScore REAL NOT NULL,
+                        legitimacyStatus TEXT NOT NULL,
+                        acceptsPakistan INTEGER NOT NULL,
+                        lastDiscoveredAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_accounts (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        platformId TEXT NOT NULL,
+                        platformName TEXT NOT NULL,
+                        accountEmail TEXT NOT NULL,
+                        maskedUsername TEXT NOT NULL,
+                        credentialSecretAlias TEXT NOT NULL,
+                        registrationStatus TEXT NOT NULL,
+                        verificationLevel TEXT NOT NULL,
+                        genuineCountry TEXT NOT NULL,
+                        accountRestrictionsNote TEXT NOT NULL,
+                        lastSessionActiveAt INTEGER NOT NULL,
+                        requiresUserApprovalForTx INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_reports (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        reportType TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        periodStart INTEGER NOT NULL,
+                        periodEnd INTEGER NOT NULL,
+                        totalGrossUsd REAL NOT NULL,
+                        totalNetUsd REAL NOT NULL,
+                        totalPkr REAL NOT NULL,
+                        hoursSpent REAL NOT NULL,
+                        hourlyAverageUsd REAL NOT NULL,
+                        tasksCompletedCount INTEGER NOT NULL,
+                        topPerformingPlatformsCsv TEXT NOT NULL,
+                        scamsDetectedCount INTEGER NOT NULL,
+                        executiveSummary TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )"""
+                )
+            }
+        }
+
         fun getInstance(context: Context): AetherDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -419,7 +550,7 @@ abstract class AetherDatabase : RoomDatabase() {
                     AetherDatabase::class.java,
                     "aether_ai_empire.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .build()
                     .also { INSTANCE = it }
             }

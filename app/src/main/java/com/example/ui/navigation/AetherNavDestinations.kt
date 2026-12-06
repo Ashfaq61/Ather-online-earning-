@@ -5,6 +5,7 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Android
+import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Handshake
@@ -25,6 +26,7 @@ enum class AetherDestination(
     val icon: ImageVector
 ) {
     CEO_COMMAND_CENTER("ceo_command_center", "CEO Command Center", "CEO", Icons.Filled.Hub),
+    MONEY_MATRIX("money_matrix", "Money Matrix Empire", "Money Matrix", Icons.Filled.AttachMoney),
     AI_CHAT("ai_chat", "AI Chat", "Chat", Icons.AutoMirrored.Filled.Chat),
     AI_WORKFORCE("ai_workforce", "AI Workforce", "Agents", Icons.Filled.Groups),
     EARNING_PLATFORMS("earning_platforms", "Earning Platforms", "Platforms", Icons.Filled.TravelExplore),

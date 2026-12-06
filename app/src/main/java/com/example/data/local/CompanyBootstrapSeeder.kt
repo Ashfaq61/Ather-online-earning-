@@ -61,6 +61,17 @@ object CompanyBootstrapSeeder {
         }
     }
 
+    suspend fun seedMoneyMatrix(dao: AetherDao, vault: com.example.core.security.KeystoreVault) {
+        com.example.moneymatrix.engine.DramaWatchingEngine(dao).seedInitialDramaTasksIfEmpty()
+        com.example.moneymatrix.engine.AdsWatchingEngine(dao).seedInitialAdTasksIfEmpty()
+        com.example.moneymatrix.engine.ReviewEarningEngine(dao).seedInitialReviewOpportunitiesIfEmpty()
+        com.example.moneymatrix.engine.GlobalPlatformDiscoveryEngine(dao).seedInitialGlobalPlatformsIfEmpty()
+        com.example.moneymatrix.engine.MoneyMatrixAccountManager(dao, vault).seedInitialAccountsIfEmpty()
+        val countryEngine = com.example.moneymatrix.engine.GlobalCountryEngine()
+        val profitEngine = com.example.moneymatrix.engine.ProfitIntelligenceEngine(dao, countryEngine)
+        com.example.moneymatrix.engine.MoneyMatrixCeoOrchestrator(dao, countryEngine, profitEngine).seedInitialReportsIfEmpty()
+    }
+
     private suspend fun migrateLegacyFirebaseRecords(dao: AetherDao) {
         val slots = dao.getAllApiSlotsOnce()
         val migratedSlots = slots.mapNotNull { slot ->

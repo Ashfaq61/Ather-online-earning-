@@ -153,11 +153,12 @@ class AetherUnitTests {
     }
 
     @Test
-    fun `navigation exposes all 15 required Aether AI modules`() {
+    fun `navigation exposes all 16 required Aether AI modules including money matrix`() {
         val routes = AetherDestination.entries.map { it.route }.toSet()
-        assertEquals(15, AetherDestination.entries.size)
-        assertEquals(15, routes.size)
+        assertEquals(16, AetherDestination.entries.size)
+        assertEquals(16, routes.size)
         assertTrue(routes.contains("ceo_command_center"))
+        assertTrue(routes.contains("money_matrix"))
         assertTrue(routes.contains("ai_chat"))
         assertTrue(routes.contains("ai_workforce"))
         assertTrue(routes.contains("earning_platforms"))
@@ -1735,7 +1736,7 @@ class AetherUnitTests {
             dao = dao,
             vault = vault,
             ioDispatcher = testDispatcher,
-            httpClient = OkHttpClient()
+            httpClient = failOnLiveNetworkOkHttpClient()
         )
         val missingRes = noTokenClient.verifyTokenAndPermissions("Ashfaq61/Ather-online-earning-", CeoLanguage.URDU)
         assertEquals(GitHubCallStatus.PAT_NOT_CONFIGURED, missingRes.status)
@@ -2070,7 +2071,7 @@ class AetherUnitTests {
             dao = dao,
             vault = vault,
             ioDispatcher = testDispatcher,
-            httpClient = OkHttpClient()
+            httpClient = failOnLiveNetworkOkHttpClient()
         )
 
         // Direct commit/push to main is strictly blocked via proposeBranchFixAndPr
@@ -2830,6 +2831,32 @@ class AetherUnitTests {
         }
     }
 
+    @Test
+    fun `robolectric dependency resolver uses gradle offline artifact dir without live maven network`() {
+        assertEquals("true", System.getProperty("robolectric.offline"))
+        val depsDirPath = System.getProperty("robolectric.dependency.dir")
+        assertNotNull("Expected robolectric.dependency.dir to be configured by Gradle", depsDirPath)
+        val depsDir = File(depsDirPath!!)
+        assertTrue("Expected Robolectric deps dir to exist: $depsDirPath", depsDir.isDirectory)
+
+        val resolver = org.robolectric.plugins.LegacyDependencyResolver(System.getProperties())
+        val sdkJar = org.robolectric.internal.dependency.DependencyJar(
+            "org.robolectric",
+            "android-all-instrumented",
+            "14-robolectric-10818077-i7"
+        )
+        val resolvedUrl = resolver.getLocalArtifactUrl(sdkJar)
+        assertEquals("file", resolvedUrl.protocol)
+        val resolvedFile = File(resolvedUrl.toURI())
+        assertTrue("Expected offline SDK jar to exist: ${resolvedFile.absolutePath}", resolvedFile.isFile && resolvedFile.length() > 0L)
+    }
+
+    private fun failOnLiveNetworkOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            throw AssertionError("Unit test attempted unexpected live network request: ${chain.request().url}")
+        }
+        .build()
+
     private fun buildJsonResponse(req: okhttp3.Request, code: Int, jsonBody: String): Response {
         return Response.Builder()
             .request(req)
@@ -2841,7 +2868,7 @@ class AetherUnitTests {
     }
 }
 
-private class InMemorySecretStore(
+internal class InMemorySecretStore(
     private val map: Map<String, String>
 ) : SecretStore {
     override fun getSecret(alias: String): String? = map[alias]
@@ -2902,7 +2929,7 @@ private class JvmAesBackupCipher : BackupPayloadCipher {
     }
 }
 
-private class InMemoryAetherDao : AetherDao {
+internal class InMemoryAetherDao : AetherDao {
     private val agentsList = mutableListOf<AgentEntity>()
     private val tasksList = mutableListOf<TaskEntity>()
     private val platformsList = mutableListOf<PlatformEntity>()
@@ -3197,4 +3224,92 @@ private class InMemoryAetherDao : AetherDao {
         trustedIdentitiesList.removeAll { it.id == identity.id }
         trustedIdentitiesList.add(identity)
     }
+
+    // Money Matrix In-Memory Collections
+    val dramaTasksList = mutableListOf<com.example.moneymatrix.data.MoneyMatrixDramaTaskEntity>()
+    override fun observeDramaTasks(): Flow<List<com.example.moneymatrix.data.MoneyMatrixDramaTaskEntity>> = MutableStateFlow(dramaTasksList)
+    override suspend fun getDramaTasksOnce(): List<com.example.moneymatrix.data.MoneyMatrixDramaTaskEntity> = dramaTasksList.toList()
+    override suspend fun getDramaTaskByIdOnce(id: String): com.example.moneymatrix.data.MoneyMatrixDramaTaskEntity? =
+        dramaTasksList.firstOrNull { it.id == id }
+    override suspend fun upsertDramaTask(task: com.example.moneymatrix.data.MoneyMatrixDramaTaskEntity) {
+        dramaTasksList.removeAll { it.id == task.id }
+        dramaTasksList.add(task)
+    }
+    override suspend fun upsertDramaTasks(tasks: List<com.example.moneymatrix.data.MoneyMatrixDramaTaskEntity>) {
+        tasks.forEach { upsertDramaTask(it) }
+    }
+    override suspend fun deleteDramaTask(id: String) { dramaTasksList.removeAll { it.id == id } }
+
+    val adTasksList = mutableListOf<com.example.moneymatrix.data.MoneyMatrixAdTaskEntity>()
+    override fun observeAdTasks(): Flow<List<com.example.moneymatrix.data.MoneyMatrixAdTaskEntity>> = MutableStateFlow(adTasksList)
+    override suspend fun getAdTasksOnce(): List<com.example.moneymatrix.data.MoneyMatrixAdTaskEntity> = adTasksList.toList()
+    override suspend fun getAdTaskByIdOnce(id: String): com.example.moneymatrix.data.MoneyMatrixAdTaskEntity? =
+        adTasksList.firstOrNull { it.id == id }
+    override suspend fun upsertAdTask(task: com.example.moneymatrix.data.MoneyMatrixAdTaskEntity) {
+        adTasksList.removeAll { it.id == task.id }
+        adTasksList.add(task)
+    }
+    override suspend fun upsertAdTasks(tasks: List<com.example.moneymatrix.data.MoneyMatrixAdTaskEntity>) {
+        tasks.forEach { upsertAdTask(it) }
+    }
+    override suspend fun deleteAdTask(id: String) { adTasksList.removeAll { it.id == id } }
+
+    val reviewOpportunitiesList = mutableListOf<com.example.moneymatrix.data.MoneyMatrixReviewOpportunityEntity>()
+    override fun observeReviewOpportunities(): Flow<List<com.example.moneymatrix.data.MoneyMatrixReviewOpportunityEntity>> =
+        MutableStateFlow(reviewOpportunitiesList)
+    override suspend fun getReviewOpportunitiesOnce(): List<com.example.moneymatrix.data.MoneyMatrixReviewOpportunityEntity> =
+        reviewOpportunitiesList.toList()
+    override suspend fun getReviewOpportunityByIdOnce(id: String): com.example.moneymatrix.data.MoneyMatrixReviewOpportunityEntity? =
+        reviewOpportunitiesList.firstOrNull { it.id == id }
+    override suspend fun upsertReviewOpportunity(opp: com.example.moneymatrix.data.MoneyMatrixReviewOpportunityEntity) {
+        reviewOpportunitiesList.removeAll { it.id == opp.id }
+        reviewOpportunitiesList.add(opp)
+    }
+    override suspend fun upsertReviewOpportunities(opps: List<com.example.moneymatrix.data.MoneyMatrixReviewOpportunityEntity>) {
+        opps.forEach { upsertReviewOpportunity(it) }
+    }
+    override suspend fun deleteReviewOpportunity(id: String) { reviewOpportunitiesList.removeAll { it.id == id } }
+
+    val globalPlatformsList = mutableListOf<com.example.moneymatrix.data.MoneyMatrixGlobalPlatformEntity>()
+    override fun observeGlobalPlatforms(): Flow<List<com.example.moneymatrix.data.MoneyMatrixGlobalPlatformEntity>> =
+        MutableStateFlow(globalPlatformsList)
+    override suspend fun getGlobalPlatformsOnce(): List<com.example.moneymatrix.data.MoneyMatrixGlobalPlatformEntity> =
+        globalPlatformsList.toList()
+    override suspend fun getGlobalPlatformByIdOnce(id: String): com.example.moneymatrix.data.MoneyMatrixGlobalPlatformEntity? =
+        globalPlatformsList.firstOrNull { it.id == id }
+    override suspend fun upsertGlobalPlatform(platform: com.example.moneymatrix.data.MoneyMatrixGlobalPlatformEntity) {
+        globalPlatformsList.removeAll { it.id == platform.id }
+        globalPlatformsList.add(platform)
+    }
+    override suspend fun upsertGlobalPlatforms(platforms: List<com.example.moneymatrix.data.MoneyMatrixGlobalPlatformEntity>) {
+        platforms.forEach { upsertGlobalPlatform(it) }
+    }
+    override suspend fun deleteGlobalPlatform(id: String) { globalPlatformsList.removeAll { it.id == id } }
+
+    val mmAccountsList = mutableListOf<com.example.moneymatrix.data.MoneyMatrixAccountEntity>()
+    override fun observeMoneyMatrixAccounts(): Flow<List<com.example.moneymatrix.data.MoneyMatrixAccountEntity>> =
+        MutableStateFlow(mmAccountsList)
+    override suspend fun getMoneyMatrixAccountsOnce(): List<com.example.moneymatrix.data.MoneyMatrixAccountEntity> =
+        mmAccountsList.toList()
+    override suspend fun getMoneyMatrixAccountByIdOnce(id: String): com.example.moneymatrix.data.MoneyMatrixAccountEntity? =
+        mmAccountsList.firstOrNull { it.id == id }
+    override suspend fun upsertMoneyMatrixAccount(account: com.example.moneymatrix.data.MoneyMatrixAccountEntity) {
+        mmAccountsList.removeAll { it.id == account.id }
+        mmAccountsList.add(account)
+    }
+    override suspend fun upsertMoneyMatrixAccounts(accounts: List<com.example.moneymatrix.data.MoneyMatrixAccountEntity>) {
+        accounts.forEach { upsertMoneyMatrixAccount(it) }
+    }
+    override suspend fun deleteMoneyMatrixAccount(id: String) { mmAccountsList.removeAll { it.id == id } }
+
+    val mmReportsList = mutableListOf<com.example.moneymatrix.data.MoneyMatrixReportEntity>()
+    override fun observeMoneyMatrixReports(): Flow<List<com.example.moneymatrix.data.MoneyMatrixReportEntity>> =
+        MutableStateFlow(mmReportsList)
+    override suspend fun getMoneyMatrixReportsOnce(): List<com.example.moneymatrix.data.MoneyMatrixReportEntity> =
+        mmReportsList.toList()
+    override suspend fun insertMoneyMatrixReport(report: com.example.moneymatrix.data.MoneyMatrixReportEntity) {
+        mmReportsList.removeAll { it.id == report.id }
+        mmReportsList.add(report)
+    }
+    override suspend fun deleteMoneyMatrixReport(id: String) { mmReportsList.removeAll { it.id == id } }
 }
