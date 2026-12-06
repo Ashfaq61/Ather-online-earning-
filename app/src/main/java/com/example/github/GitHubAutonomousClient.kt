@@ -1109,9 +1109,9 @@ class GitHubAutonomousClient(
                     for (run in runs) {
                         val artResp = api.listRunArtifacts(owner, repo, run.id)
                         if (artResp.isSuccessful) {
-                            val matchingArtifacts = artResp.body()?.artifacts.orEmpty().filter {
-                                !it.expired && (it.name.contains("apk", true) || it.name.contains("release", true))
-                            }
+                            val matchingArtifacts = artResp.body()?.artifacts.orEmpty()
+                                .filter { !it.expired && (it.name.contains("apk", true) || it.name.contains("release", true)) }
+                                .sortedByDescending { it.name.contains("release", ignoreCase = true) }
                             for (targetArt in matchingArtifacts) {
                                 if (targetArt.archiveDownloadUrl.isNotBlank()) {
                                     val dl = api.downloadBinaryUrl(targetArt.archiveDownloadUrl)
