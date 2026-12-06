@@ -50,6 +50,11 @@ class AetherApplication : Application() {
     val aiGateway by lazy { UnifiedAiGateway(database.dao(), vault, observabilityTracker, settingsStore) }
     val resourceMonitor by lazy { ResourceAutonomyMonitor(database.dao()) }
     val financialAuditor by lazy { com.example.finance.CeoFinancialAuditor(database.dao(), vault) }
+    val selfHealingEngine by lazy { com.example.healing.SelfHealingEngine(database.dao(), resourceMonitor) }
+    val marketResearchEngine by lazy { com.example.research.MarketResearchEngine(database.dao(), researchClient) }
+    val githubClient by lazy { com.example.github.GitHubAutonomousClient(database.dao(), vault) }
+    val requirementsManager by lazy { com.example.ceo.RequirementsManager(database.dao(), vault) }
+    val toolRegistryManager by lazy { com.example.quality.ToolRegistryManager(database.dao()) }
     val backupManager by lazy {
         BackupRecoveryManager(
             dao = database.dao(),
@@ -95,6 +100,7 @@ class AetherApplication : Application() {
         // isolated TestScope/InMemoryAetherDao instances; launching real Dispatchers.IO
         // Room/DataStore tasks across test teardown leaks async exceptions before runTest.
         if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) return
+        selfHealingEngine.installGlobalCrashHandler()
         applicationScope.launch {
             runCatching {
                 CompanyBootstrapSeeder.seedOrMigrate(database.dao())

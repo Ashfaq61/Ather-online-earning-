@@ -134,9 +134,18 @@ class DevSandboxManager(
             staticFindings.add("Failing assertion / intentional exception detected")
         }
 
-        // Security & vulnerability checks
+        // Security, Play Policy & vulnerability checks
         if ("eval(" in lower || "runtime.getruntime().exec" in lower || "child_process" in lower) {
             vulnFindings.add("Unsafe dynamic execution / shell invocation blocked")
+        }
+        if ("dexclassloader" in lower || "pathclassloader" in lower || "dalvik.system" in lower) {
+            vulnFindings.add("Prohibited Dynamic Code Loading (DCL) API detected")
+        }
+        if (Regex("http://(?!localhost|127\\.0\\.0\\.1)").containsMatchIn(lower)) {
+            vulnFindings.add("Cleartext external HTTP endpoint detected; use HTTPS")
+        }
+        if (Regex("catch\\s*\\([^)]*\\)\\s*\\{\\s*\\}").containsMatchIn(code)) {
+            staticFindings.add("Empty catch block swallows exception silently")
         }
         if (PromptInjectionFirewall.redactSecrets(code) != code) {
             vulnFindings.add("Hardcoded credential or API token detected")

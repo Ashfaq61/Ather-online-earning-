@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -23,6 +26,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -44,6 +48,7 @@ import com.example.data.local.DigitalProductEntity
 import com.example.data.local.SandboxProjectEntity
 import com.example.data.local.SupportTicketEntity
 import com.example.data.local.ToolRegistryEntity
+import com.example.data.local.ToolVersionHistoryEntity
 import com.example.data.network.DiscoveredRepository
 import com.example.ui.AetherUiTransientState
 import com.example.ui.components.AetherPanelCard
@@ -64,17 +69,47 @@ fun AiToolFactoryScreen(
     tools: List<ToolRegistryEntity>,
     sandboxProjects: List<SandboxProjectEntity>,
     transient: AetherUiTransientState,
+    toolVersionHistory: List<ToolVersionHistoryEntity> = emptyList(),
     onSearchOpenSource: (String, Boolean, Boolean) -> Unit,
     onRegisterTool: (DiscoveredRepository) -> Unit,
     onCreateAgent: (String, String, String, String, String, List<String>) -> Unit,
     onCreateSandboxModule: (String, String, Boolean) -> Unit,
-    onRollbackSandbox: (SandboxProjectEntity) -> Unit
+    onRollbackSandbox: (SandboxProjectEntity) -> Unit,
+    onRegisterToolViaPr: (
+        id: String?,
+        name: String,
+        category: String,
+        version: String,
+        sourceUrl: String,
+        licenseName: String,
+        permissions: List<String>,
+        dependencies: List<String>,
+        securityReviewNote: String,
+        prUrlOrBranch: String,
+        ciSandboxRunId: Long,
+        testsPassedInCi: Boolean,
+        description: String
+    ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
+    onRecordToolHealth: (String, Boolean, String) -> Unit = { _, _, _ -> },
+    onDeleteTool: (String) -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("browser use agent") }
     var searchGh by remember { mutableStateOf(true) }
     var searchHf by remember { mutableStateOf(true) }
     var showAgentBuilder by remember { mutableStateOf(false) }
     var showSandboxDialog by remember { mutableStateOf(false) }
+    var showPrToolDialog by remember { mutableStateOf(false) }
+    var draftToolId by remember { mutableStateOf<String?>(null) }
+    var draftName by remember { mutableStateOf("") }
+    var draftCategory by remember { mutableStateOf("AUTOMATION") }
+    var draftVersion by remember { mutableStateOf("1.0.0") }
+    var draftSourceUrl by remember { mutableStateOf("") }
+    var draftLicense by remember { mutableStateOf("MIT") }
+    var draftPerms by remember { mutableStateOf("NETWORK_READ, PARSE_HTML") }
+    var draftDeps by remember { mutableStateOf("") }
+    var draftDesc by remember { mutableStateOf("") }
+    var viewHistoryToolId by remember { mutableStateOf<String?>(null) }
+    val dateFmt = remember { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -199,31 +234,155 @@ fun AiToolFactoryScreen(
                     Spacer(Modifier.height(4.dp))
                     Text("Audit: ${repo.compatibilityAssessment}", style = MaterialTheme.typography.labelSmall, color = EmeraldVerified)
                     Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = { onRegisterTool(repo) }) {
-                        Text("Register in Tool Registry")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                draftToolId = "tool_${repo.id}"
+                                draftName = repo.fullName
+                                draftCategory = repo.source
+                                draftVersion = repo.updatedAt.ifBlank { "1.0.0" }
+                                draftSourceUrl = repo.url
+                                draftLicense = repo.licenseName
+                                draftPerms = "NETWORK_READ"
+                                draftDeps = ""
+                                draftDesc = repo.description
+                                showPrToolDialog = true
+                            },
+                            modifier = Modifier.testTag("repo_register_pr_${repo.id}")
+                        ) {
+                            Text("Register via PR & CI")
+                        }
+                        OutlinedButton(
+                            onClick = { onRegisterTool(repo) },
+                            modifier = Modifier.testTag("repo_direct_blocked_${repo.id}")
+                        ) {
+                            Text("Verify Policy Block")
+                        }
                     }
                 }
             }
         }
 
         item {
-            Text("Registered AI Tools (${tools.size})", style = MaterialTheme.typography.titleMedium, color = SovereignViolet)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Registered AI Tools (${tools.size})", style = MaterialTheme.typography.titleMedium, color = SovereignViolet)
+                Button(
+                    onClick = {
+                        draftToolId = null
+                        draftName = ""
+                        draftCategory = "AUTOMATION"
+                        draftVersion = "1.0.0"
+                        draftSourceUrl = ""
+                        draftLicense = "MIT"
+                        draftPerms = "NETWORK_READ"
+                        draftDeps = ""
+                        draftDesc = ""
+                        showPrToolDialog = true
+                    },
+                    modifier = Modifier.testTag("open_register_tool_pr_button")
+                ) {
+                    Text("Register via PR & CI")
+                }
+            }
         }
         if (tools.isEmpty()) {
             item {
                 AetherPanelCard {
-                    Text("No tools registered yet. Run live GitHub/Hugging Face search above to evaluate & register tools.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    Text("No tools registered yet. Register new tools via PR & CI sandbox (tools never run on-device) with OSS license & security review verification.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
                 }
             }
         }
         items(tools, key = { it.id }) { tool ->
-            AetherPanelCard(borderColor = SovereignViolet) {
+            val healthColor = when (tool.healthStatus) {
+                "HEALTHY" -> EmeraldVerified
+                "DEGRADED" -> AmberWarning
+                else -> TextMuted
+            }
+            val lastCheckLabel = if (tool.lastCheckedAt > 0L) {
+                dateFmt.format(java.util.Date(tool.lastCheckedAt))
+            } else {
+                "Never"
+            }
+            AetherPanelCard(borderColor = healthColor) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(tool.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    StatusPill(tool.licenseName, SovereignViolet)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("${tool.name} v${tool.version}", style = MaterialTheme.typography.titleSmall)
+                        Text("${tool.category} • License: ${tool.licenseName}", style = MaterialTheme.typography.labelSmall, color = SovereignViolet)
+                    }
+                    StatusPill(tool.healthStatus, healthColor)
                 }
+                Spacer(Modifier.height(4.dp))
                 Text(tool.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                Text("${tool.compatibilityNote} • ${tool.sourceUrl}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                Text(
+                    "Permissions: ${tool.permissionsCsv.ifBlank { "None (read-only)" }}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted
+                )
+                Text(
+                    "Dependencies: ${tool.dependenciesCsv.ifBlank { "None" }}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted
+                )
+                Text(
+                    "Last Check: $lastCheckLabel • Execution: CI Sandbox Only (never on phone)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary
+                )
+                Text(
+                    "PR/Branch: ${tool.prUrlOrBranch} • CI Run #${tool.ciSandboxRunId} (Tests Passed: ${tool.testPassed})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ElectricCyan
+                )
+                if (tool.securityReviewNote.isNotBlank()) {
+                    Text("Security Review: ${tool.securityReviewNote}", style = MaterialTheme.typography.labelSmall, color = EmeraldVerified)
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { onRecordToolHealth(tool.id, true, "Verified healthy by operator") }) {
+                        Text("Healthy")
+                    }
+                    OutlinedButton(onClick = { onRecordToolHealth(tool.id, false, "Marked degraded by operator") }) {
+                        Text("Degraded")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            draftToolId = tool.id
+                            draftName = tool.name
+                            draftCategory = tool.category
+                            draftVersion = tool.version
+                            draftSourceUrl = tool.sourceUrl
+                            draftLicense = tool.licenseName
+                            draftPerms = tool.permissionsCsv
+                            draftDeps = tool.dependenciesCsv
+                            draftDesc = tool.description
+                            showPrToolDialog = true
+                        },
+                        modifier = Modifier.testTag("upgrade_tool_${tool.id}")
+                    ) {
+                        Text("Upgrade")
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val histCount = toolVersionHistory.count { it.toolId == tool.id }
+                    OutlinedButton(
+                        onClick = { viewHistoryToolId = tool.id },
+                        modifier = Modifier.testTag("tool_history_${tool.id}")
+                    ) {
+                        Text("Version History ($histCount)")
+                    }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = { onDeleteTool(tool.id) },
+                        modifier = Modifier.testTag("delete_tool_${tool.id}")
+                    ) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete tool", tint = CrimsonAlert)
+                    }
+                }
             }
         }
     }
@@ -298,6 +457,114 @@ fun AiToolFactoryScreen(
                 }) { Text("Create & Test in Sandbox") }
             },
             dismissButton = { TextButton(onClick = { showAgentBuilder = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showPrToolDialog) {
+        var tName by remember(draftToolId, draftName) { mutableStateOf(draftName) }
+        var tCategory by remember(draftToolId, draftCategory) { mutableStateOf(draftCategory) }
+        var tVersion by remember(draftToolId, draftVersion) { mutableStateOf(draftVersion) }
+        var tSource by remember(draftToolId, draftSourceUrl) { mutableStateOf(draftSourceUrl) }
+        var tLicense by remember(draftToolId, draftLicense) { mutableStateOf(draftLicense) }
+        var tPerms by remember(draftToolId, draftPerms) { mutableStateOf(draftPerms) }
+        var tDeps by remember(draftToolId, draftDeps) { mutableStateOf(draftDeps) }
+        var tReview by remember(draftToolId) { mutableStateOf("") }
+        var tBranch by remember(draftToolId) { mutableStateOf("") }
+        var tCiRunId by remember(draftToolId) { mutableStateOf("") }
+        var tTestsPassed by remember(draftToolId) { mutableStateOf(false) }
+        var tDesc by remember(draftToolId, draftDesc) { mutableStateOf(draftDesc) }
+
+        AlertDialog(
+            onDismissRequest = { showPrToolDialog = false },
+            title = { Text(if (draftToolId == null) "Register Tool via PR & CI Sandbox" else "Upgrade Tool via PR & CI Sandbox") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "Tools run exclusively in the CI sandbox job ('tool-sandbox-verify'), never on the phone. PR branch, passing CI tests, OSS license, and security review note are strictly required.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    OutlinedTextField(tName, { tName = it }, label = { Text("Tool Name") }, modifier = Modifier.testTag("tool_name_input"))
+                    OutlinedTextField(tCategory, { tCategory = it }, label = { Text("Category") })
+                    OutlinedTextField(tVersion, { tVersion = it }, label = { Text("Version") })
+                    OutlinedTextField(tSource, { tSource = it }, label = { Text("Source URL") })
+                    OutlinedTextField(tLicense, { tLicense = it }, label = { Text("License (MIT, Apache-2.0, BSD, ISC, MPL-2.0)") }, modifier = Modifier.testTag("tool_license_input"))
+                    OutlinedTextField(tPerms, { tPerms = it }, label = { Text("Scoped Permissions (comma-separated)") })
+                    OutlinedTextField(tDeps, { tDeps = it }, label = { Text("Dependencies (comma-separated)") })
+                    OutlinedTextField(tBranch, { tBranch = it }, label = { Text("PR Branch (ceo/<task> or /pull/<id>)") }, modifier = Modifier.testTag("tool_branch_input"))
+                    OutlinedTextField(tCiRunId, { tCiRunId = it }, label = { Text("CI Sandbox Run ID (> 0)") }, modifier = Modifier.testTag("tool_ci_run_input"))
+                    OutlinedTextField(tReview, { tReview = it }, label = { Text("Security Review Note (min 8 chars)") }, minLines = 2, modifier = Modifier.testTag("tool_security_note_input"))
+                    OutlinedTextField(tDesc, { tDesc = it }, label = { Text("Description") })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = tTestsPassed, onCheckedChange = { tTestsPassed = it })
+                        Text("Tests verified in CI sandbox job (never on phone)")
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val runId = tCiRunId.trim().toLongOrNull() ?: 0L
+                        val permsList = tPerms.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                        val depsList = tDeps.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                        onRegisterToolViaPr(
+                            draftToolId,
+                            tName,
+                            tCategory,
+                            tVersion,
+                            tSource,
+                            tLicense,
+                            permsList,
+                            depsList,
+                            tReview,
+                            tBranch,
+                            runId,
+                            tTestsPassed,
+                            tDesc
+                        )
+                        showPrToolDialog = false
+                    },
+                    modifier = Modifier.testTag("confirm_register_tool_pr_button")
+                ) { Text("Register Tool via PR") }
+            },
+            dismissButton = { TextButton(onClick = { showPrToolDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    viewHistoryToolId?.let { targetToolId ->
+        val historyList = toolVersionHistory.filter { it.toolId == targetToolId }
+        AlertDialog(
+            onDismissRequest = { viewHistoryToolId = null },
+            title = { Text("Tool Version History") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (historyList.isEmpty()) {
+                        Text("No version history entries recorded yet for this tool.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    } else {
+                        historyList.forEach { v ->
+                            AetherPanelCard {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("v${v.version}", style = MaterialTheme.typography.titleSmall)
+                                    StatusPill(if (v.testsPassed) "CI PASSED" else "CI FAILED", if (v.testsPassed) EmeraldVerified else CrimsonAlert)
+                                }
+                                Text("License: ${v.licenseName} • Health: ${v.healthStatus}", style = MaterialTheme.typography.labelSmall, color = SovereignViolet)
+                                Text("Branch: ${v.prBranch} • Recorded: ${dateFmt.format(java.util.Date(v.recordedAt))}", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                                Text("Perms: ${v.permissionsCsv.ifBlank { "None" }} • Deps: ${v.dependenciesCsv.ifBlank { "None" }}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                                if (v.securityReviewNote.isNotBlank()) {
+                                    Text("Security Review: ${v.securityReviewNote}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { viewHistoryToolId = null }) { Text("Close") } }
         )
     }
 }

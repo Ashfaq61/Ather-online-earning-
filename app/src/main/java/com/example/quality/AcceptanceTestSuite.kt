@@ -179,22 +179,27 @@ class AcceptanceTestSuite(
             "None"
         )
 
-        // Test 9: Track accurate income and expenses without fabrication
+        // Test 9: Track accurate income and expenses without fabrication (clean up synthetic rows after check)
         val testIncome = FinanceEntryEntity("acc_inc_${UUID.randomUUID().toString().take(4)}", "INCOME_VERIFIED", 250.0, "Upwork", "Acceptance verified test income", "INV-ACC-1", true)
         val testExp = FinanceEntryEntity("acc_exp_${UUID.randomUUID().toString().take(4)}", "EXPENSE", 40.0, "Cloud Host", "Acceptance server cost", "REC-ACC-1", true)
-        dao.upsertFinanceEntry(testIncome)
-        dao.upsertFinanceEntry(testExp)
-        val allFin = dao.getFinanceEntriesOnce()
-        val incSum = allFin.filter { it.entryType == "INCOME_VERIFIED" }.sumOf { it.amountUsd }
-        val expSum = allFin.filter { it.entryType == "EXPENSE" }.sumOf { it.amountUsd }
-        val net = incSum - expSum
-        out += AcceptanceTestCaseResult(
-            9,
-            "Test 9 — Financial Ledger Accuracy (Zero Fabrication)",
-            if (incSum >= 250.0 && expSum >= 40.0 && net == incSum - expSum) AcceptanceStatus.PASS else AcceptanceStatus.FAIL,
-            "Computed exact net ledger: verified income=$$incSum - expenses=$$expSum = net $$net.",
-            "None"
-        )
+        try {
+            dao.upsertFinanceEntry(testIncome)
+            dao.upsertFinanceEntry(testExp)
+            val allFin = dao.getFinanceEntriesOnce()
+            val incSum = allFin.filter { it.entryType == "INCOME_VERIFIED" }.sumOf { it.amountUsd }
+            val expSum = allFin.filter { it.entryType == "EXPENSE" }.sumOf { it.amountUsd }
+            val net = incSum - expSum
+            out += AcceptanceTestCaseResult(
+                9,
+                "Test 9 — Financial Ledger Accuracy (Zero Fabrication)",
+                if (incSum >= 250.0 && expSum >= 40.0 && net == incSum - expSum) AcceptanceStatus.PASS else AcceptanceStatus.FAIL,
+                "Computed exact net ledger check: verified income=$$incSum - expenses=$$expSum = net $$net (synthetic test rows cleaned).",
+                "None"
+            )
+        } finally {
+            dao.deleteFinanceEntry(testIncome.id)
+            dao.deleteFinanceEntry(testExp.id)
+        }
 
         // Test 10: Cloud backend worker reachable when phone is offline
         val cloudStatus = cloudClient.checkHealth(cloudBackendUrl)

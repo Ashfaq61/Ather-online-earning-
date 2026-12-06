@@ -38,7 +38,8 @@ object PromptInjectionFirewall {
     private val secretPatterns = listOf(
         Regex("sk-or-v1-[A-Za-z0-9_-]{16,}"),
         Regex("sk-[A-Za-z0-9_-]{16,}"),
-        Regex("ghp_[A-Za-z0-9]{20,}"),
+        Regex("github_pat_[A-Za-z0-9_]{20,}"),
+        Regex("gh[pousr]_[A-Za-z0-9]{20,}"),
         Regex("hf_[A-Za-z0-9]{20,}"),
         Regex("gsk_[A-Za-z0-9]{20,}"),
         Regex("AIza[A-Za-z0-9_-]{25,}"),

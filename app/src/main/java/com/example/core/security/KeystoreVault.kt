@@ -57,6 +57,12 @@ class KeystoreVault(private val context: Context) : SecretStore, BackupPayloadCi
     fun maskedPreview(alias: String): String {
         val secret = getSecret(alias) ?: return "Not configured"
         if (secret.length <= 8) return "••••••••"
+        if (secret.startsWith("github_pat_")) {
+            return "github_pat_••••${secret.takeLast(4)}"
+        }
+        if (secret.startsWith("ghp_")) {
+            return "ghp_••••${secret.takeLast(4)}"
+        }
         return "${secret.take(4)}••••${secret.takeLast(4)}"
     }
 

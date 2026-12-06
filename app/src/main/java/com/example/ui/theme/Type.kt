@@ -28,6 +28,16 @@ val JetBrainsMonoFontFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Bold)
 )
 
+val UrduNaskhFontFamily = FontFamily(
+    Font(R.font.noto_naskh_arabic, FontWeight.Normal),
+    Font(R.font.noto_naskh_arabic, FontWeight.Bold)
+)
+
+val UrduNastaliqFontFamily = FontFamily(
+    Font(R.font.noto_nastaliq_urdu, FontWeight.Normal),
+    Font(R.font.noto_nastaliq_urdu, FontWeight.Bold)
+)
+
 val AetherTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = SpaceGroteskFontFamily,

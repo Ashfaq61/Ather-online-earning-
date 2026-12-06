@@ -1,5 +1,6 @@
 package com.example.finance
 
+import com.example.core.security.SecretStore
 import com.example.data.local.EarningRecordEntity
 import com.example.data.local.PaymentAccountEntity
 import com.example.data.local.PaymentReceiptEntity
@@ -8,6 +9,12 @@ import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+enum class PayoneerConnectionMode(val label: String) {
+    UNCONFIGURED("UNCONFIGURED"),
+    MANUAL_RECORD_ONLY("MANUAL_RECORD_ONLY"),
+    AUTHORIZED_API_SESSION("AUTHORIZED_API_SESSION")
+}
 
 data class FinancialReconciliationSummary(
     val totalEstimatedUsd: Double,
@@ -24,7 +31,15 @@ data class FinancialReconciliationSummary(
     val actualNetProfitPkr: Double,
     val exchangeRateUsdToPkr: Double,
     val rateTimestamp: Long,
-    val discrepancies: List<ReconciliationDiscrepancy>
+    val discrepancies: List<ReconciliationDiscrepancy>,
+    // 7-Tier Honest Revenue Separation
+    val tierEstimatedUsd: Double = totalEstimatedUsd,
+    val tierPlatformPendingUsd: Double = totalPendingPayoutsUsd,
+    val tierPlatformApprovedUsd: Double = totalApprovedUsd,
+    val tierPlatformPaidUsd: Double = totalVerifiedReceivedUsd,
+    val tierPayoneerReceivedUsd: Double = 0.0,
+    val tierBankReceivedUsd: Double = 0.0,
+    val tierVerifiedReconciledUsd: Double = 0.0
 )
 
 data class ReconciliationDiscrepancy(
@@ -37,6 +52,27 @@ data class ReconciliationDiscrepancy(
 object FinancialManager {
 
     const val DEFAULT_USD_TO_PKR_RATE = 278.50
+    const val PAYONEER_API_TOKEN_ALIAS = "payoneer_oauth_token"
+
+    val WITHDRAWAL_LIFECYCLE_STATUSES = listOf(
+        "PREPARED",
+        "AWAITING_USER_APPROVAL",
+        "SUBMITTED",
+        "PROCESSING",
+        "COMPLETED",
+        "FAILED",
+        "RECONCILED"
+    )
+
+    fun resolvePayoneerConnectionMode(
+        accounts: List<PaymentAccountEntity>,
+        secretStore: SecretStore? = null
+    ): PayoneerConnectionMode {
+        val hasApiToken = secretStore?.hasSecret(PAYONEER_API_TOKEN_ALIAS) == true
+        if (hasApiToken) return PayoneerConnectionMode.AUTHORIZED_API_SESSION
+        val hasPayoneerAccount = accounts.any { it.providerType.equals("PAYONEER", ignoreCase = true) }
+        return if (hasPayoneerAccount) PayoneerConnectionMode.MANUAL_RECORD_ONLY else PayoneerConnectionMode.UNCONFIGURED
+    }
 
     fun maskAccountIdentifier(raw: String, providerType: String): String {
         val trimmed = raw.trim()
@@ -76,10 +112,12 @@ object FinancialManager {
         if (label.isBlank()) return Result.failure(IllegalArgumentException("Account label is required."))
         if (trimmed.isBlank()) return Result.failure(IllegalArgumentException("Account number or email is required."))
 
-        // Reject passwords, PINs, or obvious OTP strings
-        val lower = trimmed.lowercase()
-        if (lower.contains("password") || lower.contains("secret") || lower.contains("pin") || lower.contains("cvv")) {
-            return Result.failure(SecurityException("Security violation: Never enter passwords, PINs, or card CVVs."))
+        // Reject passwords, PINs, OTPs, passcodes, or card CVVs
+        val lower = "$trimmed $label".lowercase()
+        if (lower.contains("password") || lower.contains("secret") || lower.contains("pin") ||
+            lower.contains("cvv") || lower.contains("otp") || lower.contains("passcode")
+        ) {
+            return Result.failure(SecurityException("Security violation: Never enter passwords, OTPs, PINs, or card CVVs."))
         }
 
         return when (providerType.uppercase()) {
@@ -111,7 +149,7 @@ object FinancialManager {
 
         return when {
             p.contains("upwork") && prov.contains("payoneer") -> 2.00
-            p.contains("upwork") && prov.contains("bank") -> 0.99 // Local bank transfer in PKR via ACH partner
+            p.contains("upwork") && prov.contains("bank") -> 0.99
             p.contains("fiverr") && prov.contains("payoneer") -> 3.00
             p.contains("fiverr") && prov.contains("bank") -> 1.00
             p.contains("gumroad") -> (amountUsd * 0.035) + 0.30
@@ -162,10 +200,10 @@ object FinancialManager {
         var verifiedReceivedUsd = 0.0
         var withdrawableGrossUsd = 0.0
         var platformFeesUsd = 0.0
+        var verifiedReconciledUsd = 0.0
 
         val discrepancies = mutableListOf<ReconciliationDiscrepancy>()
 
-        // Check for duplicate transaction IDs
         val seenTxIds = mutableSetOf<String>()
         earnings.forEach { e ->
             if (e.transactionId.isNotBlank()) {
@@ -183,7 +221,6 @@ object FinancialManager {
 
             platformFeesUsd += e.platformFees
 
-            // Check mathematical consistency: net should equal gross - fees
             val expectedNet = (e.grossAmount - e.platformFees).coerceAtLeast(0.0)
             if (kotlin.math.abs(expectedNet - e.netAmount) > 0.05) {
                 discrepancies.add(
@@ -196,15 +233,19 @@ object FinancialManager {
                 )
             }
 
+            val matchingReceipt = receipts.firstOrNull {
+                it.earningId == e.id || (e.transactionId.isNotBlank() && it.transactionRef == e.transactionId)
+            }
+
             when (e.status.uppercase()) {
                 "ESTIMATED", "IN_PROGRESS", "SUBMITTED" -> estimatedUsd += e.netAmount
                 "APPROVED" -> approvedUsd += e.netAmount
                 "PENDING_PAYOUT" -> pendingPayoutsUsd += e.netAmount
                 "PAID" -> {
                     verifiedReceivedUsd += e.netAmount
-                    // Verify if receipt proof is attached
-                    val hasReceipt = receipts.any { it.earningId == e.id || it.transactionRef == e.transactionId }
-                    if (!hasReceipt && e.receiptOrEvidence.isBlank()) {
+                    if (matchingReceipt != null) {
+                        verifiedReconciledUsd += matchingReceipt.actualNetReceived
+                    } else if (e.receiptOrEvidence.isBlank()) {
                         discrepancies.add(
                             ReconciliationDiscrepancy(
                                 code = "PAID_WITHOUT_RECEIPT",
@@ -218,21 +259,49 @@ object FinancialManager {
                 "WITHDRAWABLE" -> {
                     verifiedReceivedUsd += e.netAmount
                     withdrawableGrossUsd += e.netAmount
+                    if (matchingReceipt != null) {
+                        verifiedReconciledUsd += matchingReceipt.actualNetReceived
+                    }
                 }
-                "WITHDRAWN" -> {
+                "WITHDRAWN", "RECONCILED" -> {
                     verifiedReceivedUsd += e.netAmount
+                    if (matchingReceipt != null) {
+                        verifiedReconciledUsd += matchingReceipt.actualNetReceived
+                    } else if (e.status.equals("RECONCILED", ignoreCase = true) && e.receiptOrEvidence.isNotBlank()) {
+                        verifiedReconciledUsd += e.netAmount
+                    }
                 }
             }
         }
 
-        // Compute withdrawals
+        // Compute withdrawals across all honest lifecycle stages + Payoneer vs Bank tiers
         var totalWithdrawnUsd = 0.0
         var activePendingWithdrawalsUsd = 0.0
+        var payoneerReceivedUsd = 0.0
+        var bankReceivedUsd = 0.0
 
         withdrawals.forEach { w ->
-            when (w.status.uppercase()) {
-                "PAID" -> totalWithdrawnUsd += w.grossAmountUsd
-                "REQUESTED", "PROCESSING", "APPROVED" -> activePendingWithdrawalsUsd += w.grossAmountUsd
+            val st = w.status.uppercase()
+            when (st) {
+                "PAID", "COMPLETED", "RECONCILED" -> {
+                    totalWithdrawnUsd += w.grossAmountUsd
+                    if (w.receivingProvider.contains("PAYONEER", ignoreCase = true)) {
+                        payoneerReceivedUsd += w.netAmountUsd
+                    } else if (w.receivingProvider.contains("BANK", ignoreCase = true)) {
+                        bankReceivedUsd += w.netAmountUsd
+                    }
+                    if (st == "RECONCILED") {
+                        val linkedReceipt = receipts.firstOrNull {
+                            it.withdrawalId == w.id || (w.receiptRef.isNotBlank() && it.transactionRef == w.receiptRef)
+                        }
+                        if (linkedReceipt != null) {
+                            verifiedReconciledUsd = maxOf(verifiedReconciledUsd, linkedReceipt.actualNetReceived)
+                        }
+                    }
+                }
+                "REQUESTED", "PREPARED", "AWAITING_USER_APPROVAL", "SUBMITTED", "PROCESSING", "APPROVED" -> {
+                    activePendingWithdrawalsUsd += w.grossAmountUsd
+                }
             }
         }
 
@@ -255,7 +324,14 @@ object FinancialManager {
             actualNetProfitPkr = actualNetProfitUsd * exchangeRateUsdToPkr,
             exchangeRateUsdToPkr = exchangeRateUsdToPkr,
             rateTimestamp = System.currentTimeMillis(),
-            discrepancies = discrepancies
+            discrepancies = discrepancies,
+            tierEstimatedUsd = estimatedUsd,
+            tierPlatformPendingUsd = pendingPayoutsUsd,
+            tierPlatformApprovedUsd = approvedUsd,
+            tierPlatformPaidUsd = verifiedReceivedUsd,
+            tierPayoneerReceivedUsd = payoneerReceivedUsd,
+            tierBankReceivedUsd = bankReceivedUsd,
+            tierVerifiedReconciledUsd = verifiedReconciledUsd
         )
     }
 

@@ -82,7 +82,10 @@ fun FinanceAndEarningsScreen(
     onRequestWithdrawal: (String, com.example.data.local.PaymentAccountEntity, Double) -> Unit = { _, _, _ -> },
     onUploadReceipt: (String?, String?, String, String, String, String, Double, String) -> Unit = { _, _, _, _, _, _, _, _ -> },
     onRunAudit: () -> Unit = {},
-    onExportCsv: () -> String = { "" }
+    onExportCsv: () -> String = { "" },
+    payoneerMode: com.example.finance.PayoneerConnectionMode = com.example.finance.PayoneerConnectionMode.MANUAL_RECORD_ONLY,
+    language: com.example.data.preferences.CeoLanguage = com.example.data.preferences.CeoLanguage.URDU,
+    onUpdateWithdrawalStatus: (String, String) -> Unit = { _, _ -> }
 ) {
     RealFinanceAndEarningsView(
         entries = entries,
@@ -102,7 +105,10 @@ fun FinanceAndEarningsScreen(
         onRequestWithdrawal = onRequestWithdrawal,
         onUploadReceipt = onUploadReceipt,
         onRunAudit = onRunAudit,
-        onExportCsv = onExportCsv
+        onExportCsv = onExportCsv,
+        payoneerMode = payoneerMode,
+        language = language,
+        onUpdateWithdrawalStatus = onUpdateWithdrawalStatus
     )
 }
 
@@ -158,8 +164,17 @@ fun AnalyticsScreen(
     val failed = tasks.count { it.status == "FAILED" }.toFloat()
     val pending = tasks.count { it.status in setOf("QUEUED", "RUNNING", "RECOVERING", "AWAITING_APPROVAL") }.toFloat()
     val totalRequests = apiSlots.sumOf { it.requestsCount }
-    // Strict audit: only genuine approved/reconciled income counts as verified revenue.
-    val verifiedIncome = financeEntries.filter { it.entryType == "INCOME_VERIFIED" && it.isApproved && it.amountUsd > 0.0 }.sumOf { it.amountUsd }
+    // Strict audit: only genuine approved/reconciled income with evidence counts as verified revenue.
+    val verifiedIncome = financeEntries
+        .filter {
+            it.entryType == "INCOME_VERIFIED" &&
+                it.isApproved &&
+                it.evidenceRef.isNotBlank() &&
+                it.amountUsd > 0.0 &&
+                !it.id.startsWith("acc_inc_") &&
+                !it.description.contains("Acceptance verified test income", ignoreCase = true)
+        }
+        .sumOf { it.amountUsd }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -198,8 +213,8 @@ fun AnalyticsScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(140.dp)
-                        .padding(horizontal = 8.dp),
+                        .height(148.dp)
+                        .padding(horizontal = 4.dp),
                     contentAlignment = Alignment.BottomCenter
                 ) {
                     Row(
@@ -218,7 +233,7 @@ fun AnalyticsScreen(
                                 Canvas(
                                     modifier = Modifier
                                         .width(36.dp)
-                                        .height(100.dp)
+                                        .height(96.dp)
                                 ) {
                                     val barH = (value / maxVal) * (size.height * 0.85f)
                                     val actualH = if (value == 0f) 4f.coerceAtMost(size.height) else barH.coerceAtLeast(4f)
@@ -228,13 +243,14 @@ fun AnalyticsScreen(
                                         size = Size(24f, actualH)
                                     )
                                 }
-                                Spacer(Modifier.height(4.dp))
+                                Spacer(Modifier.height(6.dp))
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontSize = 11.sp,
                                     color = color,
                                     maxLines = 1,
+                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
@@ -242,7 +258,8 @@ fun AnalyticsScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = color
+                                    color = color,
+                                    maxLines = 1
                                 )
                             }
                         }

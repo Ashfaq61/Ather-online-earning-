@@ -24,6 +24,7 @@ data class FinancialAuditReport(
     val missingReceiptCount: Int,
     val pendingApprovalWithdrawalCount: Int,
     val recommendedActions: List<String>,
+    val payoneerMode: PayoneerConnectionMode = PayoneerConnectionMode.UNCONFIGURED,
     val auditedAt: Long = System.currentTimeMillis()
 )
 
@@ -77,6 +78,8 @@ class CeoFinancialAuditor(
         val earnings = dao.getEarningRecordsOnce()
         val withdrawals = dao.getWithdrawalRequestsOnce()
         val receipts = dao.getPaymentReceiptsOnce()
+        val accounts = dao.getPaymentAccountsOnce()
+        val payoneerMode = FinancialManager.resolvePayoneerConnectionMode(accounts, vault)
 
         val recon = FinancialManager.reconcileFinancials(
             earnings = earnings,
@@ -91,9 +94,16 @@ class CeoFinancialAuditor(
                 it.receiptOrEvidence.isBlank()
         }
 
-        val pendingWithdrawals = withdrawals.filter { it.status == "REQUESTED" || it.status == "PROCESSING" }
+        val pendingWithdrawals = withdrawals.filter {
+            it.status in setOf("REQUESTED", "PREPARED", "AWAITING_USER_APPROVAL", "SUBMITTED", "PROCESSING")
+        }
 
         val recommendations = mutableListOf<String>()
+        if (payoneerMode == PayoneerConnectionMode.MANUAL_RECORD_ONLY) {
+            recommendations.add("Payoneer is in MANUAL_RECORD_ONLY mode (no live OAuth API token). Attach payout receipts to confirm reconciled income.")
+        } else if (payoneerMode == PayoneerConnectionMode.UNCONFIGURED) {
+            recommendations.add("Add a verified Payoneer email or Pakistani Bank IBAN in Payment Accounts.")
+        }
         if (missingReceipts.isNotEmpty()) {
             recommendations.add("Attach verified payment receipts for ${missingReceipts.size} paid earnings.")
         }
@@ -101,7 +111,7 @@ class CeoFinancialAuditor(
             recommendations.add("Withdrawable balance of $${"%.2f".format(recon.withdrawableBalanceUsd)} is eligible for owner-authorized withdrawal.")
         }
         if (pendingWithdrawals.isNotEmpty()) {
-            recommendations.add("${pendingWithdrawals.size} withdrawal request(s) are awaiting platform settlement.")
+            recommendations.add("${pendingWithdrawals.size} withdrawal request(s) are awaiting settlement.")
         }
         if (recommendations.isEmpty()) {
             recommendations.add("Financial ledger is fully reconciled. Zero discrepancies detected.")
@@ -114,7 +124,7 @@ class CeoFinancialAuditor(
                 action = "FINANCIAL_AUDIT_COMPLETED",
                 target = "Ledger",
                 policyResult = if (recon.discrepancies.any { it.severity == "ERROR" }) "MISMATCH_FLAGGED" else "ALLOWED",
-                details = "Audited ${earnings.size} earnings, ${withdrawals.size} withdrawals. Verified Received: $${"%.2f".format(recon.totalVerifiedReceivedUsd)} (Rs. ${"%.0f".format(recon.totalVerifiedReceivedPkr)})."
+                details = "Payoneer=$payoneerMode | Earnings=${earnings.size} | Reconciled=$${"%.2f".format(recon.tierVerifiedReconciledUsd)} | Paid=$${"%.2f".format(recon.totalVerifiedReceivedUsd)}."
             )
         )
 
@@ -122,7 +132,8 @@ class CeoFinancialAuditor(
             reconciliation = recon,
             missingReceiptCount = missingReceipts.size,
             pendingApprovalWithdrawalCount = pendingWithdrawals.size,
-            recommendedActions = recommendations
+            recommendedActions = recommendations,
+            payoneerMode = payoneerMode
         )
     }
 
@@ -130,7 +141,8 @@ class CeoFinancialAuditor(
         platformName: String,
         account: PaymentAccountEntity,
         amountUsd: Double,
-        rateUsdToPkr: Double = FinancialManager.DEFAULT_USD_TO_PKR_RATE
+        rateUsdToPkr: Double = FinancialManager.DEFAULT_USD_TO_PKR_RATE,
+        initialStatus: String = "REQUESTED"
     ): Result<WithdrawalRequestEntity> {
         val minReq = FinancialManager.getMinimumWithdrawal(platformName, account.providerType)
         if (amountUsd < minReq) {
@@ -167,7 +179,7 @@ class CeoFinancialAuditor(
             netAmountUsd = netUsd,
             exchangeRateToPkr = rateUsdToPkr,
             netAmountPkr = netPkr,
-            status = "REQUESTED",
+            status = initialStatus,
             requestReference = refCode,
             processingTimeEst = estProcessing,
             minRequirementUsd = minReq,

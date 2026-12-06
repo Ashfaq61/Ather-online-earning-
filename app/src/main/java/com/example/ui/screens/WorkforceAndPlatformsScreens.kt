@@ -272,7 +272,9 @@ fun EarningPlatformsScreen(
     citations: List<ResearchCitationEntity>,
     pakistanFocus: Boolean,
     onSavePlatform: (PlatformEntity) -> Unit,
-    onVerifyPlatformUrl: (PlatformEntity) -> Unit = {}
+    onVerifyPlatformUrl: (PlatformEntity) -> Unit = {},
+    marketOpportunities: List<com.example.data.local.MarketOpportunityEntity> = emptyList(),
+    onRunMarketResearchSweep: () -> Unit = {}
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var filterPakistanOnly by remember(pakistanFocus) { mutableStateOf(pakistanFocus) }
@@ -317,6 +319,13 @@ fun EarningPlatformsScreen(
                         )
                         Spacer(Modifier.width(8.dp))
                         StatusPill("${displayed.size} platforms", ElectricCyan)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = onRunMarketResearchSweep,
+                        modifier = Modifier.fillMaxWidth().testTag("run_market_research_sweep_btn")
+                    ) {
+                        Text("Run Multi-Domain Market Research (${marketOpportunities.size} opportunities)")
                     }
                 }
             }
@@ -373,6 +382,31 @@ fun EarningPlatformsScreen(
                     Text(cit.evidenceNote, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     if (cit.outdatedDepsNote.isNotBlank()) {
                         Text("Freshness: ${cit.outdatedDepsNote}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                    }
+                }
+            }
+
+            if (marketOpportunities.isNotEmpty()) {
+                item {
+                    Text("15-Domain Market Research Opportunities (${marketOpportunities.size})", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                }
+                items(marketOpportunities.take(20), key = { it.id }) { opp ->
+                    AetherPanelCard(borderColor = statusColor(opp.epistemicTag)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${opp.domain} • ${opp.platformName}", style = MaterialTheme.typography.titleSmall, color = ElectricCyan)
+                                Text(opp.officialUrl, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                            }
+                            StatusPill(opp.epistemicTag, statusColor(opp.epistemicTag))
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("Demand: ${opp.demandSignal}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        Text("Customers: ${opp.targetCustomers} | Competitors: ${opp.competitors}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        Text("Pricing/Fees: ${opp.pricingAndFees}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        Text("Pakistan & Payouts: ${opp.pakistanEligibility} • ${opp.payoutRails}", style = MaterialTheme.typography.labelSmall, color = EmeraldVerified)
+                        Text("Skills: ${opp.requiredSkillsTools} | Est Cost: ${opp.estimatedDevCostUsd}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        Text("Risks/Scam Check: ${opp.risksAndScamWarnings}", style = MaterialTheme.typography.labelSmall, color = AmberWarning)
+                        Text("Next Action: ${opp.nextAction}", style = MaterialTheme.typography.bodySmall, color = SovereignViolet)
                     }
                 }
             }

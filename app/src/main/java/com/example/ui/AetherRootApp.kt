@@ -108,12 +108,22 @@ fun AetherRootApp(
     val backups by viewModel.backups.collectAsStateWithLifecycle()
     val supportTickets by viewModel.supportTickets.collectAsStateWithLifecycle()
     val cycleRuns by viewModel.cycleRuns.collectAsStateWithLifecycle()
+    val healingIncidents by viewModel.healingIncidents.collectAsStateWithLifecycle()
+    val ceoDecisions by viewModel.ceoDecisions.collectAsStateWithLifecycle()
+    val marketOpportunities by viewModel.marketOpportunities.collectAsStateWithLifecycle()
+    val githubCiRuns by viewModel.githubCiRuns.collectAsStateWithLifecycle()
+    val releaseHistory by viewModel.releaseHistory.collectAsStateWithLifecycle()
+    val trustedSigningIdentity by viewModel.trustedSigningIdentity.collectAsStateWithLifecycle()
+    val toolVersionHistory by viewModel.toolVersionHistory.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val androidAutoState by viewModel.androidAutomationState.collectAsStateWithLifecycle()
     val paperclipOverview by viewModel.paperclipOverview.collectAsStateWithLifecycle()
     val discoveredModelsBySlot by viewModel.discoveredModelsBySlot.collectAsStateWithLifecycle()
     val fallbackHistory by viewModel.fallbackHistory.collectAsStateWithLifecycle()
     val transient by viewModel.transient.collectAsStateWithLifecycle()
+    val payoneerMode = remember(paymentAccounts) {
+        com.example.finance.FinancialManager.resolvePayoneerConnectionMode(paymentAccounts)
+    }
 
     LaunchedEffect(transient.bannerMessage, currentDestination) {
         val msg = transient.bannerMessage
@@ -267,13 +277,25 @@ fun AetherRootApp(
                             onEmergencyStop = viewModel::triggerEmergencyStop,
                             onResumeEmergencyStop = viewModel::resumeFromEmergencyStop,
                             onDismissBanner = viewModel::clearBanner,
-                            onNavigate = { currentDestination = it }
+                            onNavigate = { currentDestination = it },
+                            ceoDecisions = ceoDecisions,
+                            healingIncidents = healingIncidents,
+                            language = settings.languagePreference,
+                            onRunTenStageCycle = viewModel::runTenStageCycle,
+                            sandboxProjects = sandboxProjects,
+                            autonomousModeEnabled = settings.autonomousModeEnabled,
+                            lastSuccessfulRunAt = settings.lastSuccessfulRunAt,
+                            monthlySpendLimitUsd = settings.monthlySpendLimitUsd,
+                            onToggleAutonomousMode = viewModel::toggleAutonomousMode,
+                            onPauseOperations = viewModel::pauseAutonomousOperations,
+                            onResumeOperations = viewModel::resumeAutonomousOperations
                         )
                         AetherDestination.AI_CHAT -> AiChatScreen(
                             messages = chatMessages,
                             isBusy = transient.isBusy,
                             hasLiveExternalProvider = hasLiveExternalProvider,
-                            onSendMessage = viewModel::sendChatMessage
+                            onSendMessage = viewModel::sendChatMessage,
+                            language = settings.languagePreference
                         )
                         AetherDestination.AI_WORKFORCE -> AiWorkforceScreen(
                             agents = agents,
@@ -290,7 +312,9 @@ fun AetherRootApp(
                             citations = citations,
                             pakistanFocus = settings.pakistanFocusEnabled,
                             onSavePlatform = viewModel::addOrUpdatePlatform,
-                            onVerifyPlatformUrl = viewModel::verifyPlatformUrl
+                            onVerifyPlatformUrl = viewModel::verifyPlatformUrl,
+                            marketOpportunities = marketOpportunities,
+                            onRunMarketResearchSweep = viewModel::runMarketResearchSweep
                         )
                         AetherDestination.AUTONOMOUS_TASKS -> AutonomousTasksScreen(
                             tasks = tasks,
@@ -315,11 +339,15 @@ fun AetherRootApp(
                             tools = tools,
                             sandboxProjects = sandboxProjects,
                             transient = transient,
+                            toolVersionHistory = toolVersionHistory,
                             onSearchOpenSource = viewModel::searchOpenSource,
                             onRegisterTool = viewModel::registerToolFromRepo,
                             onCreateAgent = viewModel::createSpecialistAgent,
                             onCreateSandboxModule = viewModel::createSandboxModule,
-                            onRollbackSandbox = viewModel::rollbackSandbox
+                            onRollbackSandbox = viewModel::rollbackSandbox,
+                            onRegisterToolViaPr = viewModel::registerOrUpgradeToolViaPr,
+                            onRecordToolHealth = viewModel::recordToolHealthCheck,
+                            onDeleteTool = viewModel::deleteTool
                         )
                         AetherDestination.DIGITAL_PRODUCTS -> DigitalProductsScreen(
                             products = products,
@@ -349,7 +377,10 @@ fun AetherRootApp(
                             onRequestWithdrawal = viewModel::stageWithdrawalRequest,
                             onUploadReceipt = viewModel::uploadReceipt,
                             onRunAudit = viewModel::runFinancialAudit,
-                            onExportCsv = viewModel::exportFinancialCsv
+                            onExportCsv = viewModel::exportFinancialCsv,
+                            payoneerMode = payoneerMode,
+                            language = settings.languagePreference,
+                            onUpdateWithdrawalStatus = viewModel::updateWithdrawalLifecycleStatus
                         )
                         AetherDestination.COMPANY_MEMORY -> CompanyMemoryScreen(
                             memoryEntries = memoryEntries,
@@ -376,7 +407,27 @@ fun AetherRootApp(
                             onResumeEmergencyStop = viewModel::resumeFromEmergencyStop,
                             onCreateBackup = viewModel::createEncryptedBackup,
                             onRunRestoreSelfTest = viewModel::runBackupRestoreSelfTest,
-                            onRestoreBackup = viewModel::restoreBackup
+                            onRestoreBackup = viewModel::restoreBackup,
+                            healingIncidents = healingIncidents,
+                            githubCiRuns = githubCiRuns,
+                            releaseHistory = releaseHistory,
+                            trustedSigningIdentity = trustedSigningIdentity,
+                            onRunSelfHealingDiagnostics = viewModel::runSelfHealingDiagnostics,
+                            onTestSelfHealingCycle = viewModel::testSelfHealingRecoveryCycle,
+                            onInspectLocalUpgrade = viewModel::inspectLocalUpdateCompatibility,
+                            onPreparePreUpdateBackup = viewModel::preparePreUpdateBackup,
+                            onCheckRemoteUpdate = viewModel::checkForAppUpdate,
+                            onSyncGitHubCi = viewModel::syncGitHubCiStatus,
+                            onDispatchGitHubBuild = viewModel::dispatchGitHubBuild,
+                            onRefreshCapabilities = viewModel::refreshCapabilitiesAudit,
+                            onFetchAndVerifyActionsRelease = viewModel::fetchAndVerifyActionsRelease,
+                            onApproveTrustedFingerprint = viewModel::approveTrustedFingerprint,
+                            onInspectRunFailure = viewModel::inspectRunFailureAndProposeFix,
+                            onProposeCeoFix = viewModel::proposeCeoBranchFix,
+                            onListPullRequests = viewModel::listOpenPullRequests,
+                            onMergePullRequest = { prNum, title -> viewModel.mergePullRequest(prNum, title, approvalGranted = false) },
+                            onReadRepoFile = viewModel::readGitHubSourceFile,
+                            onCommitFixOnSameBranch = viewModel::commitFixOnExistingBranch
                         )
                         AetherDestination.SETTINGS -> SettingsApiCenterScreen(
                             apiSlots = apiSlots,
@@ -402,7 +453,14 @@ fun AetherRootApp(
                             onSaveTelemetryAndSpend = viewModel::saveTelemetryAndSpendSettings,
                             onToggleBackgroundSync = viewModel::toggleBackgroundSync,
                             onUpdateRouting = viewModel::updateRoutingPreferences,
-                            onUpdateConcurrency = viewModel::updateConcurrencySetting
+                            onUpdateConcurrency = viewModel::updateConcurrencySetting,
+                            onSelectLanguage = viewModel::setCeoLanguage,
+                            getMaskedGitHubPat = viewModel::getGitHubPatPreview,
+                            onSaveGitHubConfig = viewModel::saveGitHubConfiguration,
+                            onVerifyAndSaveGitHubToken = viewModel::verifyAndSaveGitHubToken,
+                            tokenVerificationMessage = transient.tokenVerificationMessage,
+                            tokenVerificationSuccess = transient.tokenVerificationSuccess,
+                            verifiedGitHubRepoInfo = transient.githubRepoInfo
                         )
                     }
                 }

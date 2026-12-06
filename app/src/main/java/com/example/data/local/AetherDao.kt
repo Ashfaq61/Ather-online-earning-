@@ -28,6 +28,9 @@ interface AetherDao {
     @Query("SELECT * FROM tasks WHERE status IN ('QUEUED', 'RUNNING', 'RECOVERING') ORDER BY priority ASC")
     suspend fun getRunnableTasksOnce(): List<TaskEntity>
 
+    @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1")
+    suspend fun getTaskByIdOnce(id: String): TaskEntity?
+
     @Query("SELECT * FROM tasks")
     suspend fun getAllTasksOnce(): List<TaskEntity>
 
@@ -36,6 +39,12 @@ interface AetherDao {
 
     @Query("UPDATE tasks SET status = 'PAUSED', updatedAt = :now WHERE status IN ('QUEUED', 'RUNNING', 'RECOVERING')")
     suspend fun pauseActiveTasks(now: Long = System.currentTimeMillis()): Int
+
+    @Query("UPDATE tasks SET status = 'RECOVERING', updatedAt = :now WHERE status = 'RUNNING'")
+    suspend fun markInterruptedRunningTasksAsRecovering(now: Long = System.currentTimeMillis()): Int
+
+    @Query("UPDATE tasks SET status = 'RECOVERING', updatedAt = :now WHERE status = 'PAUSED' AND requiresApproval = 0")
+    suspend fun resumePausedTasks(now: Long = System.currentTimeMillis()): Int
 
     // Platforms
     @Query("SELECT * FROM platforms ORDER BY acceptsPakistan DESC, name ASC")
@@ -77,6 +86,9 @@ interface AetherDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFinanceEntry(entry: FinanceEntryEntity)
 
+    @Query("DELETE FROM finance_entries WHERE id = :id")
+    suspend fun deleteFinanceEntry(id: String)
+
     // Company Memory
     @Query("SELECT * FROM memory_entries ORDER BY createdAt DESC")
     fun observeMemory(): Flow<List<MemoryEntryEntity>>
@@ -91,14 +103,20 @@ interface AetherDao {
     @Query("SELECT * FROM approval_requests ORDER BY CASE WHEN status = 'PENDING' THEN 0 ELSE 1 END, createdAt DESC")
     fun observeApprovals(): Flow<List<ApprovalRequestEntity>>
 
+    @Query("SELECT * FROM approval_requests")
+    suspend fun getApprovalsOnce(): List<ApprovalRequestEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertApproval(request: ApprovalRequestEntity)
 
-    // Audit Log
+    // Append-only Audit Log: agents cannot overwrite, edit, or delete existing entries.
     @Query("SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT 200")
     fun observeAuditLogs(): Flow<List<AuditLogEntity>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Query("SELECT * FROM audit_logs ORDER BY timestamp DESC")
+    suspend fun getAuditLogsOnce(): List<AuditLogEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAuditLog(log: AuditLogEntity)
 
     // API Slots
@@ -127,8 +145,23 @@ interface AetherDao {
     @Query("SELECT * FROM tool_registry")
     suspend fun getToolsOnce(): List<ToolRegistryEntity>
 
+    @Query("SELECT * FROM tool_registry WHERE id = :toolId LIMIT 1")
+    suspend fun getToolByIdOnce(toolId: String): ToolRegistryEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTool(tool: ToolRegistryEntity)
+
+    @Query("DELETE FROM tool_registry WHERE id = :toolId")
+    suspend fun deleteTool(toolId: String)
+
+    @Query("SELECT * FROM tool_version_history ORDER BY recordedAt DESC LIMIT 100")
+    fun observeToolVersionHistory(): Flow<List<ToolVersionHistoryEntity>>
+
+    @Query("SELECT * FROM tool_version_history WHERE toolId = :toolId ORDER BY recordedAt DESC")
+    suspend fun getToolVersionHistoryOnce(toolId: String): List<ToolVersionHistoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertToolVersionHistory(entry: ToolVersionHistoryEntity)
 
     // Browser History
     @Query("SELECT * FROM browser_history ORDER BY timestamp DESC LIMIT 100")
@@ -254,4 +287,69 @@ interface AetherDao {
 
     @Query("DELETE FROM payment_receipts WHERE id = :id")
     suspend fun deletePaymentReceipt(id: String)
+
+    // --- SELF-HEALING INCIDENTS ---
+    @Query("SELECT * FROM healing_incidents ORDER BY createdAt DESC LIMIT 100")
+    fun observeHealingIncidents(): Flow<List<HealingIncidentEntity>>
+
+    @Query("SELECT * FROM healing_incidents ORDER BY createdAt DESC")
+    suspend fun getHealingIncidentsOnce(): List<HealingIncidentEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHealingIncident(incident: HealingIncidentEntity)
+
+    // --- CEO DECISIONS & EPISTEMIC LEARNING ---
+    @Query("SELECT * FROM decision_records ORDER BY createdAt DESC LIMIT 120")
+    fun observeCeoDecisions(): Flow<List<CeoDecisionEntity>>
+
+    @Query("SELECT * FROM decision_records ORDER BY createdAt DESC")
+    suspend fun getCeoDecisionsOnce(): List<CeoDecisionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCeoDecision(decision: CeoDecisionEntity)
+
+    // --- MARKET RESEARCH OPPORTUNITIES ---
+    @Query("SELECT * FROM market_opportunities ORDER BY discoveredAt DESC LIMIT 100")
+    fun observeMarketOpportunities(): Flow<List<MarketOpportunityEntity>>
+
+    @Query("SELECT * FROM market_opportunities")
+    suspend fun getMarketOpportunitiesOnce(): List<MarketOpportunityEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMarketOpportunity(opportunity: MarketOpportunityEntity)
+
+    // --- GITHUB CI/CD RUNS ---
+    @Query("SELECT * FROM github_ci_runs ORDER BY createdAt DESC LIMIT 50")
+    fun observeGitHubCiRuns(): Flow<List<GitHubCiRunEntity>>
+
+    @Query("SELECT * FROM github_ci_runs ORDER BY createdAt DESC")
+    suspend fun getGitHubCiRunsOnce(): List<GitHubCiRunEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGitHubCiRun(run: GitHubCiRunEntity)
+
+    // --- PHASE 2: RELEASE HISTORY & TRUSTED SIGNING IDENTITY ---
+    @Query("SELECT * FROM release_history ORDER BY releaseDateMs DESC, versionCode DESC LIMIT 100")
+    fun observeReleaseHistory(): Flow<List<ReleaseHistoryEntity>>
+
+    @Query("SELECT * FROM release_history ORDER BY releaseDateMs DESC")
+    suspend fun getReleaseHistoryOnce(): List<ReleaseHistoryEntity>
+
+    @Query("SELECT * FROM release_history WHERE id = :id LIMIT 1")
+    suspend fun getReleaseHistoryByIdOnce(id: String): ReleaseHistoryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertReleaseHistory(release: ReleaseHistoryEntity)
+
+    @Query("DELETE FROM release_history WHERE id = :id")
+    suspend fun deleteReleaseHistory(id: String)
+
+    @Query("SELECT * FROM trusted_signing_identities WHERE id = 'primary_app_signer' LIMIT 1")
+    fun observeTrustedSigningIdentity(): Flow<TrustedSigningIdentityEntity?>
+
+    @Query("SELECT * FROM trusted_signing_identities WHERE id = 'primary_app_signer' LIMIT 1")
+    suspend fun getTrustedSigningIdentityOnce(): TrustedSigningIdentityEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTrustedSigningIdentity(identity: TrustedSigningIdentityEntity)
 }

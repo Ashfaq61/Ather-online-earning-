@@ -32,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,6 +56,7 @@ import com.example.data.local.AuditLogEntity
 import com.example.data.local.CycleRunEntity
 import com.example.data.local.FinanceEntryEntity
 import com.example.data.local.PlatformEntity
+import com.example.data.local.SandboxProjectEntity
 import com.example.data.local.TaskEntity
 import com.example.data.network.CloudStatusResponse
 import com.example.paperclip.PaperclipOverview
@@ -64,6 +66,7 @@ import com.example.quality.AcceptanceStatus
 import com.example.ui.AetherUiTransientState
 import com.example.ui.components.AetherPanelCard
 import com.example.ui.components.AnimatedAiBrainCanvas
+import com.example.ui.components.MarkdownUrduText
 import com.example.ui.components.MetricTile
 import com.example.ui.components.ProviderStatusBanner
 import com.example.ui.components.StatusPill
@@ -102,18 +105,33 @@ fun CeoCommandCenterScreen(
     onEmergencyStop: () -> Unit,
     onResumeEmergencyStop: () -> Unit,
     onDismissBanner: () -> Unit = {},
-    onNavigate: (AetherDestination) -> Unit
+    onNavigate: (AetherDestination) -> Unit,
+    ceoDecisions: List<com.example.data.local.CeoDecisionEntity> = emptyList(),
+    healingIncidents: List<com.example.data.local.HealingIncidentEntity> = emptyList(),
+    language: com.example.data.preferences.CeoLanguage = com.example.data.preferences.CeoLanguage.URDU,
+    onRunTenStageCycle: (String) -> Unit = {},
+    sandboxProjects: List<SandboxProjectEntity> = emptyList(),
+    autonomousModeEnabled: Boolean = false,
+    lastSuccessfulRunAt: Long = 0L,
+    monthlySpendLimitUsd: Double = 0.0,
+    onToggleAutonomousMode: (Boolean) -> Unit = {},
+    onPauseOperations: () -> Unit = {},
+    onResumeOperations: () -> Unit = {}
 ) {
     var objectiveInput by remember(initialDirective) { mutableStateOf(initialDirective) }
+    val timeFormatter = remember { java.text.SimpleDateFormat("MMM dd, HH:mm", java.util.Locale.US) }
 
     val activeAgents = agents.count { it.status == "ACTIVE" }
     val runningTasks = tasks.count { it.status == "RUNNING" || it.status == "QUEUED" || it.status == "RECOVERING" }
     val completedTasks = tasks.count { it.status == "COMPLETED" }
     val failedTasks = tasks.count { it.status == "FAILED" }
-    // Earnings audit: AcceptanceTestSuite Test 9 previously inserted a synthetic $250.00 row
-    // (id = "acc_inc_*", description = "Acceptance verified test income") into finance_entries
-    // on each run, inflating Verified Earnings to $1000.00. Compute strictly from genuine
-    // recorded, approved transactions with non-blank evidence so unverified/demo rows show $0.00.
+    val nextScheduledTask = tasks
+        .filter { it.status in setOf("QUEUED", "RECOVERING") && !it.requiresApproval }
+        .minByOrNull { it.priority }
+    val currentApiSpendUsd = apiSlots.sumOf { it.estimatedCostUsd }
+    val securityBlockedCount = auditLogs.count { it.policyResult == "BLOCKED" }
+    // Earnings audit: Compute strictly from genuine recorded, approved transactions
+    // with non-blank evidence so unverified/demo rows show $0.00.
     val verifiedEarnings = financeEntries
         .filter {
             it.entryType == "INCOME_VERIFIED" &&
@@ -275,6 +293,72 @@ fun CeoCommandCenterScreen(
             }
         }
 
+        item {
+            AetherPanelCard(borderColor = if (autonomousModeEnabled && !emergencyStopActive) EmeraldVerified else SovereignViolet) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Autonomous Control Panel", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                        Text(
+                            text = if (autonomousModeEnabled && !emergencyStopActive) "Mode: ON (WorkManager recovery active)" else "Mode: OFF (Manual/Supervised)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (autonomousModeEnabled && !emergencyStopActive) EmeraldVerified else TextSecondary
+                        )
+                    }
+                    Switch(
+                        checked = autonomousModeEnabled && !emergencyStopActive,
+                        onCheckedChange = onToggleAutonomousMode,
+                        modifier = Modifier.testTag("autonomous_mode_switch")
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = onPauseOperations,
+                        enabled = !emergencyStopActive,
+                        modifier = Modifier.weight(1f).testTag("pause_operations_button")
+                    ) { Text("Pause", maxLines = 1, softWrap = false) }
+                    Button(
+                        onClick = onResumeOperations,
+                        modifier = Modifier.weight(1f).testTag("resume_operations_button"),
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldVerified, contentColor = ObsidianBlack)
+                    ) { Text("Resume", maxLines = 1, softWrap = false) }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Last Run: ${if (lastSuccessfulRunAt > 0L) timeFormatter.format(java.util.Date(lastSuccessfulRunAt)) else "None yet"} • Next Task: ${nextScheduledTask?.title?.take(38) ?: "Queue idle"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary
+                )
+                Text(
+                    text = "Budget Cap: $${"%.2f".format(monthlySpendLimitUsd)} USD | API Spend: $${"%.4f".format(currentApiSpendUsd)} USD | Security Incidents: $securityBlockedCount blocked",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (currentApiSpendUsd > monthlySpendLimitUsd && monthlySpendLimitUsd > 0.0) CrimsonAlert else TextSecondary
+                )
+                Text(
+                    text = "Daily/Weekly Objective: ${initialDirective.ifBlank { "No objective set" }.take(60)} ($completedTasks done / $runningTasks open)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ElectricCyan
+                )
+                if (sandboxProjects.isNotEmpty()) {
+                    Text(
+                        text = "Active Projects (${sandboxProjects.size}): ${sandboxProjects.take(2).joinToString { "${it.name}[${it.status}]" }}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SovereignViolet
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Android Background Notice: WorkManager handles in-app crash/network recovery while the OS permits; true 24/7 execution requires an external cloud scheduler (GitHub Actions / Cloudflare / Supabase).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AmberWarning
+                )
+            }
+        }
+
         if (liveExternalProviders == 0) {
             item {
                 ProviderStatusBanner(noticeText = stringResource(R.string.provider_hub_notice))
@@ -353,6 +437,65 @@ fun CeoCommandCenterScreen(
                         Icon(Icons.Filled.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
                         Text("15-Step Cycle")
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { onRunTenStageCycle(objectiveInput) },
+                    enabled = !transient.isBusy && objectiveInput.isNotBlank() && !emergencyStopActive,
+                    modifier = Modifier.fillMaxWidth().testTag("run_10_stage_cycle_button")
+                ) {
+                    Icon(Icons.Filled.Psychology, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Run 10-Stage Epistemic Decision Cycle (${language.name})")
+                }
+            }
+        }
+
+        if (ceoDecisions.isNotEmpty()) {
+            item {
+                AetherPanelCard(borderColor = SovereignViolet) {
+                    Text(
+                        text = "CEO 10-Stage Epistemic Decisions (${ceoDecisions.take(10).size} recent)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = SovereignViolet
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    ceoDecisions.take(5).forEach { dec ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${dec.stage} • ${dec.outcome}", style = MaterialTheme.typography.labelMedium, color = ElectricCyan)
+                                Text(dec.reasoning, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2)
+                                if (dec.lessonLearned.isNotBlank()) {
+                                    Text("Lesson: ${dec.lessonLearned}", style = MaterialTheme.typography.labelSmall, color = AmberWarning)
+                                }
+                            }
+                            StatusPill(dec.epistemicTag, statusColor(dec.epistemicTag))
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            val unresolved = healingIncidents.count { it.status == "ESCALATED_FAILED" || it.status == "DETECTED" }
+            val recovered = healingIncidents.count { it.status == "VERIFIED_RECOVERED" }
+            AetherPanelCard(borderColor = if (unresolved > 0) AmberWarning else EmeraldVerified) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Self-Healing, Upgrades & GitHub CI/CD", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                        Text(
+                            text = "Healing: $recovered verified recovered, $unresolved unresolved • Signed SHA-1 lock verified in Security & Upgrades",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                    OutlinedButton(onClick = { onNavigate(AetherDestination.SECURITY_CENTER) }) {
+                        Text("Inspect")
                     }
                 }
             }
@@ -520,7 +663,7 @@ fun CeoCommandCenterScreen(
                 AetherPanelCard(borderColor = ElectricCyan) {
                     Text("Latest Consultation Report", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
                     Spacer(Modifier.height(6.dp))
-                    Text(session.ceoDecision, style = MaterialTheme.typography.bodyMedium)
+                    MarkdownUrduText(text = session.ceoDecision, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(10.dp))
                     session.opinions.forEach { op ->
                         Text(
@@ -582,7 +725,8 @@ fun AiChatScreen(
     messages: List<com.example.data.local.ChatMessageEntity>,
     isBusy: Boolean,
     hasLiveExternalProvider: Boolean,
-    onSendMessage: (String) -> Unit
+    onSendMessage: (String) -> Unit,
+    language: com.example.data.preferences.CeoLanguage = com.example.data.preferences.CeoLanguage.URDU
 ) {
     var input by remember { mutableStateOf("") }
 
@@ -603,10 +747,13 @@ fun AiChatScreen(
             if (messages.isEmpty()) {
                 item {
                     AetherPanelCard(borderColor = ElectricCyan) {
-                        Text("Direct CEO & Workforce Link", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Direct CEO & Workforce Link", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                            StatusPill(language.displayName, ElectricCyan)
+                        }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Ask AETHER CEO to evaluate a platform, design a digital tool, audit risks, or coordinate departments. Every response uses your active API slot with automatic failover.",
+                            text = "CEO defaults to natural Urdu (اردو) and automatically switches to Roman Urdu if you write in Roman Urdu. All responses enforce epistemic honesty.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
@@ -634,7 +781,10 @@ fun AiChatScreen(
                         Text(msg.modelUsed, style = MaterialTheme.typography.labelSmall, color = TextMuted)
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text(msg.content, style = MaterialTheme.typography.bodyMedium)
+                    MarkdownUrduText(
+                        text = msg.content,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
@@ -648,7 +798,15 @@ fun AiChatScreen(
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text("Command AETHER CEO...") },
+                placeholder = {
+                    Text(
+                        when (language) {
+                            com.example.data.preferences.CeoLanguage.URDU -> "CEO کو حکم دیں (اردو / Roman Urdu)..."
+                            com.example.data.preferences.CeoLanguage.ROMAN_URDU -> "AETHER CEO ko command dein..."
+                            com.example.data.preferences.CeoLanguage.ENGLISH -> "Command AETHER CEO..."
+                        }
+                    )
+                },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("chat_prompt_input"),

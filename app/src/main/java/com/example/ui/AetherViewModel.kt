@@ -92,7 +92,22 @@ data class AetherUiTransientState(
     val firewallTestResult: String? = null,
     val paperclipStatus: PaperclipStatusDto = PaperclipStatusDto(),
     val financialAuditReport: com.example.finance.FinancialAuditReport? = null,
-    val financialCsvExport: String? = null
+    val financialCsvExport: String? = null,
+    val diagnosticSummary: com.example.healing.DiagnosticSweepResult? = null,
+    val installedApkInfo: com.example.upgrade.InstalledApkInfo? = null,
+    val compatibilityReport: com.example.upgrade.UpdateCompatibilityReport? = null,
+    val remoteUpdateResult: com.example.upgrade.RemoteUpdateCheckResult? = null,
+    val githubRepoInfo: com.example.github.GitHubRepoInfo? = null,
+    val requirementsItems: List<com.example.ceo.RequirementItem> = emptyList(),
+    val requirementsAuditSummary: String? = null,
+    val runtimeReleaseComparison: com.example.upgrade.RuntimeReleaseComparisonResult? = null,
+    val tokenVerificationMessage: String? = null,
+    val tokenVerificationSuccess: Boolean? = null,
+    val runFailureSummary: com.example.github.GitHubRunFailureSummary? = null,
+    val openPullRequests: List<com.example.github.GitHubPullRequestDto> = emptyList(),
+    val proposedPrResult: com.example.github.GitHubPullRequestResult? = null,
+    val inspectedSourceFile: com.example.github.GitHubFileContentResult? = null,
+    val releaseInfoFetchMessage: String? = null
 )
 
 class AetherViewModel constructor(
@@ -116,6 +131,20 @@ class AetherViewModel constructor(
     private val acceptanceSuite = app.acceptanceSuite
     private val paperclipCoordinator = app.paperclipCoordinator
     private val financialAuditor = app.financialAuditor
+    private val selfHealing = app.selfHealingEngine
+    private val marketResearch = app.marketResearchEngine
+    private val githubClient = app.githubClient
+    private val requirementsManager = app.requirementsManager
+    private val toolRegistry = app.toolRegistryManager
+
+    val releaseHistory: StateFlow<List<com.example.data.local.ReleaseHistoryEntity>> = dao.observeReleaseHistory()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val trustedSigningIdentity: StateFlow<com.example.data.local.TrustedSigningIdentityEntity?> = dao.observeTrustedSigningIdentity()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
+
+    val toolVersionHistory: StateFlow<List<com.example.data.local.ToolVersionHistoryEntity>> = dao.observeToolVersionHistory()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val paymentAccounts: StateFlow<List<com.example.data.local.PaymentAccountEntity>> = dao.observePaymentAccounts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
@@ -192,6 +221,18 @@ class AetherViewModel constructor(
     val cycleRuns: StateFlow<List<CycleRunEntity>> = dao.observeCycleRuns()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val healingIncidents: StateFlow<List<com.example.data.local.HealingIncidentEntity>> = dao.observeHealingIncidents()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val ceoDecisions: StateFlow<List<com.example.data.local.CeoDecisionEntity>> = dao.observeCeoDecisions()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val marketOpportunities: StateFlow<List<com.example.data.local.MarketOpportunityEntity>> = dao.observeMarketOpportunities()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val githubCiRuns: StateFlow<List<com.example.data.local.GitHubCiRunEntity>> = dao.observeGitHubCiRuns()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
     val settings: StateFlow<AetherSettings> = settingsStore.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), AetherSettings())
 
@@ -209,12 +250,98 @@ class AetherViewModel constructor(
     val fallbackHistory: StateFlow<List<FallbackEvent>> = ai.fallbackHistory
 
     init {
+        if (!android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+            viewModelScope.launch {
+                runCatching { ceo.recoverInterruptedTasksOnStartup() }
+            }
+        }
         refreshResourceSnapshot()
         syncPaperclipCompany()
+        inspectLocalUpdateCompatibility()
+        refreshCapabilitiesAudit()
     }
 
     fun clearBanner() {
         _transient.update { it.copy(bannerMessage = null) }
+    }
+
+    fun toggleAutonomousMode(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setAutonomousMode(enabled)
+            if (enabled) {
+                if (settings.value.emergencyStopActive) {
+                    settingsStore.setEmergencyStop(false)
+                }
+                settingsStore.updateBackgroundSync(true)
+                AetherSyncWorker.schedule(app)
+                AetherSyncWorker.enqueueImmediateRecovery(app)
+                dao.insertAuditLog(
+                    AuditLogEntity(
+                        id = UUID.randomUUID().toString(),
+                        actor = "Human Operator",
+                        action = "AUTONOMOUS_MODE_ENABLED",
+                        target = "CONTROL_PANEL",
+                        policyResult = "ALLOWED",
+                        details = "Autonomous mode turned ON; WorkManager periodic & immediate recovery scheduled."
+                    )
+                )
+                _transient.update { it.copy(bannerMessage = "Autonomous mode ON: WorkManager recovery & scheduler armed.") }
+            } else {
+                AetherSyncWorker.cancel(app)
+                dao.insertAuditLog(
+                    AuditLogEntity(
+                        id = UUID.randomUUID().toString(),
+                        actor = "Human Operator",
+                        action = "AUTONOMOUS_MODE_DISABLED",
+                        target = "CONTROL_PANEL",
+                        policyResult = "ALLOWED",
+                        details = "Autonomous mode turned OFF; scheduled workers cancelled."
+                    )
+                )
+                _transient.update { it.copy(bannerMessage = "Autonomous mode OFF.") }
+            }
+        }
+    }
+
+    fun pauseAutonomousOperations() {
+        viewModelScope.launch {
+            settingsStore.setAutonomousMode(false)
+            AetherSyncWorker.cancel(app)
+            AetherForegroundService.stop(app)
+            val paused = dao.pauseActiveTasks()
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    actor = "Human Operator",
+                    action = "OPERATIONS_PAUSED",
+                    target = "TASK_QUEUE",
+                    policyResult = "ALLOWED",
+                    details = "Paused $paused active/queued tasks and cancelled scheduled WorkManager jobs."
+                )
+            )
+            _transient.update { it.copy(bannerMessage = "Paused $paused active/queued task(s).") }
+        }
+    }
+
+    fun resumeAutonomousOperations() {
+        viewModelScope.launch {
+            settingsStore.setEmergencyStop(false)
+            settingsStore.setAutonomousMode(true)
+            val resumed = dao.resumePausedTasks()
+            AetherSyncWorker.schedule(app)
+            AetherSyncWorker.enqueueImmediateRecovery(app)
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    actor = "Human Operator",
+                    action = "OPERATIONS_RESUMED",
+                    target = "TASK_QUEUE",
+                    policyResult = "ALLOWED",
+                    details = "Resumed $resumed paused non-gated task(s) as RECOVERING."
+                )
+            )
+            _transient.update { it.copy(bannerMessage = "Resumed $resumed paused task(s) from checkpoint; approvals remain gated.") }
+        }
     }
 
     fun launchCeoConsultation(objective: String) {
@@ -229,7 +356,8 @@ class AetherViewModel constructor(
                 prioritizeFree = cur.prioritizeFreeModels,
                 monthlySpendLimitUsd = cur.monthlySpendLimitUsd,
                 emergencyStopActive = cur.emergencyStopActive,
-                otlpEndpoint = cur.telemetryOtlpUrl
+                otlpEndpoint = cur.telemetryOtlpUrl,
+                language = cur.languagePreference
             )
             settingsStore.updateCeoDirective(objective.trim())
             val dispatched = if (!cur.emergencyStopActive) {
@@ -242,13 +370,42 @@ class AetherViewModel constructor(
                     otlpEndpoint = cur.telemetryOtlpUrl
                 )
             } else 0
+            settingsStore.updateLastSuccessfulRunAt()
+            val banner = com.example.ceo.CeoLanguageFormatter.formatConsultationBanner(
+                language = cur.languagePreference,
+                tasksCreated = session.tasksCreated,
+                dispatched = dispatched,
+                maxConcurrency = cur.maxConcurrency
+            )
             _transient.update {
                 it.copy(
                     isBusy = false,
                     lastConsultation = session,
-                    bannerMessage = "Consultation finished: ${session.tasksCreated} tasks created, $dispatched dispatched (max ${cur.maxConcurrency} concurrent)."
+                    bannerMessage = banner
                 )
             }
+            refreshResourceSnapshot()
+        }
+    }
+
+    fun runTenStageCycle(objective: String) {
+        if (objective.isBlank()) return
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true, bannerMessage = "Executing 10-Stage Autonomous CEO Decision Cycle...") }
+            val cur = settings.value
+            val cycleResult = ceo.runTenStageDecisionCycle(
+                objective = objective.trim(),
+                pakistanFocus = cur.pakistanFocusEnabled,
+                allowFailover = cur.autoFailoverEnabled,
+                prioritizeFree = cur.prioritizeFreeModels,
+                monthlySpendLimitUsd = cur.monthlySpendLimitUsd,
+                emergencyStopActive = cur.emergencyStopActive,
+                otlpEndpoint = cur.telemetryOtlpUrl,
+                maxConcurrency = cur.maxConcurrency,
+                language = cur.languagePreference
+            )
+            settingsStore.updateLastSuccessfulRunAt()
+            _transient.update { it.copy(isBusy = false, bannerMessage = cycleResult.localizedSummary) }
             refreshResourceSnapshot()
         }
     }
@@ -265,7 +422,8 @@ class AetherViewModel constructor(
                 prioritizeFree = cur.prioritizeFreeModels,
                 monthlySpendLimitUsd = cur.monthlySpendLimitUsd,
                 emergencyStopActive = cur.emergencyStopActive,
-                otlpEndpoint = cur.telemetryOtlpUrl
+                otlpEndpoint = cur.telemetryOtlpUrl,
+                language = cur.languagePreference
             )
             _transient.update {
                 it.copy(
@@ -296,13 +454,17 @@ class AetherViewModel constructor(
     fun triggerEmergencyStop() {
         viewModelScope.launch {
             settingsStore.setEmergencyStop(true)
+            settingsStore.setAutonomousMode(false)
             AutomationTelemetryBus.setAutomationArmed(false)
             AetherForegroundService.stop(app)
             AetherSyncWorker.cancel(app)
             val paused = ceo.triggerEmergencyStop("Operator activated Emergency Kill-Switch")
             paperclipCoordinator.pauseAllForEmergencyStop()
             _transient.update {
-                it.copy(bannerMessage = "EMERGENCY STOP ACTIVE: Paused $paused active/queued tasks & Paperclip agents.")
+                it.copy(
+                    isBusy = false,
+                    bannerMessage = "EMERGENCY STOP ACTIVE: Stopped running tasks & paused $paused queued tasks."
+                )
             }
         }
     }
@@ -427,6 +589,33 @@ class AetherViewModel constructor(
                     )
                 }
             }
+            if (request.actionType == ApprovalCategory.BRANCH_OR_PR_MERGE.name && request.id.startsWith("apr_gh_pr_")) {
+                val prNumber = request.id.removePrefix("apr_gh_pr_").toIntOrNull()
+                if (approved && prNumber != null) {
+                    val mergeRes = githubClient.mergePullRequest(
+                        ownerRepo = settings.value.githubRepository,
+                        pullNumber = prNumber,
+                        commitTitle = request.title,
+                        approvalGranted = true
+                    )
+                    _transient.update { it.copy(bannerMessage = mergeRes.message) }
+                    return@launch
+                }
+            }
+            if (request.id.startsWith("apr_trusted_fp_") && approved) {
+                val trusted = dao.getTrustedSigningIdentityOnce()
+                if (trusted != null && trusted.pendingCandidateSha1.isNotBlank() && trusted.pendingCandidateSha256.isNotBlank()) {
+                    val rotated = com.example.upgrade.SigningFingerprintVerifier.approveChangedTrustedFingerprint(
+                        dao = dao,
+                        newSha1Raw = trusted.pendingCandidateSha1,
+                        newSha256Raw = trusted.pendingCandidateSha256
+                    )
+                    _transient.update {
+                        it.copy(bannerMessage = rotated?.lastStatusMessage ?: "Approved updated trusted signing fingerprint.")
+                    }
+                    return@launch
+                }
+            }
             _transient.update {
                 it.copy(bannerMessage = "${request.title}: ${if (approved) "Approved & unblocked" else "Rejected"}")
             }
@@ -463,9 +652,11 @@ class AetherViewModel constructor(
 
             _transient.update { it.copy(isBusy = true) }
             val cur = settings.value
+            val effectiveLanguage = com.example.ceo.CeoLanguageFormatter.detectInputLanguage(prompt, cur.languagePreference)
+            val languageRule = com.example.ceo.CeoLanguageFormatter.buildSystemLanguageInstruction(effectiveLanguage)
             val memorySummary = memoryEntries.value.take(3).joinToString(" | ") { "${it.title}: ${it.content.take(100)}" }
             val result = ai.complete(
-                systemPrompt = "You are AETHER CEO, executive brain of Aether AI. Company Memory context: $memorySummary. Answer clearly with verifiable actions, never fabricate earnings.",
+                systemPrompt = "$languageRule\n\nYou are AETHER CEO, executive brain of Aether AI. Company Memory context: $memorySummary. Answer clearly with verifiable actions and epistemic honesty; never fabricate earnings or external actions.",
                 userPrompt = prompt.trim(),
                 allowFailover = cur.autoFailoverEnabled,
                 prioritizeFree = cur.prioritizeFreeModels,
@@ -576,30 +767,33 @@ class AetherViewModel constructor(
 
     fun registerToolFromRepo(repo: DiscoveredRepository) {
         viewModelScope.launch {
-            dao.upsertTool(
-                ToolRegistryEntity(
-                    id = "tool_${repo.id}",
-                    name = repo.fullName,
-                    category = repo.source,
-                    sourceUrl = repo.url,
-                    licenseName = repo.licenseName,
-                    version = repo.updatedAt,
-                    description = repo.description,
-                    compatibilityNote = repo.compatibilityAssessment,
-                    testPassed = false
-                )
+            val res = toolRegistry.registerOrUpgradeToolViaPr(
+                id = "tool_${repo.id}",
+                name = repo.fullName,
+                category = repo.source,
+                version = repo.updatedAt.ifBlank { "1.0.0" },
+                sourceUrl = repo.url,
+                licenseName = repo.licenseName,
+                permissions = emptyList(),
+                dependencies = emptyList(),
+                securityReviewNote = "",
+                prUrlOrBranch = "",
+                ciSandboxRunId = 0L,
+                testsPassedInCi = false,
+                description = repo.description
             )
             dao.insertAuditLog(
                 AuditLogEntity(
                     id = UUID.randomUUID().toString(),
                     actor = "Nexus AI Factory",
-                    action = "TOOL_REGISTERED",
+                    action = if (res.accepted) "TOOL_REGISTERED" else "TOOL_DIRECT_REGISTRATION_REJECTED",
                     target = repo.fullName,
-                    policyResult = "ALLOWED",
-                    details = "License: ${repo.licenseName} | ${repo.compatibilityAssessment}"
+                    policyResult = if (res.accepted) "ALLOWED" else "BLOCKED",
+                    policyTier = "B_CONTROLLED",
+                    details = res.message
                 )
             )
-            _transient.update { it.copy(bannerMessage = "Added '${repo.fullName}' to AI Tool Registry.") }
+            _transient.update { it.copy(bannerMessage = res.message) }
         }
     }
 
@@ -1079,8 +1273,27 @@ class AetherViewModel constructor(
 
     fun generateBusinessReport(period: String) {
         viewModelScope.launch {
-            val entry = ceo.generateExecutiveReport(period)
+            val lang = settings.value.languagePreference
+            val entry = ceo.generateExecutiveReport(period, lang)
             _transient.update { it.copy(bannerMessage = "${entry.title} saved to Company Memory.") }
+        }
+    }
+
+    fun updateWithdrawalLifecycleStatus(withdrawalId: String, newStatus: String) {
+        viewModelScope.launch {
+            val confirmedAt = if (newStatus.uppercase() in setOf("COMPLETED", "PAID", "RECONCILED")) System.currentTimeMillis() else null
+            dao.updateWithdrawalStatus(withdrawalId, newStatus.trim().uppercase(), confirmedAt)
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    actor = "Human Operator / Finance",
+                    action = "WITHDRAWAL_STATUS_UPDATED",
+                    target = withdrawalId,
+                    policyResult = newStatus.uppercase(),
+                    details = "Withdrawal lifecycle transitioned to ${newStatus.uppercase()}."
+                )
+            )
+            _transient.update { it.copy(bannerMessage = "Withdrawal $withdrawalId status -> ${newStatus.uppercase()}.") }
         }
     }
 
@@ -1425,6 +1638,415 @@ class AetherViewModel constructor(
             val token = vault.getSecret(PaperclipEngineClient.KEYSTORE_PAPERCLIP_TOKEN_ALIAS)
             paperclipCoordinator.assignAgentAdapter(agentId, adapterType, cur.cloudBackendUrl, token)
             _transient.update { it.copy(bannerMessage = "Assigned $agentId to Paperclip adapter ${adapterType.displayName}.") }
+        }
+    }
+
+    // --- LANGUAGE, MARKET RESEARCH, SELF-HEALING, UPGRADES & GITHUB CI/CD ---
+
+    fun setCeoLanguage(language: com.example.data.preferences.CeoLanguage) {
+        viewModelScope.launch {
+            settingsStore.updateLanguagePreference(language)
+            val msg = when (language) {
+                com.example.data.preferences.CeoLanguage.URDU -> "CEO کی زبان اردو پر سیٹ کر دی گئی ہے۔"
+                com.example.data.preferences.CeoLanguage.ROMAN_URDU -> "CEO ki zubaan Roman Urdu par set kar di gayi hai."
+                com.example.data.preferences.CeoLanguage.ENGLISH -> "CEO language set to English."
+            }
+            _transient.update { it.copy(bannerMessage = msg) }
+        }
+    }
+
+    fun runMarketResearchSweep() {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true, bannerMessage = "Scanning 15 earning domains with Pakistan eligibility...") }
+            val cur = settings.value
+            val ghToken = vault.getSecret(com.example.github.GitHubAutonomousClient.GITHUB_PAT_ALIAS)
+            val hfToken = vault.getSecret("hf_token")
+            val opportunities = com.example.research.ResearchDomain.entries.flatMap { domain ->
+                marketResearch.researchDomainOpportunities(
+                    domain = domain,
+                    pakistanFocus = cur.pakistanFocusEnabled,
+                    githubToken = ghToken,
+                    hfToken = hfToken
+                )
+            }
+            val verifiedCount = opportunities.count { it.epistemicTag == "VERIFIED_FACT" }
+            val msg = when (cur.languagePreference) {
+                com.example.data.preferences.CeoLanguage.URDU ->
+                    "مارکیٹ ریسرچ مکمل: ${opportunities.size} مواقع ریکارڈ کیے گئے ($verifiedCount آن لائن تصدیق شدہ)۔"
+                com.example.data.preferences.CeoLanguage.ROMAN_URDU ->
+                    "Market research mukammal: ${opportunities.size} opportunities record huin ($verifiedCount online verified)."
+                com.example.data.preferences.CeoLanguage.ENGLISH ->
+                    "Market research sweep complete: ${opportunities.size} opportunities recorded ($verifiedCount verified online)."
+            }
+            _transient.update { it.copy(isBusy = false, bannerMessage = msg) }
+        }
+    }
+
+    fun runSelfHealingDiagnostics() {
+        viewModelScope.launch {
+            val cur = settings.value
+            val res = selfHealing.runFullDiagnostics(cur.monthlySpendLimitUsd, cur.languagePreference)
+            _transient.update { it.copy(diagnosticSummary = res, bannerMessage = res.summaryReport) }
+            refreshCapabilitiesAudit()
+        }
+    }
+
+    fun testSelfHealingRecoveryCycle(simulateFailureFirst: Boolean = false) {
+        viewModelScope.launch {
+            val cur = settings.value
+            val incident = selfHealing.reportAndHeal(
+                component = if (simulateFailureFirst) "UnrecoverableWorkerTest" else "AiGatewayConnectivity",
+                error = IllegalStateException(if (simulateFailureFirst) "Simulated health-check failure" else "Transient HTTP 429 rate-limit test"),
+                severity = "MEDIUM",
+                language = cur.languagePreference,
+                recoveryActionDescription = "Exponential backoff retry + DB/slot verification",
+                recoveryAction = { !simulateFailureFirst },
+                healthCheck = { !simulateFailureFirst }
+            )
+            val diag = selfHealing.runFullDiagnostics(cur.monthlySpendLimitUsd, cur.languagePreference)
+            _transient.update { it.copy(diagnosticSummary = diag, bannerMessage = incident.romanUrduReport) }
+        }
+    }
+
+    fun inspectLocalUpdateCompatibility() {
+        viewModelScope.launch {
+            val installed = com.example.upgrade.SelfUpgradingEngine.inspectInstalledApk(app)
+            val compat = com.example.upgrade.SelfUpgradingEngine.diagnoseNoUninstallCompatibility(
+                installed = installed,
+                candidatePackageId = com.example.upgrade.SelfUpgradingEngine.EXPECTED_APPLICATION_ID,
+                candidateSha1 = com.example.upgrade.SelfUpgradingEngine.EXPECTED_SIGNING_SHA1,
+                candidateSha256 = com.example.upgrade.SelfUpgradingEngine.EXPECTED_SIGNING_SHA256,
+                candidateVersionCode = maxOf(installed.versionCode, 2L),
+                candidateIsDebug = installed.isDebuggable,
+                language = settings.value.languagePreference
+            )
+            _transient.update {
+                it.copy(installedApkInfo = installed, compatibilityReport = compat)
+            }
+        }
+    }
+
+    fun preparePreUpdateBackup() {
+        viewModelScope.launch {
+            val record = com.example.upgrade.SelfUpgradingEngine.createPreUpdateBackup(backupManager, dao)
+            _transient.update {
+                it.copy(
+                    bannerMessage = if (record != null) {
+                        "Pre-Update Encrypted Backup verified: ${record.fileName} (${record.recordCount} records, SHA-256 ${record.sha256Checksum.take(10)}...)"
+                    } else {
+                        "Pre-Update Backup failed."
+                    }
+                )
+            }
+        }
+    }
+
+    fun checkForAppUpdate() {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val cur = settings.value
+            val res = com.example.upgrade.SelfUpgradingEngine.checkRemoteUpdate(
+                context = app,
+                githubClient = githubClient,
+                ownerRepo = cur.githubRepository,
+                language = cur.languagePreference
+            )
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    installedApkInfo = res.installed,
+                    remoteUpdateResult = res,
+                    bannerMessage = res.localizedSummary
+                )
+            }
+        }
+    }
+
+    fun getGitHubPatPreview(): String = vault.maskedPreview(com.example.github.GitHubAutonomousClient.GITHUB_PAT_ALIAS)
+
+    fun saveGitHubConfiguration(patPlaintext: String, repoSlug: String) {
+        verifyAndSaveGitHubToken(patPlaintext, repoSlug)
+    }
+
+    fun verifyAndSaveGitHubToken(patPlaintext: String, repoSlug: String) {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val cleanRepo = repoSlug.trim().ifBlank { com.example.github.GitHubAutonomousClient.DEFAULT_REPOSITORY }
+            settingsStore.updateGithubRepository(cleanRepo)
+            if (patPlaintext.isNotBlank()) {
+                vault.saveSecret(com.example.github.GitHubAutonomousClient.GITHUB_PAT_ALIAS, patPlaintext.trim())
+            }
+            val verification = githubClient.verifyTokenAndPermissions(cleanRepo, settings.value.languagePreference)
+            val isSuccess = verification.status == com.example.github.GitHubCallStatus.OK
+            val runs = if (isSuccess) githubClient.fetchWorkflowRuns(cleanRepo) else null
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    githubRepoInfo = verification,
+                    tokenVerificationSuccess = isSuccess,
+                    tokenVerificationMessage = verification.message,
+                    bannerMessage = if (runs != null) "${verification.message} | ${runs.message}" else verification.message
+                )
+            }
+            refreshCapabilitiesAudit()
+        }
+    }
+
+    fun syncGitHubCiStatus() {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val repo = settings.value.githubRepository
+            val info = githubClient.inspectRepository(repo)
+            val runs = githubClient.fetchWorkflowRuns(repo)
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    githubRepoInfo = info,
+                    bannerMessage = "${info.message} | ${runs.message}"
+                )
+            }
+        }
+    }
+
+    fun dispatchGitHubBuild(workflowFile: String = "build-apk.yml") {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val repo = settings.value.githubRepository
+            val branch = _transient.value.githubRepoInfo?.defaultBranch ?: "main"
+            val dispatch = githubClient.dispatchWorkflow(repo, workflowFile, branch)
+            _transient.update { it.copy(isBusy = false, bannerMessage = dispatch.message) }
+        }
+    }
+
+    fun fetchAndVerifyActionsRelease() {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val (res, detailMsg) = com.example.upgrade.SelfUpgradingEngine.fetchAndVerifyReleaseInfoDetailed(
+                context = app,
+                dao = dao,
+                githubClient = githubClient,
+                ownerRepo = settings.value.githubRepository,
+                language = settings.value.languagePreference
+            )
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    runtimeReleaseComparison = res,
+                    releaseInfoFetchMessage = detailMsg,
+                    bannerMessage = detailMsg
+                )
+            }
+        }
+    }
+
+    fun approveTrustedFingerprint(newSha1: String, newSha256: String) {
+        viewModelScope.launch {
+            val updated = com.example.upgrade.SigningFingerprintVerifier.approveChangedTrustedFingerprint(
+                dao = dao,
+                newSha1Raw = newSha1,
+                newSha256Raw = newSha256
+            )
+            _transient.update {
+                it.copy(
+                    bannerMessage = updated?.lastStatusMessage ?: "Approved trusted signing identity update."
+                )
+            }
+        }
+    }
+
+    fun inspectRunFailureAndProposeFix(runId: Long) {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val summary = githubClient.readRunFailureReport(
+                ownerRepo = settings.value.githubRepository,
+                runId = runId,
+                language = settings.value.languagePreference
+            )
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    runFailureSummary = summary,
+                    bannerMessage = summary.localizedSummary
+                )
+            }
+        }
+    }
+
+    fun proposeCeoBranchFix(
+        shortTaskName: String,
+        filePath: String,
+        updatedContent: String,
+        commitMessage: String,
+        prTitle: String,
+        prBody: String
+    ) {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val pr = githubClient.proposeBranchFixAndPr(
+                ownerRepo = settings.value.githubRepository,
+                shortTaskName = shortTaskName,
+                filePath = filePath,
+                updatedContent = updatedContent,
+                commitMessage = commitMessage,
+                prTitle = prTitle,
+                prBody = prBody
+            )
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    proposedPrResult = pr,
+                    bannerMessage = pr.message
+                )
+            }
+        }
+    }
+
+    fun readGitHubSourceFile(path: String, ref: String? = null) {
+        if (path.isBlank()) return
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val res = githubClient.readRepoFile(
+                ownerRepo = settings.value.githubRepository,
+                path = path.trim(),
+                ref = ref?.trim()?.takeIf { it.isNotBlank() }
+            )
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    inspectedSourceFile = res,
+                    bannerMessage = res.message
+                )
+            }
+        }
+    }
+
+    fun commitFixOnExistingBranch(
+        branchName: String,
+        filePath: String,
+        updatedContent: String,
+        commitMessage: String,
+        triggerCi: Boolean = true
+    ) {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val repo = settings.value.githubRepository
+            val res = githubClient.proposeFixCommitOnSameBranch(
+                ownerRepo = repo,
+                existingBranch = branchName,
+                filePath = filePath,
+                updatedContent = updatedContent,
+                commitMessage = commitMessage,
+                forcePush = false
+            )
+            val finalMsg = if (triggerCi && res.status == com.example.github.GitHubCallStatus.OK) {
+                val targetBranch = branchName.trim().removePrefix("refs/heads/")
+                val dispatch = githubClient.dispatchWorkflow(repo, "build-apk.yml", targetBranch)
+                "${res.message} | ${dispatch.message}"
+            } else {
+                res.message
+            }
+            _transient.update {
+                it.copy(isBusy = false, bannerMessage = finalMsg)
+            }
+        }
+    }
+
+    fun listOpenPullRequests() {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val res = githubClient.listPullRequests(settings.value.githubRepository)
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    openPullRequests = res.pullRequests,
+                    bannerMessage = res.message
+                )
+            }
+        }
+    }
+
+    /**
+     * PR Merge is strictly Type-B (Approval Queue only):
+     * Calling without prior human approval queues an ApprovalRequestEntity in Security Center
+     * and blocks merge until resolved via resolveApproval(request, approved = true).
+     */
+    fun mergePullRequest(pullNumber: Int, commitTitle: String = "", approvalGranted: Boolean = false) {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val res = githubClient.mergePullRequest(
+                ownerRepo = settings.value.githubRepository,
+                pullNumber = pullNumber,
+                commitTitle = commitTitle.ifBlank { "Merge verified PR #$pullNumber" },
+                approvalGranted = approvalGranted
+            )
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    bannerMessage = res.message
+                )
+            }
+        }
+    }
+
+    fun registerOrUpgradeToolViaPr(
+        id: String?,
+        name: String,
+        category: String,
+        version: String,
+        sourceUrl: String,
+        licenseName: String,
+        permissions: List<String>,
+        dependencies: List<String>,
+        securityReviewNote: String,
+        prUrlOrBranch: String,
+        ciSandboxRunId: Long,
+        testsPassedInCi: Boolean,
+        description: String
+    ) {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val res = toolRegistry.registerOrUpgradeToolViaPr(
+                id = id,
+                name = name,
+                category = category,
+                version = version,
+                sourceUrl = sourceUrl,
+                licenseName = licenseName,
+                permissions = permissions,
+                dependencies = dependencies,
+                securityReviewNote = securityReviewNote,
+                prUrlOrBranch = prUrlOrBranch,
+                ciSandboxRunId = ciSandboxRunId,
+                testsPassedInCi = testsPassedInCi,
+                description = description
+            )
+            _transient.update {
+                it.copy(isBusy = false, bannerMessage = res.message)
+            }
+        }
+    }
+
+    fun recordToolHealthCheck(toolId: String, healthy: Boolean, note: String) {
+        viewModelScope.launch {
+            val updated = toolRegistry.recordHealthCheck(toolId, healthy, note)
+            if (updated != null) {
+                _transient.update { it.copy(bannerMessage = "${updated.name}: Health updated to ${updated.healthStatus}.") }
+            }
+        }
+    }
+
+    fun deleteTool(toolId: String) {
+        viewModelScope.launch {
+            toolRegistry.deleteTool(toolId)
+            _transient.update { it.copy(bannerMessage = "Tool $toolId removed from active registry.") }
+        }
+    }
+
+    fun refreshCapabilitiesAudit() {
+        viewModelScope.launch {
+            val items = requirementsManager.getManagedRequirements()
+            val summary = requirementsManager.auditRequirements(settings.value.languagePreference)
+            _transient.update { it.copy(requirementsItems = items, requirementsAuditSummary = summary) }
         }
     }
 }

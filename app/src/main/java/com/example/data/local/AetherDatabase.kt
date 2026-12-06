@@ -33,9 +33,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PaymentAccountEntity::class,
         EarningRecordEntity::class,
         WithdrawalRequestEntity::class,
-        PaymentReceiptEntity::class
+        PaymentReceiptEntity::class,
+        HealingIncidentEntity::class,
+        CeoDecisionEntity::class,
+        MarketOpportunityEntity::class,
+        GitHubCiRunEntity::class,
+        ReleaseHistoryEntity::class,
+        TrustedSigningIdentityEntity::class,
+        ToolVersionHistoryEntity::class
     ],
-    version = 4,
+    version = 7,
     exportSchema = false
 )
 abstract class AetherDatabase : RoomDatabase() {
@@ -247,6 +254,164 @@ abstract class AetherDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS healing_incidents (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        component TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        severity TEXT NOT NULL,
+                        errorMessage TEXT NOT NULL,
+                        diagnosticDetails TEXT NOT NULL,
+                        retryCount INTEGER NOT NULL,
+                        maxRetries INTEGER NOT NULL,
+                        backoffDelayMs INTEGER NOT NULL,
+                        status TEXT NOT NULL,
+                        recoveryAction TEXT NOT NULL,
+                        healthCheckVerified INTEGER NOT NULL,
+                        localizedReport TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        resolvedAt INTEGER
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS decision_records (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        cycleId TEXT NOT NULL,
+                        stage TEXT NOT NULL,
+                        objective TEXT NOT NULL,
+                        reasoning TEXT NOT NULL,
+                        epistemicTag TEXT NOT NULL,
+                        assumptions TEXT NOT NULL,
+                        evidence TEXT NOT NULL,
+                        outcome TEXT NOT NULL,
+                        lessonLearned TEXT NOT NULL,
+                        confidenceScore REAL NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS market_opportunities (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        domain TEXT NOT NULL,
+                        platformName TEXT NOT NULL,
+                        officialUrl TEXT NOT NULL,
+                        demandSignal TEXT NOT NULL,
+                        targetCustomers TEXT NOT NULL,
+                        competitors TEXT NOT NULL,
+                        pricingAndFees TEXT NOT NULL,
+                        pakistanEligibility TEXT NOT NULL,
+                        payoutRails TEXT NOT NULL,
+                        requiredSkillsTools TEXT NOT NULL,
+                        estimatedDevCostUsd TEXT NOT NULL,
+                        risksAndScamWarnings TEXT NOT NULL,
+                        evidenceUrls TEXT NOT NULL,
+                        nextAction TEXT NOT NULL,
+                        epistemicTag TEXT NOT NULL,
+                        discoveredAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS github_ci_runs (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        repository TEXT NOT NULL,
+                        branch TEXT NOT NULL,
+                        workflowName TEXT NOT NULL,
+                        runId INTEGER NOT NULL,
+                        commitSha TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        conclusion TEXT NOT NULL,
+                        htmlUrl TEXT NOT NULL,
+                        artifactUrl TEXT NOT NULL,
+                        apkType TEXT NOT NULL,
+                        verifiedSha1 TEXT NOT NULL,
+                        verifiedSha256 TEXT NOT NULL,
+                        errorLogSummary TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )"""
+                )
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN dependsOnIdsCsv TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN deadlineAt INTEGER")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN checkpointStep INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN checkpointData TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN retryCount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN maxRetries INTEGER NOT NULL DEFAULT 3")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN nextRetryAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN resultSummary TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN policyTier TEXT NOT NULL DEFAULT 'A_SAFE_AUTONOMOUS'")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN estimatedCostUsd REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE audit_logs ADD COLUMN policyTier TEXT NOT NULL DEFAULT 'A_SAFE_AUTONOMOUS'")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tool_registry ADD COLUMN permissionsCsv TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE tool_registry ADD COLUMN dependenciesCsv TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE tool_registry ADD COLUMN healthStatus TEXT NOT NULL DEFAULT 'UNVERIFIED'")
+                db.execSQL("ALTER TABLE tool_registry ADD COLUMN lastCheckedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE tool_registry ADD COLUMN securityReviewNote TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE tool_registry ADD COLUMN prUrlOrBranch TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE tool_registry ADD COLUMN ciSandboxRunId INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS release_history (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        runId INTEGER NOT NULL,
+                        versionName TEXT NOT NULL,
+                        versionCode INTEGER NOT NULL,
+                        releaseDateMs INTEGER NOT NULL,
+                        releaseDateIso TEXT NOT NULL,
+                        commitSha TEXT NOT NULL,
+                        applicationId TEXT NOT NULL,
+                        sha1 TEXT NOT NULL,
+                        sha256 TEXT NOT NULL,
+                        buildResult TEXT NOT NULL,
+                        artifactLink TEXT NOT NULL,
+                        fingerprintMatchesRuntime INTEGER NOT NULL,
+                        sourceJson TEXT NOT NULL,
+                        verifiedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS trusted_signing_identities (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        applicationId TEXT NOT NULL,
+                        sha1Normalized TEXT NOT NULL,
+                        sha256Normalized TEXT NOT NULL,
+                        firstVerifiedAt INTEGER NOT NULL,
+                        lastVerifiedAt INTEGER NOT NULL,
+                        releaseBlocked INTEGER NOT NULL,
+                        pendingCandidateSha1 TEXT NOT NULL,
+                        pendingCandidateSha256 TEXT NOT NULL,
+                        lastStatusMessage TEXT NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS tool_version_history (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        toolId TEXT NOT NULL,
+                        toolName TEXT NOT NULL,
+                        version TEXT NOT NULL,
+                        permissionsCsv TEXT NOT NULL,
+                        dependenciesCsv TEXT NOT NULL,
+                        licenseName TEXT NOT NULL,
+                        healthStatus TEXT NOT NULL,
+                        securityReviewNote TEXT NOT NULL,
+                        prBranch TEXT NOT NULL,
+                        testsPassed INTEGER NOT NULL,
+                        recordedAt INTEGER NOT NULL
+                    )"""
+                )
+            }
+        }
+
         fun getInstance(context: Context): AetherDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -254,7 +419,7 @@ abstract class AetherDatabase : RoomDatabase() {
                     AetherDatabase::class.java,
                     "aether_ai_empire.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                     .also { INSTANCE = it }
             }

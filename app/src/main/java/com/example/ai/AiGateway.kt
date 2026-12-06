@@ -98,7 +98,7 @@ class UnifiedAiGateway(
 
         val activePrimarySlotId = settingsStore?.settingsFlow?.firstOrNull()?.activePrimarySlotId.orEmpty()
         val currentSpend = allEnabled.sumOf { it.estimatedCostUsd }
-        val spendCapReached = currentSpend >= monthlySpendLimitUsd
+        val spendCapReached = if (monthlySpendLimitUsd <= 0.0) true else currentSpend >= monthlySpendLimitUsd
 
         val orderedSlots = buildOrderedSlots(
             slots = allEnabled,

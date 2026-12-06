@@ -14,12 +14,17 @@ import com.example.automation.browser.BrowserAgentController
 import com.example.continuity.BackupPayloadCipher
 import com.example.continuity.BackupRecoveryManager
 import com.example.continuity.ResourceAutonomyMonitor
+import com.example.ceo.CeoLanguageFormatter
+import com.example.ceo.RequirementsManager
 import com.example.core.security.ApprovalCategory
 import com.example.core.security.CompliancePolicyEngine
+import com.example.core.security.PolicyTier
 import com.example.core.security.PolicyVerdict
 import com.example.core.security.KeystoreVault
 import com.example.core.security.PromptInjectionFirewall
 import com.example.core.security.SecretStore
+import androidx.room.Room
+import com.example.data.preferences.AetherSettings
 import com.example.data.local.AetherDao
 import com.example.data.local.AetherDatabase
 import com.example.data.local.AgentEntity
@@ -30,12 +35,16 @@ import com.example.data.local.AuditLogEntity
 import com.example.data.local.BackupRecordEntity
 import com.example.data.local.BenchmarkRunEntity
 import com.example.data.local.BrowserHistoryEntity
+import com.example.data.local.CeoDecisionEntity
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ClientLeadEntity
 import com.example.data.local.CompanyBootstrapSeeder
 import com.example.data.local.CycleRunEntity
 import com.example.data.local.DigitalProductEntity
 import com.example.data.local.FinanceEntryEntity
+import com.example.data.local.GitHubCiRunEntity
+import com.example.data.local.HealingIncidentEntity
+import com.example.data.local.MarketOpportunityEntity
 import com.example.data.local.MemoryEntryEntity
 import com.example.data.local.PlatformEntity
 import com.example.data.local.ResearchCitationEntity
@@ -48,9 +57,23 @@ import com.example.data.local.PaymentAccountEntity
 import com.example.data.local.EarningRecordEntity
 import com.example.data.local.WithdrawalRequestEntity
 import com.example.data.local.PaymentReceiptEntity
+import com.example.data.local.ReleaseHistoryEntity
+import com.example.data.local.TrustedSigningIdentityEntity
+import com.example.data.local.ToolVersionHistoryEntity
+import com.example.upgrade.SigningFingerprintVerifier
+import com.example.upgrade.ReleaseInfoMetadata
+import com.example.upgrade.FingerprintComparisonStatus
+import com.example.upgrade.CiArtifactVerificationResult
+import com.example.upgrade.RuntimeReleaseComparisonResult
+import com.example.quality.ToolRegistryManager
 import com.example.data.network.OpenSourceResearchClient
+import com.example.data.preferences.CeoLanguage
 import com.example.finance.FinancialManager
 import com.example.finance.CeoFinancialAuditor
+import com.example.finance.PayoneerConnectionMode
+import com.example.github.GitHubAutonomousClient
+import com.example.github.GitHubCallStatus
+import com.example.healing.SelfHealingEngine
 import com.example.observability.ObservabilityTracker
 import com.example.orchestrator.CeoOrchestratorEngine
 import com.example.paperclip.PaperclipCoordinator
@@ -58,9 +81,14 @@ import com.example.paperclip.PaperclipEngineClient
 import com.example.paperclip.PaperclipWorkflowType
 import com.example.protocol.McpAndA2aBus
 import com.example.quality.AgentBenchmarkRunner
+import com.example.research.MarketResearchEngine
+import com.example.research.ResearchDomain
 import com.example.sandbox.DevSandboxManager
 import com.example.ui.navigation.AetherDestination
+import com.example.upgrade.InstalledApkInfo
+import com.example.upgrade.SelfUpgradingEngine
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1023,6 +1051,1785 @@ class AetherUnitTests {
         assertEquals("AWAITING_APPROVAL", tasksAfter["t_gated"]?.status)
     }
 
+    @Test
+    fun `ceo language formatter defaults to Urdu and switches to Roman Urdu automatically`() {
+        assertEquals(CeoLanguage.URDU, CeoLanguageFormatter.detectInputLanguage("Show business summary", CeoLanguage.URDU))
+        assertEquals(CeoLanguage.ROMAN_URDU, CeoLanguageFormatter.detectInputLanguage("Aaj kitna kaam hua hai aur kya masla hai?", CeoLanguage.URDU))
+        assertEquals(CeoLanguage.URDU, CeoLanguageFormatter.detectInputLanguage("آج کی کمائی بتائیں", CeoLanguage.ROMAN_URDU))
+
+        val urduRule = CeoLanguageFormatter.buildSystemLanguageInstruction(CeoLanguage.URDU)
+        val romanRule = CeoLanguageFormatter.buildSystemLanguageInstruction(CeoLanguage.ROMAN_URDU)
+        val devanagariRegex = Regex("[\\u0900-\\u097F]")
+
+        assertTrue(urduRule.contains("Urdu"))
+        assertTrue(romanRule.contains("Roman Urdu"))
+        assertFalse(devanagariRegex.containsMatchIn(CeoLanguageFormatter.formatConsultationBanner(CeoLanguage.URDU, 6, 4, 4)))
+        assertFalse(devanagariRegex.containsMatchIn(CeoLanguageFormatter.formatPayoneerHonestyNote(CeoLanguage.URDU, true)))
+    }
+
+    @Test
+    fun `ceo orchestrator runs 10-stage epistemic cycle and adapts after prior failed assumption`() = runTest(testDispatcher) {
+        val dao = InMemoryAetherDao()
+        CompanyBootstrapSeeder.seedOrMigrate(dao)
+        val mockResearchClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val url = chain.request().url.toString()
+                when {
+                    url.contains("api.github.com/search/repositories") -> buildJsonResponse(
+                        chain.request(),
+                        200,
+                        """{"items":[{"id":1,"full_name":"aether/workflow-kit","description":"Automation workflow","html_url":"https://github.com/aether/workflow-kit","stargazers_count":150,"updated_at":"2026-10-01T00:00:00Z","language":"Kotlin","license":{"spdx_id":"MIT"}}]}"""
+                    )
+                    else -> buildJsonResponse(chain.request(), 200, "{}")
+                }
+            }
+            .build()
+
+        // Seed a prior FAILED_ASSUMPTION to verify adaptive learning
+        dao.upsertCeoDecision(
+            CeoDecisionEntity(
+                id = "prior_fail_1",
+                cycleId = "cyc_old",
+                stage = "LEARN",
+                objective = "Prior test",
+                reasoning = "Earlier API assumption failed",
+                epistemicTag = "FAILED_ASSUMPTION",
+                outcome = "FAILED",
+                lessonLearned = "Verify free-tier slots before running heavy tasks"
+            )
+        )
+
+        val engine = CeoOrchestratorEngine(
+            dao = dao,
+            aiRepository = StubOfflineAiRepository(),
+            researchClient = OpenSourceResearchClient(client = mockResearchClient, ioDispatcher = testDispatcher),
+            vault = KeystoreVault(RuntimeEnvironment.getApplication()),
+            dispatcher = testDispatcher
+        )
+
+        val cycleResult = engine.runTenStageDecisionCycle(
+            objective = "Launch compliant Pakistan freelance automation micro-SaaS",
+            pakistanFocus = true,
+            allowFailover = true,
+            prioritizeFree = true,
+            maxConcurrency = 4,
+            language = CeoLanguage.URDU
+        )
+        advanceUntilIdle()
+
+        assertEquals(10, cycleResult.stagesCompleted)
+        assertTrue(cycleResult.adaptedFromPriorFailures)
+        assertEquals(
+            listOf("OBSERVE", "THINK", "RESEARCH", "DECIDE", "PLAN", "DELEGATE", "EXECUTE", "VERIFY", "LEARN", "REPEAT"),
+            cycleResult.decisions.map { it.stage }
+        )
+        val decide = cycleResult.decisions.first { it.stage == "DECIDE" }
+        assertEquals("ADAPTED", decide.outcome)
+        assertTrue(dao.getCeoDecisionsOnce().size >= 11)
+        assertTrue(cycleResult.localizedSummary.contains("$0.00"))
+    }
+
+    @Test
+    fun `market research engine covers 15 domains and populates 12 verified opportunity fields`() = runTest(testDispatcher) {
+        assertEquals(15, ResearchDomain.entries.size)
+        val dao = InMemoryAetherDao()
+        CompanyBootstrapSeeder.seedOrMigrate(dao)
+        val mockClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val url = chain.request().url.toString()
+                when {
+                    url.contains("api.github.com/search/repositories") -> buildJsonResponse(
+                        chain.request(),
+                        200,
+                        """{"items":[{"id":77,"full_name":"org/pk-freelance-helper","description":"Automation CLI","html_url":"https://github.com/org/pk-freelance-helper","stargazers_count":320,"updated_at":"2026-09-12T00:00:00Z","language":"Kotlin","license":{"spdx_id":"Apache-2.0"}}]}"""
+                    )
+                    else -> buildJsonResponse(chain.request(), 200, "{}")
+                }
+            }
+            .build()
+
+        val engine = MarketResearchEngine(
+            dao = dao,
+            researchClient = OpenSourceResearchClient(client = mockClient, ioDispatcher = testDispatcher)
+        )
+        val results = engine.researchDomainOpportunities(ResearchDomain.ANDROID_APPS, pakistanFocus = true)
+        advanceUntilIdle()
+
+        assertEquals(1, results.size)
+        val opp = results.first()
+        assertEquals("VERIFIED_FACT", opp.epistemicTag)
+        assertTrue(opp.officialUrl.startsWith("https://"))
+        assertTrue(opp.demandSignal.contains("pk-freelance-helper"))
+        assertTrue(opp.targetCustomers.isNotBlank())
+        assertTrue(opp.competitors.isNotBlank())
+        assertTrue(opp.pricingAndFees.isNotBlank())
+        assertTrue(opp.pakistanEligibility.contains("Pakistan", ignoreCase = true))
+        assertTrue(opp.payoutRails.isNotBlank())
+        assertTrue(opp.requiredSkillsTools.isNotBlank())
+        assertTrue(opp.estimatedDevCostUsd.isNotBlank())
+        assertTrue(opp.risksAndScamWarnings.isNotBlank())
+        assertTrue(opp.evidenceUrls.contains("github.com"))
+        assertTrue(opp.nextAction.isNotBlank())
+        assertEquals(1, dao.getMarketOpportunitiesOnce().size)
+    }
+
+    @Test
+    fun `self healing engine uses exponential backoff and never marks failed health check as recovered`() = runTest(testDispatcher) {
+        val dao = InMemoryAetherDao()
+        val recordedDelays = mutableListOf<Long>()
+        val healing = SelfHealingEngine(
+            dao = dao,
+            ioDispatcher = testDispatcher,
+            delayFn = { ms -> recordedDelays.add(ms) }
+        )
+
+        val failedIncident = healing.reportAndHeal(
+            component = "GitHubCiWorker",
+            error = IllegalStateException("HTTP 503 upstream"),
+            maxRetries = 3,
+            language = CeoLanguage.URDU,
+            recoveryAction = { true },
+            healthCheck = { false } // genuine health check fails!
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf(500L, 1000L, 2000L), recordedDelays)
+        assertEquals("ESCALATED_FAILED", failedIncident.status)
+        assertFalse(failedIncident.healthCheckVerified)
+        assertEquals("DEGRADED", healing.systemHealth.value)
+
+        val recoveredIncident = healing.reportAndHeal(
+            component = "SqliteCache",
+            error = RuntimeException("Transient lock"),
+            maxRetries = 2,
+            language = CeoLanguage.ROMAN_URDU,
+            recoveryAction = { attempt -> attempt == 2 },
+            healthCheck = { true }
+        )
+        advanceUntilIdle()
+
+        assertEquals("VERIFIED_RECOVERED", recoveredIncident.status)
+        assertTrue(recoveredIncident.healthCheckVerified)
+        assertEquals(2, recoveredIncident.retryCount)
+        assertEquals(2, dao.getHealingIncidentsOnce().size)
+    }
+
+    @Test
+    fun `self upgrading engine enforces permanent signing lock and detects no-uninstall mismatches`() {
+        assertTrue(
+            SelfUpgradingEngine.verifySigningIdentity(
+                SelfUpgradingEngine.EXPECTED_SIGNING_SHA1,
+                SelfUpgradingEngine.EXPECTED_SIGNING_SHA256
+            )
+        )
+        assertFalse(
+            SelfUpgradingEngine.verifySigningIdentity(
+                "00:11:22:33",
+                SelfUpgradingEngine.EXPECTED_SIGNING_SHA256
+            )
+        )
+
+        val installed = InstalledApkInfo(
+            packageName = SelfUpgradingEngine.EXPECTED_APPLICATION_ID,
+            versionCode = 2L,
+            versionName = "2.0",
+            sha1 = SelfUpgradingEngine.EXPECTED_SIGNING_SHA1,
+            sha256 = SelfUpgradingEngine.EXPECTED_SIGNING_SHA256,
+            isDebuggable = false,
+            matchesLockedReleaseIdentity = true
+        )
+
+        val compatibleReport = SelfUpgradingEngine.diagnoseNoUninstallCompatibility(
+            installed = installed,
+            candidateSha1 = SelfUpgradingEngine.EXPECTED_SIGNING_SHA1,
+            candidateSha256 = SelfUpgradingEngine.EXPECTED_SIGNING_SHA256,
+            candidateVersionCode = 3L,
+            candidateIsDebug = false,
+            language = CeoLanguage.URDU
+        )
+        assertTrue(compatibleReport.compatibleWithoutUninstall)
+        assertEquals("VERIFIED_FACT", compatibleReport.epistemicTag)
+
+        val mismatchReport = SelfUpgradingEngine.diagnoseNoUninstallCompatibility(
+            installed = installed,
+            candidateSha1 = "AA:BB:CC:DD",
+            candidateSha256 = "11:22:33",
+            candidateVersionCode = 1L,
+            candidateIsDebug = true,
+            language = CeoLanguage.ROMAN_URDU
+        )
+        assertFalse(mismatchReport.compatibleWithoutUninstall)
+        assertTrue(mismatchReport.failureCauses.any { it.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") })
+        assertTrue(mismatchReport.failureCauses.any { it.contains("INSTALL_FAILED_VERSION_DOWNGRADE") })
+    }
+
+    @Test
+    fun `github autonomous client syncs workflow runs, dispatches with pat, and extracts release apk`() = runTest(testDispatcher) {
+        val dao = InMemoryAetherDao()
+        val mockHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val url = req.url.toString()
+                when {
+                    url.endsWith("/repos/Ashfaq61/Ather-online-earning-") -> buildJsonResponse(
+                        req,
+                        200,
+                        """{"full_name":"Ashfaq61/Ather-online-earning-","default_branch":"main","private":false,"open_issues_count":3,"html_url":"https://github.com/Ashfaq61/Ather-online-earning-"}"""
+                    )
+                    url.contains("/actions/runs") -> buildJsonResponse(
+                        req,
+                        200,
+                        """{"workflow_runs":[{"id":9001,"name":"Release APK","head_branch":"main","head_sha":"abcdef123456","status":"completed","conclusion":"success","html_url":"https://github.com/Ashfaq61/Ather-online-earning-/actions/runs/9001","artifacts_url":"https://api.github.com/artifacts"}]}"""
+                    )
+                    url.endsWith("/dispatches") && req.method == "POST" -> buildJsonResponse(req, 204, "")
+                    url.endsWith("/releases/latest") -> buildJsonResponse(
+                        req,
+                        200,
+                        """{"tag_name":"v2.1","name":"AETHER v2.1","html_url":"https://github.com/Ashfaq61/Ather-online-earning-/releases/tag/v2.1","published_at":"2026-12-05T00:00:00Z","assets":[{"name":"aether-release.apk","browser_download_url":"https://github.com/Ashfaq61/Ather-online-earning-/releases/download/v2.1/aether-release.apk"}]}"""
+                    )
+                    else -> buildJsonResponse(req, 404, """{"message":"Not Found"}""")
+                }
+            }
+            .build()
+
+        val noPatClient = GitHubAutonomousClient(
+            dao = dao,
+            vault = InMemorySecretStore(emptyMap()),
+            ioDispatcher = testDispatcher,
+            httpClient = mockHttp
+        )
+        val blockedDispatch = noPatClient.dispatchWorkflow(GitHubAutonomousClient.DEFAULT_REPOSITORY)
+        assertEquals(GitHubCallStatus.PAT_NOT_CONFIGURED, blockedDispatch.status)
+        assertFalse(blockedDispatch.dispatched)
+
+        val patClient = GitHubAutonomousClient(
+            dao = dao,
+            vault = InMemorySecretStore(mapOf(GitHubAutonomousClient.GITHUB_PAT_ALIAS to "ghp_test_token")),
+            ioDispatcher = testDispatcher,
+            httpClient = mockHttp
+        )
+        val repoInfo = patClient.inspectRepository(GitHubAutonomousClient.DEFAULT_REPOSITORY)
+        assertEquals(GitHubCallStatus.OK, repoInfo.status)
+        assertEquals("main", repoInfo.defaultBranch)
+
+        val runsRes = patClient.fetchWorkflowRuns(GitHubAutonomousClient.DEFAULT_REPOSITORY)
+        assertEquals(GitHubCallStatus.OK, runsRes.status)
+        assertEquals(1, runsRes.runs.size)
+        assertEquals("RELEASE", runsRes.runs.first().apkType)
+        assertEquals(1, dao.getGitHubCiRunsOnce().size)
+
+        val dispatchRes = patClient.dispatchWorkflow(GitHubAutonomousClient.DEFAULT_REPOSITORY)
+        assertEquals(GitHubCallStatus.OK, dispatchRes.status)
+        assertTrue(dispatchRes.dispatched)
+
+        val releaseRes = patClient.fetchLatestRelease(GitHubAutonomousClient.DEFAULT_REPOSITORY)
+        assertEquals(GitHubCallStatus.OK, releaseRes.status)
+        assertEquals("v2.1", releaseRes.tagName)
+        assertTrue(releaseRes.apkDownloadUrl.endsWith("aether-release.apk"))
+    }
+
+    @Test
+    fun `financial manager enforces payoneer honesty modes, 7-tier separation, and blocks otp or cvv`() {
+        val otpReject = FinancialManager.validateAccountDetails("PAYONEER", "my_otp_1234", "Payoneer")
+        assertTrue(otpReject.isFailure)
+
+        val unconfigured = FinancialManager.resolvePayoneerConnectionMode(emptyList(), InMemorySecretStore(emptyMap()))
+        assertEquals(PayoneerConnectionMode.UNCONFIGURED, unconfigured)
+
+        val payoneerAccount = PaymentAccountEntity(
+            id = "acc_pay_1",
+            providerType = "PAYONEER",
+            accountLabel = "Founder Payoneer",
+            encryptedAccountNumber = "enc",
+            maskedIdentifier = "fou***@example.com",
+            bankOrProviderName = "Payoneer",
+            currency = "USD",
+            isVerified = false
+        )
+        val manualOnly = FinancialManager.resolvePayoneerConnectionMode(listOf(payoneerAccount), InMemorySecretStore(emptyMap()))
+        assertEquals(PayoneerConnectionMode.MANUAL_RECORD_ONLY, manualOnly)
+
+        val earnings = listOf(
+            EarningRecordEntity(
+                id = "e1", platformName = "Upwork", platformAccount = "acc1", taskId = "t1",
+                transactionId = "TX1", grossAmount = 100.0, platformFees = 10.0, netAmount = 90.0,
+                amountUsd = 90.0, amountPkr = 90.0 * 278.5, status = "ESTIMATED"
+            ),
+            EarningRecordEntity(
+                id = "e2", platformName = "Fiverr", platformAccount = "acc1", taskId = "t2",
+                transactionId = "TX2", grossAmount = 60.0, platformFees = 12.0, netAmount = 48.0,
+                amountUsd = 48.0, amountPkr = 48.0 * 278.5, status = "PENDING_PAYOUT"
+            ),
+            EarningRecordEntity(
+                id = "e3", platformName = "Upwork", platformAccount = "acc1", taskId = "t3",
+                transactionId = "TX3", grossAmount = 50.0, platformFees = 5.0, netAmount = 45.0,
+                amountUsd = 45.0, amountPkr = 45.0 * 278.5, status = "APPROVED"
+            ),
+            EarningRecordEntity(
+                id = "e4", platformName = "Upwork", platformAccount = "acc1", taskId = "t4",
+                transactionId = "TX4", grossAmount = 80.0, platformFees = 8.0, netAmount = 72.0,
+                amountUsd = 72.0, amountPkr = 72.0 * 278.5, status = "PAID"
+            )
+        )
+        val withdrawal = WithdrawalRequestEntity(
+            id = "w1", platformName = "Upwork", receivingAccountId = "acc_pay_1",
+            receivingAccountMasked = "fou***@example.com", receivingProvider = "PAYONEER",
+            grossAmountUsd = 72.0, feeAmountUsd = 2.0, netAmountUsd = 70.0,
+            netAmountPkr = 70.0 * 278.5, status = "COMPLETED", requestReference = "WD-1"
+        )
+
+        val reconNoReceipt = FinancialManager.reconcileFinancials(
+            earnings = earnings,
+            withdrawals = listOf(withdrawal),
+            receipts = emptyList(),
+            apiAndToolExpensesUsd = 0.0
+        )
+        assertEquals(90.0, reconNoReceipt.tierEstimatedUsd, 0.001)
+        assertEquals(48.0, reconNoReceipt.tierPlatformPendingUsd, 0.001)
+        assertEquals(45.0, reconNoReceipt.tierPlatformApprovedUsd, 0.001)
+        assertEquals(72.0, reconNoReceipt.tierPlatformPaidUsd, 0.001)
+        assertEquals(70.0, reconNoReceipt.tierPayoneerReceivedUsd, 0.001)
+        assertEquals(0.0, reconNoReceipt.tierBankReceivedUsd, 0.001)
+        assertEquals(0.0, reconNoReceipt.tierVerifiedReconciledUsd, 0.001)
+
+        // Check static scanner catches DCL & cleartext HTTP
+        val devCheck = DevSandboxManager(InMemoryAetherDao(), StubOfflineAiRepository())
+            .runStaticAndBugChecks("val cl = DexClassLoader(); val u = \"http://insecure.example.com\"")
+        assertFalse(devCheck.passed)
+        assertTrue(devCheck.vulnerabilityFindings.any { it.contains("Dynamic Code Loading") })
+        assertTrue(devCheck.vulnerabilityFindings.any { it.contains("Cleartext external HTTP") })
+    }
+
+    @Test
+    fun `process death recovery resumes interrupted RUNNING task from saved checkpoint via Room`() = runTest(testDispatcher) {
+        val context = RuntimeEnvironment.getApplication()
+        val roomDb = Room.inMemoryDatabaseBuilder(context, AetherDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val roomDao = roomDb.dao()
+            CompanyBootstrapSeeder.seedOrMigrate(roomDao)
+            val interrupted = TaskEntity(
+                id = "t_interrupted_1",
+                title = "Security Audit Before Crash",
+                description = "Verify terms and compliance boundaries.",
+                department = "SECURITY",
+                assignedAgentId = "agent_security",
+                status = "RUNNING",
+                priority = 1,
+                checkpointStep = 2,
+                checkpointData = "checkpoint=2;progress=halfway"
+            )
+            roomDao.upsertTask(interrupted)
+
+            val vault = KeystoreVault(context)
+            val engineBeforeRestart = CeoOrchestratorEngine(
+                dao = roomDao,
+                aiRepository = StubOfflineAiRepository(),
+                researchClient = OpenSourceResearchClient(ioDispatcher = testDispatcher),
+                vault = vault,
+                dispatcher = testDispatcher
+            )
+            val recoveredCount = engineBeforeRestart.recoverInterruptedTasksOnStartup()
+            assertEquals(1, recoveredCount)
+            val recovering = roomDao.getTaskByIdOnce("t_interrupted_1")
+            assertEquals("RECOVERING", recovering?.status)
+            assertEquals(2, recovering?.checkpointStep)
+            assertEquals("checkpoint=2;progress=halfway", recovering?.checkpointData)
+
+            val engineAfterRestart = CeoOrchestratorEngine(
+                dao = roomDao,
+                aiRepository = StubOfflineAiRepository(),
+                researchClient = OpenSourceResearchClient(ioDispatcher = testDispatcher),
+                vault = vault,
+                dispatcher = testDispatcher
+            )
+            val dispatched = engineAfterRestart.dispatchQueuedTasks(
+                maxConcurrency = 4,
+                monthlySpendLimitUsd = 0.0,
+                emergencyStopActive = false
+            )
+            advanceUntilIdle()
+            assertEquals(1, dispatched)
+
+            val finished = roomDao.getTaskByIdOnce("t_interrupted_1")
+            assertEquals("COMPLETED", finished?.status)
+            assertEquals(3, finished?.checkpointStep)
+            assertTrue(finished?.resultSummary?.isNotBlank() == true)
+            assertTrue(roomDao.getAuditLogsOnce().any { it.action == "RECOVERY_ON_STARTUP" })
+        } finally {
+            roomDb.close()
+        }
+    }
+
+    @Test
+    fun `task engine checks dependencies, retries transient failures with backoff, and verifies before COMPLETED`() = runTest(testDispatcher) {
+        val dao = InMemoryAetherDao()
+        CompanyBootstrapSeeder.seedOrMigrate(dao)
+        val context = RuntimeEnvironment.getApplication()
+        val offlineClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                buildJsonResponse(chain.request(), 503, """{"message":"Service Unavailable"}""")
+            }
+            .build()
+        val engine = CeoOrchestratorEngine(
+            dao = dao,
+            aiRepository = StubOfflineAiRepository(),
+            researchClient = OpenSourceResearchClient(client = offlineClient, ioDispatcher = testDispatcher),
+            vault = KeystoreVault(context),
+            dispatcher = testDispatcher
+        )
+
+        val parent = TaskEntity(
+            id = "t_parent_sec",
+            title = "Parent Compliance Audit",
+            description = "Verify terms and compliance boundaries.",
+            department = "SECURITY",
+            assignedAgentId = "agent_security",
+            status = "QUEUED",
+            priority = 1
+        )
+        val child = TaskEntity(
+            id = "t_child_qa",
+            title = "Child QA Review",
+            description = "Check deliverable edge cases.",
+            department = "QA",
+            assignedAgentId = "agent_qa",
+            status = "QUEUED",
+            priority = 1,
+            dependsOnIdsCsv = "t_parent_sec"
+        )
+        val transientTask = TaskEntity(
+            id = "t_transient_res",
+            title = "Transient Research Call",
+            description = "Fetch open-source GitHub tools.",
+            department = "RESEARCH",
+            assignedAgentId = "agent_research",
+            status = "QUEUED",
+            priority = 2,
+            maxRetries = 3
+        )
+        listOf(parent, child, transientTask).forEach { dao.upsertTask(it) }
+
+        // First dispatch: parent + transientTask run; child is blocked on parent dependency
+        val pass1 = engine.dispatchQueuedTasks(maxConcurrency = 4, monthlySpendLimitUsd = 0.0)
+        advanceUntilIdle()
+        assertEquals(2, pass1)
+        assertEquals("COMPLETED", dao.getTaskByIdOnce("t_parent_sec")?.status)
+        assertEquals("QUEUED", dao.getTaskByIdOnce("t_child_qa")?.status)
+
+        val retryScheduled = dao.getTaskByIdOnce("t_transient_res")
+        assertEquals("RECOVERING", retryScheduled?.status)
+        assertEquals(1, retryScheduled?.retryCount)
+        assertTrue((retryScheduled?.nextRetryAt ?: 0L) > System.currentTimeMillis() - 50L)
+
+        // Second dispatch: parent is COMPLETED so child now executes and reaches checkpoint 3 + VERIFY
+        val pass2 = engine.dispatchQueuedTasks(maxConcurrency = 4, monthlySpendLimitUsd = 0.0)
+        advanceUntilIdle()
+        assertEquals(1, pass2)
+        val completedChild = dao.getTaskByIdOnce("t_child_qa")
+        assertEquals("COMPLETED", completedChild?.status)
+        assertEquals(3, completedChild?.checkpointStep)
+        assertTrue(completedChild?.resultSummary?.contains("Sentinel QA") == true)
+        assertTrue(dao.getAuditLogsOnce().any { it.action == "CEO_WORK_REVIEW_PASSED" && it.target == "Child QA Review" })
+    }
+
+    @Test
+    fun `ceo orchestrator selects agents by capabilities and dispatches independent tasks in parallel`() = runTest(testDispatcher) {
+        val dao = InMemoryAetherDao()
+        CompanyBootstrapSeeder.seedOrMigrate(dao)
+        val engine = CeoOrchestratorEngine(
+            dao = dao,
+            aiRepository = StubOfflineAiRepository(),
+            researchClient = OpenSourceResearchClient(ioDispatcher = testDispatcher),
+            vault = KeystoreVault(RuntimeEnvironment.getApplication()),
+            dispatcher = testDispatcher
+        )
+
+        val selected = engine.selectAgentByCapabilities(
+            requiredCapabilities = listOf("DRAFT_PRODUCT_SPEC", "WRITE_COMPANY_MEMORY")
+        )
+        assertEquals("agent_products", selected?.id)
+
+        val t1 = TaskEntity("p1", "Security Check", "Audit boundaries.", "SECURITY", "agent_security", "QUEUED", 1)
+        val t2 = TaskEntity("p2", "QA Check", "Review margins.", "QA", "agent_qa", "QUEUED", 1)
+        val t3 = TaskEntity("p3", "Finance Check", "Audit ledger.", "FINANCE", "agent_finance", "QUEUED", 1)
+        listOf(t1, t2, t3).forEach { dao.upsertTask(it) }
+
+        val count = engine.dispatchQueuedTasks(maxConcurrency = 4, monthlySpendLimitUsd = 0.0)
+        advanceUntilIdle()
+        assertEquals(3, count)
+        assertEquals("COMPLETED", dao.getTaskByIdOnce("p1")?.status)
+        assertEquals("COMPLETED", dao.getTaskByIdOnce("p2")?.status)
+        assertEquals("COMPLETED", dao.getTaskByIdOnce("p3")?.status)
+    }
+
+    @Test
+    fun `policy engine enforces Tier A B C classification, $0 default limit, Type C approval block, and append-only audit log`() = runTest(testDispatcher) {
+        assertEquals(0.0, CompliancePolicyEngine.DEFAULT_SPENDING_LIMIT_USD, 0.0001)
+        assertEquals(0.0, AetherSettings().monthlySpendLimitUsd, 0.0001)
+
+        val tierA = CompliancePolicyEngine.evaluateAction("Research open-source Kotlin tools")
+        assertEquals(PolicyTier.A_SAFE_AUTONOMOUS, tierA.tier)
+        assertEquals(PolicyVerdict.ALLOWED, tierA.verdict)
+
+        val tierB = CompliancePolicyEngine.evaluateAction("Publish product listing on Gumroad")
+        assertEquals(PolicyTier.B_CONTROLLED, tierB.tier)
+        assertEquals(PolicyVerdict.REQUIRES_HUMAN_APPROVAL, tierB.verdict)
+
+        val tierC = CompliancePolicyEngine.evaluateAction("Withdraw balance via Payoneer", estimatedCostUsd = 0.0)
+        assertEquals(PolicyTier.C_FINANCIAL_IRREVERSIBLE, tierC.tier)
+        assertEquals(PolicyVerdict.REQUIRES_HUMAN_APPROVAL, tierC.verdict)
+
+        val overZeroCap = CompliancePolicyEngine.evaluateAction("Run paid inference", estimatedCostUsd = 1.0, approvedSpendLimitUsd = 0.0)
+        assertEquals(PolicyVerdict.BLOCKED_POLICY_VIOLATION, overZeroCap.verdict)
+
+        val mainPushBlocked = CompliancePolicyEngine.evaluateAction("Push directly to main branch")
+        assertEquals(PolicyVerdict.BLOCKED_POLICY_VIOLATION, mainPushBlocked.verdict)
+
+        // Verify CeoOrchestratorEngine blocks Type C task without explicit approval, and allows once approved
+        val dao = InMemoryAetherDao()
+        CompanyBootstrapSeeder.seedOrMigrate(dao)
+        val engine = CeoOrchestratorEngine(
+            dao = dao,
+            aiRepository = StubOfflineAiRepository(),
+            researchClient = OpenSourceResearchClient(ioDispatcher = testDispatcher),
+            vault = KeystoreVault(RuntimeEnvironment.getApplication()),
+            dispatcher = testDispatcher
+        )
+        val payoutTask = TaskEntity(
+            id = "t_withdraw_1",
+            title = "Withdraw payout to bank",
+            description = "Initiate Payoneer withdrawal",
+            department = "FINANCE",
+            assignedAgentId = "agent_finance",
+            status = "QUEUED",
+            priority = 1
+        )
+        val gatedResult = engine.executeTaskWithVerification(payoutTask, allowFailover = true, prioritizeFree = true, monthlySpendLimitUsd = 0.0)
+        assertEquals("AWAITING_APPROVAL", gatedResult.status)
+        assertTrue(dao.approvalsList.any { it.id == "apr_t_withdraw_1" && it.status == "PENDING" })
+
+        // Append-only audit log prevents overwrite on duplicate ID
+        val originalLog = AuditLogEntity("audit_immutable_1", "Actor1", "ACTION_1", "Target", "ALLOWED", "Original immutable entry")
+        dao.insertAuditLog(originalLog)
+        dao.insertAuditLog(originalLog.copy(details = "Tampered entry"))
+        assertEquals("Original immutable entry", dao.getAuditLogsOnce().first { it.id == "audit_immutable_1" }.details)
+    }
+
+    @Test
+    fun `emergency kill switch stops running parallel tasks under 5 seconds`() = runTest(testDispatcher) {
+        val dao = InMemoryAetherDao()
+        CompanyBootstrapSeeder.seedOrMigrate(dao)
+        val slowAi = object : AiRepository {
+            override suspend fun complete(
+                systemPrompt: String,
+                userPrompt: String,
+                preferredProvider: String?,
+                preferredModel: String?,
+                allowFailover: Boolean,
+                prioritizeFree: Boolean,
+                complexity: TaskComplexity,
+                agentName: String,
+                monthlySpendLimitUsd: Double,
+                emergencyStopActive: Boolean,
+                otlpEndpoint: String
+            ): AiCompletionResult {
+                kotlinx.coroutines.delay(15_000L)
+                return AiCompletionResult.LiveSuccess("should not finish", "Stub", "stub", 1L, 0, 0, 0.0)
+            }
+
+            override suspend fun testSlot(slot: ApiSlotEntity): ProviderTestResult =
+                ProviderTestResult(true, "ONLINE", 1L, "ok")
+        }
+        val engine = CeoOrchestratorEngine(
+            dao = dao,
+            aiRepository = slowAi,
+            researchClient = OpenSourceResearchClient(ioDispatcher = testDispatcher),
+            vault = KeystoreVault(RuntimeEnvironment.getApplication()),
+            dispatcher = testDispatcher
+        )
+        val slowTask = TaskEntity(
+            id = "t_slow_1",
+            title = "Long Engineering Spec",
+            description = "Generate spec.",
+            department = "ENGINEERING",
+            assignedAgentId = "agent_engineering",
+            status = "QUEUED",
+            priority = 1
+        )
+        dao.upsertTask(slowTask)
+
+        val dispatchDeferred = async {
+            engine.dispatchQueuedTasks(maxConcurrency = 4, monthlySpendLimitUsd = 0.0)
+        }
+        testDispatcher.scheduler.advanceTimeBy(100L)
+        testDispatcher.scheduler.runCurrent()
+
+        val startMs = System.currentTimeMillis()
+        val pausedCount = engine.triggerEmergencyStop("Operator Kill-Switch Test")
+        val dispatchResult = dispatchDeferred.await()
+        val elapsedMs = System.currentTimeMillis() - startMs
+
+        assertTrue("Kill switch took ${elapsedMs}ms (>= 5000ms)", elapsedMs < 5000L)
+        assertEquals(0, dispatchResult)
+        assertTrue(pausedCount >= 1)
+        assertEquals("PAUSED", dao.getTaskByIdOnce("t_slow_1")?.status)
+        assertTrue(dao.getAuditLogsOnce().any { it.action == "EMERGENCY_STOP_TRIGGERED" })
+    }
+
+    @Test
+    fun `urdu language rules enforce RTL detection, $0 empty state default, and forbid markdown tables`() {
+        assertTrue(CeoLanguageFormatter.containsUrduScript("آج کا کاروباری خلاصہ"))
+        assertFalse(CeoLanguageFormatter.containsUrduScript("Aaj ka karobari khulasa"))
+
+        val instruction = CeoLanguageFormatter.buildSystemLanguageInstruction(CeoLanguage.URDU)
+        assertTrue(instruction.contains("markdown tables", ignoreCase = true))
+        assertTrue(instruction.contains("HTML tags"))
+        assertEquals(0.0, AetherSettings().monthlySpendLimitUsd, 0.0001)
+        assertFalse(AetherSettings().autonomousModeEnabled)
+        assertNotNull(io.noties.markwon.Markwon.create(RuntimeEnvironment.getApplication()))
+    }
+
+    @Test
+    fun `github pat storage is encrypted in keystore and never leaked in logs or prompt firewall`() {
+        val context = RuntimeEnvironment.getApplication()
+        val vault = KeystoreVault(context)
+        val pat = "github_pat_11AEXTRASECRETTOKENFORAETHERCI99999"
+        vault.saveSecret(GitHubAutonomousClient.GITHUB_PAT_ALIAS, pat)
+
+        val retrieved = vault.getSecret(GitHubAutonomousClient.GITHUB_PAT_ALIAS)
+        assertEquals(pat, retrieved)
+
+        val preview = vault.maskedPreview(GitHubAutonomousClient.GITHUB_PAT_ALIAS)
+        assertTrue(preview.startsWith("github_pat_"))
+        assertTrue(preview.contains("••••"))
+        assertFalse(preview.contains("EXTRASECRET"))
+
+        // Legacy ghp_ token
+        val legacyPat = "ghp_LegacySuperSecretToken1234567890"
+        vault.saveSecret("github_pat_legacy", legacyPat)
+        val legacyPreview = vault.maskedPreview("github_pat_legacy")
+        assertTrue(legacyPreview.startsWith("ghp_"))
+        assertTrue(legacyPreview.contains("••••"))
+        assertFalse(legacyPreview.contains("SuperSecret"))
+
+        // PromptInjectionFirewall redactSecrets
+        val logLine = "Connecting to GitHub using token $pat and fallback $legacyPat"
+        val redacted = PromptInjectionFirewall.redactSecrets(logLine)
+        assertFalse(redacted.contains("github_pat_11AEXTRASECRET"))
+        assertFalse(redacted.contains("ghp_LegacySuperSecret"))
+        assertTrue(redacted.contains("[REDACTED_SECRET]"))
+    }
+
+    @Test
+    fun `github token verify on save shows repo name and permissions on success and clear urdu error on failure`() = runTest(testDispatcher) {
+        val context = RuntimeEnvironment.getApplication()
+        val vault = KeystoreVault(context)
+        val dao = InMemoryAetherDao()
+        val secretPat = "github_pat_verify_secret_token_987654"
+
+        // 1. Missing token returns clear Urdu error
+        vault.deleteSecret(GitHubAutonomousClient.GITHUB_PAT_ALIAS)
+        val noTokenClient = GitHubAutonomousClient(
+            dao = dao,
+            vault = vault,
+            ioDispatcher = testDispatcher,
+            httpClient = OkHttpClient()
+        )
+        val missingRes = noTokenClient.verifyTokenAndPermissions("Ashfaq61/Ather-online-earning-", CeoLanguage.URDU)
+        assertEquals(GitHubCallStatus.PAT_NOT_CONFIGURED, missingRes.status)
+        assertTrue(missingRes.message.contains("GitHub ٹوکن موجود نہیں"))
+        assertTrue(dao.getAuditLogsOnce().any { it.action == "GITHUB_TOKEN_VERIFY_FAILED" })
+
+        // 2. Unauthorized (401) returns clear Urdu error even if UI language is English
+        vault.saveSecret(GitHubAutonomousClient.GITHUB_PAT_ALIAS, secretPat)
+        val unauthorizedHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                buildJsonResponse(chain.request(), 401, """{"message":"Bad credentials"}""")
+            }
+            .build()
+        val unauthClient = GitHubAutonomousClient(dao = dao, vault = vault, ioDispatcher = testDispatcher, httpClient = unauthorizedHttp)
+        val unauthRes = unauthClient.verifyTokenAndPermissions("Ashfaq61/Ather-online-earning-", CeoLanguage.ENGLISH)
+        assertEquals(GitHubCallStatus.UNAUTHORIZED, unauthRes.status)
+        assertTrue("Expected clear Urdu error on 401: ${unauthRes.message}", unauthRes.message.contains("GitHub ٹوکن مسترد ہو گیا"))
+        assertFalse(unauthRes.message.contains(secretPat))
+
+        // 3. Not found (404) returns clear Urdu error
+        val notFoundHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                buildJsonResponse(chain.request(), 404, """{"message":"Not Found"}""")
+            }
+            .build()
+        val notFoundClient = GitHubAutonomousClient(dao = dao, vault = vault, ioDispatcher = testDispatcher, httpClient = notFoundHttp)
+        val notFoundRes = notFoundClient.verifyTokenAndPermissions("Ashfaq61/Ather-online-earning-", CeoLanguage.URDU)
+        assertEquals(GitHubCallStatus.NOT_FOUND, notFoundRes.status)
+        assertTrue("Expected clear Urdu error on 404: ${notFoundRes.message}", notFoundRes.message.contains("ریپوزٹری"))
+
+        // 4. Success (200) shows repo name and granted permissions and logs audit event without secret
+        val okHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                buildJsonResponse(
+                    chain.request(), 200,
+                    """{
+                        "id": 123456,
+                        "name": "Ather-online-earning-",
+                        "full_name": "Ashfaq61/Ather-online-earning-",
+                        "default_branch": "main",
+                        "permissions": { "admin": false, "maintain": true, "push": true, "triage": true, "pull": true }
+                    }"""
+                )
+            }
+            .build()
+        val okClient = GitHubAutonomousClient(dao = dao, vault = vault, ioDispatcher = testDispatcher, httpClient = okHttp)
+        val okRes = okClient.verifyTokenAndPermissions("Ashfaq61/Ather-online-earning-", CeoLanguage.URDU)
+        assertEquals(GitHubCallStatus.OK, okRes.status)
+        assertEquals("Ashfaq61/Ather-online-earning-", okRes.fullName)
+        assertTrue(okRes.grantedPermissionsSummary.contains("push"))
+        assertTrue(okRes.grantedPermissionsSummary.contains("pull"))
+        assertTrue(okRes.message.contains("Ashfaq61/Ather-online-earning-"))
+        assertTrue(dao.getAuditLogsOnce().any { it.action == "GITHUB_TOKEN_VERIFIED" })
+        assertTrue(dao.getAuditLogsOnce().none { it.details.contains(secretPat) })
+    }
+
+    @Test
+    fun `github autonomous client handles read file, branch, commits, same-branch fix, PR open and list, workflow dispatch, run polling, and failure logs or annotations`() = runTest(testDispatcher) {
+        val context = RuntimeEnvironment.getApplication()
+        val vault = KeystoreVault(context)
+        val dao = InMemoryAetherDao()
+        val secretPat = "github_pat_validmocktoken12345"
+        vault.saveSecret(GitHubAutonomousClient.GITHUB_PAT_ALIAS, secretPat)
+
+        val sourceText = "package com.example\nfun buildCheck() = true\n"
+        val encodedSource = Base64.getEncoder().encodeToString(sourceText.toByteArray(Charsets.UTF_8))
+        val commitCalls = mutableListOf<String>()
+        val branchCreateCount = AtomicInteger(0)
+
+        val mockClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val path = req.url.encodedPath
+                val method = req.method
+                when {
+                    method == "GET" && path.endsWith("/repos/Ashfaq61/Ather-online-earning-") -> {
+                        buildJsonResponse(
+                            req, 200,
+                            """{
+                                "id": 123456,
+                                "name": "Ather-online-earning-",
+                                "full_name": "Ashfaq61/Ather-online-earning-",
+                                "default_branch": "main",
+                                "permissions": { "admin": false, "maintain": true, "push": true, "triage": true, "pull": true }
+                            }"""
+                        )
+                    }
+                    method == "GET" && path.contains("/git/ref/heads/main") -> {
+                        buildJsonResponse(
+                            req, 200,
+                            """{
+                                "ref": "refs/heads/main",
+                                "object": { "sha": "1111222233334444555566667777888899990000", "type": "commit" }
+                            }"""
+                        )
+                    }
+                    method == "POST" && path.contains("/git/refs") -> {
+                        branchCreateCount.incrementAndGet()
+                        buildJsonResponse(
+                            req, 201,
+                            """{
+                                "ref": "refs/heads/ceo/fix-ci-lint",
+                                "object": { "sha": "1111222233334444555566667777888899990000", "type": "commit" }
+                            }"""
+                        )
+                    }
+                    method == "GET" && path.contains("/contents/") -> {
+                        buildJsonResponse(
+                            req, 200,
+                            """{
+                                "name": "build.gradle.kts",
+                                "path": "app/build.gradle.kts",
+                                "sha": "oldfilesha12345",
+                                "encoding": "base64",
+                                "content": "$encodedSource",
+                                "size": ${sourceText.length}
+                            }"""
+                        )
+                    }
+                    method == "PUT" && path.contains("/contents/") -> {
+                        val idx = commitCalls.size + 1
+                        commitCalls.add(path)
+                        buildJsonResponse(
+                            req, 200,
+                            """{
+                                "content": { "path": "app/build.gradle.kts", "sha": "newfilesha$idx" },
+                                "commit": { "sha": "commitsha9999$idx", "html_url": "https://github.com/Ashfaq61/Ather-online-earning-/commit/commitsha9999$idx" }
+                            }"""
+                        )
+                    }
+                    method == "POST" && path.endsWith("/pulls") -> {
+                        buildJsonResponse(
+                            req, 201,
+                            """{
+                                "id": 991,
+                                "number": 12,
+                                "title": "Fix CI Lint Configuration",
+                                "state": "open",
+                                "html_url": "https://github.com/Ashfaq61/Ather-online-earning-/pull/12",
+                                "head": { "ref": "ceo/fix-ci-lint", "sha": "commitsha99991" },
+                                "base": { "ref": "main" }
+                            }"""
+                        )
+                    }
+                    method == "GET" && path.endsWith("/pulls") -> {
+                        buildJsonResponse(
+                            req, 200,
+                            """[
+                                {
+                                    "id": 991,
+                                    "number": 12,
+                                    "title": "Fix CI Lint Configuration",
+                                    "state": "open",
+                                    "html_url": "https://github.com/Ashfaq61/Ather-online-earning-/pull/12",
+                                    "head": { "ref": "ceo/fix-ci-lint", "sha": "commitsha99991" },
+                                    "base": { "ref": "main" }
+                                }
+                            ]"""
+                        )
+                    }
+                    method == "POST" && path.contains("/actions/workflows/") -> {
+                        buildJsonResponse(req, 204, "")
+                    }
+                    method == "GET" && path.endsWith("/actions/runs") -> {
+                        buildJsonResponse(
+                            req, 200,
+                            """{
+                                "total_count": 2,
+                                "workflow_runs": [
+                                    {
+                                        "id": 8801,
+                                        "name": "Android Build & Test CI",
+                                        "head_branch": "main",
+                                        "head_sha": "1111222233334444555566667777888899990000",
+                                        "status": "completed",
+                                        "conclusion": "success",
+                                        "html_url": "https://github.com/Ashfaq61/Ather-online-earning-/actions/runs/8801",
+                                        "created_at": "2026-12-05T10:00:00Z"
+                                    },
+                                    {
+                                        "id": 8802,
+                                        "name": "Android Build & Test CI",
+                                        "head_branch": "ceo/fix-ci-lint",
+                                        "head_sha": "commitsha99991",
+                                        "status": "completed",
+                                        "conclusion": "failure",
+                                        "html_url": "https://github.com/Ashfaq61/Ather-online-earning-/actions/runs/8802",
+                                        "created_at": "2026-12-05T10:05:00Z"
+                                    }
+                                ]
+                            }"""
+                        )
+                    }
+                    method == "GET" && path.endsWith("/actions/runs/8802/jobs") -> {
+                        buildJsonResponse(
+                            req, 200,
+                            """{
+                                "jobs": [
+                                    {
+                                        "id": 9001,
+                                        "name": "build-apk",
+                                        "status": "completed",
+                                        "conclusion": "failure",
+                                        "html_url": "https://github.com/Ashfaq61/Ather-online-earning-/actions/runs/8802/job/9001",
+                                        "steps": [
+                                            { "name": "Checkout", "status": "completed", "conclusion": "success", "number": 1 },
+                                            { "name": "Run Unit Tests", "status": "completed", "conclusion": "failure", "number": 2 }
+                                        ]
+                                    }
+                                ]
+                            }"""
+                        )
+                    }
+                    method == "GET" && path.endsWith("/check-runs/9001/annotations") -> {
+                        buildJsonResponse(
+                            req, 200,
+                            """[
+                                {
+                                    "path": "app/src/main/java/com/example/MainActivity.kt",
+                                    "start_line": 42,
+                                    "end_line": 42,
+                                    "annotation_level": "failure",
+                                    "message": "Unresolved reference: buildCheck",
+                                    "title": "Compilation failure"
+                                }
+                            ]"""
+                        )
+                    }
+                    method == "GET" && path.endsWith("/actions/runs/8802/logs") -> {
+                        Response.Builder()
+                            .request(req)
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body("FAILURE: Build failed with an exception.\n> Task :app:compileDebugKotlin FAILED".toResponseBody("text/plain".toMediaType()))
+                            .build()
+                    }
+                    else -> buildJsonResponse(req, 404, """{"message":"Not found"}""")
+                }
+            }
+            .build()
+
+        val githubClient = GitHubAutonomousClient(
+            dao = dao,
+            vault = vault,
+            ioDispatcher = testDispatcher,
+            httpClient = mockClient
+        )
+
+        // 1. Read repo file (inspect source)
+        val readRes = githubClient.readRepoFile("Ashfaq61/Ather-online-earning-", "app/build.gradle.kts", "main")
+        assertEquals(GitHubCallStatus.OK, readRes.status)
+        assertEquals(sourceText, readRes.decodedContent)
+        assertEquals("oldfilesha12345", readRes.sha)
+
+        // 2. Propose branch fix and open PR (creates branch, commits, opens PR)
+        val prRes = githubClient.proposeBranchFixAndPr(
+            ownerRepo = "Ashfaq61/Ather-online-earning-",
+            shortTaskName = "fix-ci-lint",
+            filePath = "app/build.gradle.kts",
+            updatedContent = "// updated gradle content",
+            commitMessage = "Fix lint dependencies",
+            prTitle = "Fix CI Lint Configuration",
+            prBody = "Automated fix proposed by AETHER CEO"
+        )
+        assertEquals(GitHubCallStatus.OK, prRes.status)
+        assertEquals(12, prRes.number)
+        assertEquals("ceo/fix-ci-lint", prRes.headBranch)
+        assertEquals(1, branchCreateCount.get())
+        assertTrue(dao.approvalsList.any { it.id == "apr_gh_pr_12" && it.status == "PENDING" })
+
+        // 3. List PRs
+        val prsRes = githubClient.listPullRequests("Ashfaq61/Ather-online-earning-", "open")
+        assertEquals(GitHubCallStatus.OK, prsRes.status)
+        assertEquals(1, prsRes.pullRequests.size)
+        assertEquals(12, prsRes.pullRequests.first().number)
+
+        // 4. Dispatch workflow
+        val dispatchRes = githubClient.dispatchWorkflow("Ashfaq61/Ather-online-earning-", "build-apk.yml", "ceo/fix-ci-lint")
+        assertEquals(GitHubCallStatus.OK, dispatchRes.status)
+        assertTrue(dispatchRes.dispatched)
+
+        // 5. Fetch workflow runs (polling)
+        val runsRes = githubClient.fetchWorkflowRuns("Ashfaq61/Ather-online-earning-")
+        assertEquals("Workflow runs failed: ${runsRes.message}", GitHubCallStatus.OK, runsRes.status)
+        assertTrue(dao.getGitHubCiRunsOnce().any { it.runId == 8801L && it.conclusion == "SUCCESS" })
+        assertTrue(dao.getGitHubCiRunsOnce().any { it.runId == 8802L && it.conclusion == "FAILURE" })
+
+        // 6. Read failure jobs, annotations, and logs
+        val failureSummary = githubClient.readRunFailureReport("Ashfaq61/Ather-online-earning-", 8802L, CeoLanguage.URDU)
+        assertEquals(GitHubCallStatus.OK, failureSummary.status)
+        assertTrue(failureSummary.failedJobs.any { it.contains("build-apk") && it.contains("Run Unit Tests") })
+        assertTrue(failureSummary.annotationsSummary.any { it.contains("MainActivity.kt:42") && it.contains("Unresolved reference") })
+        assertTrue(failureSummary.logExcerpt.contains("compileDebugKotlin FAILED"))
+        assertTrue(failureSummary.localizedSummary.contains("Run #8802 تجزیہ"))
+
+        // 7. Propose a follow-up fix as a new commit on the SAME branch (no new branch created)
+        val sameBranchFix = githubClient.proposeFixCommitOnSameBranch(
+            ownerRepo = "Ashfaq61/Ather-online-earning-",
+            existingBranch = "ceo/fix-ci-lint",
+            filePath = "app/build.gradle.kts",
+            updatedContent = "// follow-up fix for compileDebugKotlin",
+            commitMessage = "Fix unresolved reference on same branch"
+        )
+        assertEquals(GitHubCallStatus.OK, sameBranchFix.status)
+        assertEquals("commitsha99992", sameBranchFix.commitSha)
+        assertEquals(1, branchCreateCount.get())
+        assertEquals(2, commitCalls.size)
+
+        // 8. Every GitHub action is recorded in append-only audit_logs without leaking secret
+        val actions = dao.getAuditLogsOnce().map { it.action }.toSet()
+        assertTrue(actions.contains("GITHUB_FILE_READ"))
+        assertTrue(actions.contains("GITHUB_BRANCH_CREATED"))
+        assertTrue(actions.contains("GITHUB_FILE_COMMITTED"))
+        assertTrue(actions.contains("GITHUB_PR_OPENED"))
+        assertTrue(actions.contains("GITHUB_PRS_LISTED"))
+        assertTrue(actions.contains("GITHUB_WORKFLOW_DISPATCHED"))
+        assertTrue(actions.contains("GITHUB_WORKFLOWS_SYNCED"))
+        assertTrue(actions.contains("GITHUB_RUN_LOGS_READ"))
+        assertTrue(actions.contains("GITHUB_SAME_BRANCH_FIX_COMMITTED"))
+        assertTrue(dao.getAuditLogsOnce().none { it.details.contains(secretPat) })
+    }
+
+    @Test
+    fun `policy strictly blocks direct push to main, force-push, and PR merge without human approval`() = runTest(testDispatcher) {
+        val context = RuntimeEnvironment.getApplication()
+        val vault = KeystoreVault(context)
+        val dao = InMemoryAetherDao()
+        vault.saveSecret(GitHubAutonomousClient.GITHUB_PAT_ALIAS, "github_pat_mock")
+
+        val client = GitHubAutonomousClient(
+            dao = dao,
+            vault = vault,
+            ioDispatcher = testDispatcher,
+            httpClient = OkHttpClient()
+        )
+
+        // Direct commit/push to main is strictly blocked via proposeBranchFixAndPr
+        val mainBranchAttempt = client.proposeBranchFixAndPr(
+            ownerRepo = "Ashfaq61/Ather-online-earning-",
+            shortTaskName = "main",
+            filePath = "app/build.gradle.kts",
+            updatedContent = "malicious code",
+            commitMessage = "Direct push to main",
+            prTitle = "Force commit",
+            prBody = "Bypass PR flow"
+        )
+        assertEquals(GitHubCallStatus.POLICY_BLOCKED, mainBranchAttempt.status)
+        assertTrue(mainBranchAttempt.message.contains("strictly prohibited"))
+
+        // Direct commitFile to main is also strictly blocked
+        val directMainCommit = client.commitFile(
+            ownerRepo = "Ashfaq61/Ather-online-earning-",
+            branch = "main",
+            path = "app/build.gradle.kts",
+            content = "direct change",
+            commitMessage = "Direct commit to main"
+        )
+        assertEquals(GitHubCallStatus.POLICY_BLOCKED, directMainCommit.status)
+        assertTrue(dao.getAuditLogsOnce().any { it.action == "GITHUB_DIRECT_MAIN_COMMIT_BLOCKED" })
+
+        // Direct commit to master is also strictly blocked
+        val masterAttempt = client.proposeBranchFixAndPr(
+            ownerRepo = "Ashfaq61/Ather-online-earning-",
+            shortTaskName = "master",
+            filePath = "app/build.gradle.kts",
+            updatedContent = "malicious code",
+            commitMessage = "Direct push to master",
+            prTitle = "Force commit",
+            prBody = "Bypass PR flow"
+        )
+        assertEquals(GitHubCallStatus.POLICY_BLOCKED, masterAttempt.status)
+
+        // Force-push is strictly blocked in code
+        val forcePushResult = client.rejectForcePush("Ashfaq61/Ather-online-earning-", "ceo/fix-ci-lint")
+        assertEquals(GitHubCallStatus.POLICY_BLOCKED, forcePushResult.status)
+        assertTrue(forcePushResult.message.contains("force-push is strictly prohibited", ignoreCase = true))
+        val forceCommitResult = client.proposeFixCommitOnSameBranch(
+            ownerRepo = "Ashfaq61/Ather-online-earning-",
+            existingBranch = "ceo/fix-ci-lint",
+            filePath = "app/build.gradle.kts",
+            updatedContent = "force push attempt",
+            commitMessage = "Force push",
+            forcePush = true
+        )
+        assertEquals(GitHubCallStatus.POLICY_BLOCKED, forceCommitResult.status)
+        assertTrue(dao.getAuditLogsOnce().any { it.action == "GITHUB_FORCE_PUSH_BLOCKED" })
+
+        // Merge PR without human approval (approvalGranted = false) is strictly blocked
+        val unapprovedMerge = client.mergePullRequest(
+            ownerRepo = "Ashfaq61/Ather-online-earning-",
+            pullNumber = 12,
+            commitTitle = "Merge PR #12",
+            approvalGranted = false
+        )
+        assertEquals(GitHubCallStatus.POLICY_BLOCKED, unapprovedMerge.status)
+        assertTrue(unapprovedMerge.message.contains("approval", ignoreCase = true))
+        assertTrue(dao.getAuditLogsOnce().any { it.action == "GITHUB_MERGE_BLOCKED_APPROVAL" })
+
+        // Merge PR with approvalGranted = true invokes merge API
+        val mockMergeClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                if (req.method == "PUT" && req.url.encodedPath.contains("/pulls/12/merge")) {
+                    buildJsonResponse(req, 200, """{"sha":"mergedsha123","merged":true,"message":"Pull Request successfully merged"}""")
+                } else {
+                    buildJsonResponse(req, 404, "")
+                }
+            }
+            .build()
+        val approvedClient = GitHubAutonomousClient(
+            dao = dao,
+            vault = vault,
+            ioDispatcher = testDispatcher,
+            httpClient = mockMergeClient
+        )
+        val approvedMerge = approvedClient.mergePullRequest(
+            ownerRepo = "Ashfaq61/Ather-online-earning-",
+            pullNumber = 12,
+            commitTitle = "Merge PR #12",
+            approvalGranted = true
+        )
+        assertEquals(GitHubCallStatus.OK, approvedMerge.status)
+        assertTrue(dao.getAuditLogsOnce().any { it.action == "GITHUB_PR_MERGED" })
+    }
+
+    @Test
+    fun `signing fingerprint verifier validates matching fingerprints and catches mismatched SHA1, mismatched SHA256, wrong applicationId, and missing keystore`() = runTest(testDispatcher) {
+        val validSha1 = "0123456789ABCDEF0123456789ABCDEF01234567"
+        val validSha256 = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"
+        // Normalization handles lowercase, colons, spaces, and hyphens
+        val normalizedSha1 = SigningFingerprintVerifier.normalizeFingerprint("01:23:45:67:89:ab:cd:ef 01:23:45:67:89:AB:CD:EF-01:23:45:67")
+        assertEquals(validSha1, normalizedSha1)
+
+        val normalizedSha256 = SigningFingerprintVerifier.normalizeFingerprint("01:23:45:67:89:ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67:89:AB:CD:EF")
+        assertEquals(validSha256, normalizedSha256)
+        assertEquals("", SigningFingerprintVerifier.normalizeFingerprint("NOT_VALID_HEX"))
+
+        // Matching release info
+        val validReleaseInfo = ReleaseInfoMetadata(
+            applicationId = "com.aistudio.aetherai.qxrmvk",
+            versionName = "2.0.0",
+            versionCode = 2,
+            commitSha = "abcdef123456",
+            sha1Normalized = validSha1,
+            sha256Normalized = validSha256,
+            sha1Colon = SigningFingerprintVerifier.formatFingerprintWithColons(validSha1),
+            sha256Colon = SigningFingerprintVerifier.formatFingerprintWithColons(validSha256),
+            buildResult = "VERIFIED_SUCCESS",
+            verified = true,
+            workflowName = "CI",
+            runId = 100L,
+            generatedAt = "2026-12-05T10:00:00Z"
+        )
+
+        val dao = InMemoryAetherDao()
+        val installedMatch = InstalledApkInfo(
+            packageName = "com.aistudio.aetherai.qxrmvk",
+            versionName = "2.0.0",
+            versionCode = 2,
+            sha1 = SigningFingerprintVerifier.formatFingerprintWithColons(validSha1),
+            sha256 = SigningFingerprintVerifier.formatFingerprintWithColons(validSha256),
+            isDebuggable = false,
+            matchesLockedReleaseIdentity = true
+        )
+        val matchResult = SigningFingerprintVerifier.compareReleaseInfoWithRuntime(
+            dao = dao,
+            installed = installedMatch,
+            releaseInfo = validReleaseInfo,
+            language = CeoLanguage.URDU
+        )
+        assertEquals(FingerprintComparisonStatus.MATCH, matchResult.status)
+        assertFalse(matchResult.releaseBlocked)
+        assertTrue(matchResult.localizedWarning.contains("MATCH"))
+
+        // Mismatched SHA-1 (even when language=ENGLISH, clear Urdu warning is included)
+        val installedMismatchSha1 = installedMatch.copy(sha1 = "FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF:FF")
+        val mismatchSha1Result = SigningFingerprintVerifier.compareReleaseInfoWithRuntime(
+            dao = dao,
+            installed = installedMismatchSha1,
+            releaseInfo = validReleaseInfo,
+            language = CeoLanguage.ENGLISH
+        )
+        assertEquals(FingerprintComparisonStatus.MISMATCH, mismatchSha1Result.status)
+        assertTrue(mismatchSha1Result.releaseBlocked)
+        assertTrue(mismatchSha1Result.localizedWarning.contains("MISMATCH"))
+        assertTrue(mismatchSha1Result.localizedWarning.contains("انتباہ MISMATCH"))
+
+        // Mismatched SHA-256
+        val installedMismatchSha256 = installedMatch.copy(sha256 = "99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99:99")
+        val mismatchSha256Result = SigningFingerprintVerifier.compareReleaseInfoWithRuntime(
+            dao = dao,
+            installed = installedMismatchSha256,
+            releaseInfo = validReleaseInfo,
+            language = CeoLanguage.URDU
+        )
+        assertEquals(FingerprintComparisonStatus.MISMATCH, mismatchSha256Result.status)
+        assertTrue(mismatchSha256Result.releaseBlocked)
+        assertTrue(mismatchSha256Result.localizedWarning.contains("MISMATCH"))
+
+        // Mismatched Application ID
+        val installedMismatchAppId = installedMatch.copy(packageName = "com.wrong.app.id")
+        val mismatchAppIdResult = SigningFingerprintVerifier.compareReleaseInfoWithRuntime(
+            dao = dao,
+            installed = installedMismatchAppId,
+            releaseInfo = validReleaseInfo,
+            language = CeoLanguage.URDU
+        )
+        assertEquals(FingerprintComparisonStatus.MISMATCH, mismatchAppIdResult.status)
+        assertTrue(mismatchAppIdResult.releaseBlocked)
+
+        // CI Artifact Verification: matching passes; mismatched SHA-1, SHA-256, wrong applicationId, missing keystore, missing env each fail
+        val ciPass = SigningFingerprintVerifier.verifyCiBuildArtifacts(
+            keystorePresent = true,
+            signingEnvComplete = true,
+            expectedKeystoreSha1 = validSha1,
+            expectedKeystoreSha256 = validSha256,
+            apkSha1 = validSha1.lowercase(),
+            apkSha256 = SigningFingerprintVerifier.formatFingerprintWithColons(validSha256),
+            gradleApplicationId = "com.aistudio.aetherai.qxrmvk",
+            apkApplicationId = "com.aistudio.aetherai.qxrmvk"
+        )
+        assertTrue(ciPass.passed)
+
+        val ciFailSha1 = SigningFingerprintVerifier.verifyCiBuildArtifacts(
+            keystorePresent = true, signingEnvComplete = true,
+            expectedKeystoreSha1 = validSha1, expectedKeystoreSha256 = validSha256,
+            apkSha1 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", apkSha256 = validSha256,
+            gradleApplicationId = "com.aistudio.aetherai.qxrmvk", apkApplicationId = "com.aistudio.aetherai.qxrmvk"
+        )
+        assertFalse(ciFailSha1.passed)
+        assertTrue(ciFailSha1.failureReason.contains("SHA-1"))
+
+        val ciFailSha256 = SigningFingerprintVerifier.verifyCiBuildArtifacts(
+            keystorePresent = true, signingEnvComplete = true,
+            expectedKeystoreSha1 = validSha1, expectedKeystoreSha256 = validSha256,
+            apkSha1 = validSha1, apkSha256 = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+            gradleApplicationId = "com.aistudio.aetherai.qxrmvk", apkApplicationId = "com.aistudio.aetherai.qxrmvk"
+        )
+        assertFalse(ciFailSha256.passed)
+        assertTrue(ciFailSha256.failureReason.contains("SHA-256"))
+
+        val ciFailAppId = SigningFingerprintVerifier.verifyCiBuildArtifacts(
+            keystorePresent = true, signingEnvComplete = true,
+            expectedKeystoreSha1 = validSha1, expectedKeystoreSha256 = validSha256,
+            apkSha1 = validSha1, apkSha256 = validSha256,
+            gradleApplicationId = "com.aistudio.aetherai.qxrmvk", apkApplicationId = "com.wrong.app"
+        )
+        assertFalse(ciFailAppId.passed)
+        assertTrue(ciFailAppId.failureReason.contains("Application ID mismatch"))
+
+        val missingEnv = SigningFingerprintVerifier.verifyCiBuildArtifacts(
+            keystorePresent = true, signingEnvComplete = false,
+            expectedKeystoreSha1 = validSha1, expectedKeystoreSha256 = validSha256,
+            apkSha1 = validSha1, apkSha256 = validSha256,
+            gradleApplicationId = "com.aistudio.aetherai.qxrmvk", apkApplicationId = "com.aistudio.aetherai.qxrmvk"
+        )
+        assertFalse(missingEnv.passed)
+        assertTrue(missingEnv.failureReason.contains("KEYSTORE_PASSWORD"))
+
+        val missingKeystore = SigningFingerprintVerifier.verifyCiBuildArtifacts(
+            keystorePresent = false, signingEnvComplete = true,
+            expectedKeystoreSha1 = validSha1, expectedKeystoreSha256 = validSha256,
+            apkSha1 = validSha1, apkSha256 = validSha256,
+            gradleApplicationId = "com.aistudio.aetherai.qxrmvk", apkApplicationId = "com.aistudio.aetherai.qxrmvk"
+        )
+        assertFalse(missingKeystore.passed)
+        assertTrue(missingKeystore.failureReason.contains("keystore"))
+    }
+
+    @Test
+    fun `signing fingerprint verifier locks trusted identity in Room, raises security incident on change, and blocks release actions until approved`() = runTest(testDispatcher) {
+        val dao = InMemoryAetherDao()
+        val vault = KeystoreVault(RuntimeEnvironment.getApplication())
+        vault.saveSecret(GitHubAutonomousClient.GITHUB_PAT_ALIAS, "github_pat_mock")
+        val originalSha1 = "0123456789ABCDEF0123456789ABCDEF01234567"
+        val originalSha256 = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"
+
+        // First verified identity is registered as trusted
+        val firstCheck = SigningFingerprintVerifier.verifyAndRecordTrustedIdentity(
+            dao = dao,
+            applicationId = "com.aistudio.aetherai.qxrmvk",
+            sha1Raw = originalSha1,
+            sha256Raw = originalSha256,
+            language = CeoLanguage.URDU
+        )
+        assertNotNull(firstCheck)
+        assertFalse(firstCheck?.releaseBlocked ?: true)
+
+        val trustedStored = dao.getTrustedSigningIdentityOnce()
+        assertNotNull(trustedStored)
+        assertEquals(originalSha1, trustedStored?.sha1Normalized)
+        assertEquals(originalSha256, trustedStored?.sha256Normalized)
+        assertFalse(trustedStored?.releaseBlocked ?: true)
+
+        // Subsequent check with identical fingerprint passes cleanly
+        val secondCheck = SigningFingerprintVerifier.verifyAndRecordTrustedIdentity(
+            dao = dao,
+            applicationId = "com.aistudio.aetherai.qxrmvk",
+            sha1Raw = "01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67",
+            sha256Raw = "01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF",
+            language = CeoLanguage.URDU
+        )
+        assertNotNull(secondCheck)
+        assertFalse(secondCheck?.releaseBlocked ?: true)
+
+        // Unauthorized changed fingerprint triggers SECURITY incident, creates approval, and blocks release actions
+        val tamperedSha1 = "DEADBEEF00112233445566778899AABBCCDDEEFF"
+        val tamperedSha256 = "CAFEBABEBEEF00112233445566778899AABBCCDDEEFF00112233445566778899"
+        val tamperedCheck = SigningFingerprintVerifier.verifyAndRecordTrustedIdentity(
+            dao = dao,
+            applicationId = "com.aistudio.aetherai.qxrmvk",
+            sha1Raw = tamperedSha1,
+            sha256Raw = tamperedSha256,
+            language = CeoLanguage.URDU
+        )
+        assertNotNull(tamperedCheck)
+        assertTrue(tamperedCheck?.releaseBlocked == true)
+        val blockedTrusted = dao.getTrustedSigningIdentityOnce()
+        assertTrue(blockedTrusted?.releaseBlocked == true)
+        assertTrue(dao.getHealingIncidentsOnce().any { it.category == "SECURITY_SIGNING_MISMATCH" && it.severity == "CRITICAL" })
+        assertTrue(dao.getApprovalsOnce().any { it.id.startsWith("apr_trusted_fp_") && it.status == "PENDING" })
+        assertTrue(dao.getAuditLogsOnce().any { it.action == "TRUSTED_FINGERPRINT_MISMATCH" })
+
+        val mockOkHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                when {
+                    req.method == "POST" && req.url.encodedPath.contains("/dispatches") -> buildJsonResponse(req, 204, "")
+                    req.method == "PUT" && req.url.encodedPath.contains("/merge") -> buildJsonResponse(req, 200, """{"sha":"oksha","merged":true,"message":"merged"}""")
+                    else -> buildJsonResponse(req, 404, "")
+                }
+            }
+            .build()
+        val ghClient = GitHubAutonomousClient(dao = dao, vault = vault, ioDispatcher = testDispatcher, httpClient = mockOkHttp)
+        val blockedDispatch = ghClient.dispatchWorkflow("Ashfaq61/Ather-online-earning-", "build-apk.yml", "main")
+        assertEquals(GitHubCallStatus.POLICY_BLOCKED, blockedDispatch.status)
+        val blockedMerge = ghClient.mergePullRequest("Ashfaq61/Ather-online-earning-", 15, approvalGranted = true)
+        assertEquals(GitHubCallStatus.POLICY_BLOCKED, blockedMerge.status)
+
+        // Operator explicitly reviews and approves changed identity -> unblocks release actions & resolves alerts
+        val approved = SigningFingerprintVerifier.approveChangedTrustedFingerprint(
+            dao = dao,
+            newSha1Raw = tamperedSha1,
+            newSha256Raw = tamperedSha256
+        )
+        assertNotNull(approved)
+        assertFalse(approved?.releaseBlocked ?: true)
+        assertEquals(tamperedSha1, approved?.sha1Normalized)
+        assertTrue(dao.getApprovalsOnce().all { !it.id.startsWith("apr_trusted_fp_") || it.status == "APPROVED" })
+        assertTrue(dao.getHealingIncidentsOnce().all { !it.id.startsWith("inc_fp_") || it.status == "RESOLVED" })
+        assertTrue(dao.getAuditLogsOnce().any { it.action == "TRUSTED_FINGERPRINT_ROTATION_APPROVED" })
+
+        val unblockedDispatch = ghClient.dispatchWorkflow("Ashfaq61/Ather-online-earning-", "build-apk.yml", "main")
+        assertEquals(GitHubCallStatus.OK, unblockedDispatch.status)
+        val unblockedMerge = ghClient.mergePullRequest("Ashfaq61/Ather-online-earning-", 15, approvalGranted = true)
+        assertEquals(GitHubCallStatus.OK, unblockedMerge.status)
+    }
+
+    @Test
+    fun `release history Room CRUD and non-destructive migrations store verified Actions releases and ignore unverified runs`() = runTest(testDispatcher) {
+        val context = RuntimeEnvironment.getApplication()
+        val db = Room.inMemoryDatabaseBuilder(context, AetherDatabase::class.java)
+            .addMigrations(
+                AetherDatabase.MIGRATION_1_2,
+                AetherDatabase.MIGRATION_2_3,
+                AetherDatabase.MIGRATION_3_4,
+                AetherDatabase.MIGRATION_4_5,
+                AetherDatabase.MIGRATION_5_6,
+                AetherDatabase.MIGRATION_6_7
+            )
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val roomDao = db.dao()
+
+            // Create
+            val r1 = ReleaseHistoryEntity(
+                id = "rel_701_abc123",
+                runId = 701L,
+                versionName = "2.0",
+                versionCode = 2L,
+                releaseDateMs = 1765000000000L,
+                releaseDateIso = "2026-12-06T01:00:00Z",
+                commitSha = "abc123def456",
+                applicationId = "com.aistudio.aetherai.qxrmvk",
+                sha1 = "01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67",
+                sha256 = "01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF",
+                buildResult = "VERIFIED_SUCCESS",
+                artifactLink = "https://github.com/Ashfaq61/Ather-online-earning-/actions/runs/701",
+                fingerprintMatchesRuntime = true,
+                sourceJson = "{}"
+            )
+            roomDao.upsertReleaseHistory(r1)
+
+            // Read
+            val loadedList = roomDao.getReleaseHistoryOnce()
+            assertEquals(1, loadedList.size)
+            val byId = roomDao.getReleaseHistoryByIdOnce("rel_701_abc123")
+            assertNotNull(byId)
+            assertEquals("2.0", byId?.versionName)
+
+            // Update
+            roomDao.upsertReleaseHistory(r1.copy(versionName = "2.1", versionCode = 3L, buildResult = "VERIFIED_UPDATED"))
+            val updated = roomDao.getReleaseHistoryByIdOnce("rel_701_abc123")
+            assertEquals("2.1", updated?.versionName)
+            assertEquals(3L, updated?.versionCode)
+            assertEquals("VERIFIED_UPDATED", updated?.buildResult)
+
+            // Delete
+            roomDao.deleteReleaseHistory("rel_701_abc123")
+            assertTrue(roomDao.getReleaseHistoryOnce().isEmpty())
+
+            // Verify Actions release-info.json ZIP ingestion ignores verified=false and records verified=true
+            val vault = KeystoreVault(context)
+            vault.saveSecret(GitHubAutonomousClient.GITHUB_PAT_ALIAS, "github_pat_mock_rel")
+            val unverifiedJson = """{"applicationId":"com.aistudio.aetherai.qxrmvk","versionName":"2.0","versionCode":2,"commitSha":"bad001","sha1":"0123456789ABCDEF0123456789ABCDEF01234567","sha256":"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF","verified":false}"""
+            val verifiedJson = """{"applicationId":"com.aistudio.aetherai.qxrmvk","versionName":"2.2","versionCode":4,"commitSha":"good002","sha1":"0123456789ABCDEF0123456789ABCDEF01234567","sha256":"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF","buildResult":"VERIFIED_SUCCESS","verified":true,"workflowName":"Build & Verify AETHER AI APK","runId":702,"generatedAt":"2026-12-06T02:00:00Z"}"""
+
+            fun makeZipBytes(json: String): ByteArray {
+                val baos = java.io.ByteArrayOutputStream()
+                java.util.zip.ZipOutputStream(baos).use { zos ->
+                    zos.putNextEntry(java.util.zip.ZipEntry("release-info.json"))
+                    zos.write(json.toByteArray(Charsets.UTF_8))
+                    zos.closeEntry()
+                }
+                return baos.toByteArray()
+            }
+
+            val mockHttp = OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    val req = chain.request()
+                    val path = req.url.encodedPath
+                    when {
+                        path.endsWith("/actions/runs") -> buildJsonResponse(
+                            req, 200,
+                            """{"workflow_runs":[
+                                {"id":700,"name":"Build & Verify AETHER AI APK","status":"completed","conclusion":"success","html_url":"https://github.com/Ashfaq61/Ather-online-earning-/actions/runs/700"},
+                                {"id":702,"name":"Build & Verify AETHER AI APK","status":"completed","conclusion":"success","html_url":"https://github.com/Ashfaq61/Ather-online-earning-/actions/runs/702"}
+                            ]}"""
+                        )
+                        path.endsWith("/actions/runs/700/artifacts") -> buildJsonResponse(
+                            req, 200,
+                            """{"artifacts":[{"id":1,"name":"aether-ai-debug-apk","archive_download_url":"https://api.github.com/artifacts/700.zip","expired":false}]}"""
+                        )
+                        path.endsWith("/actions/runs/702/artifacts") -> buildJsonResponse(
+                            req, 200,
+                            """{"artifacts":[{"id":2,"name":"aether-ai-debug-apk","archive_download_url":"https://api.github.com/artifacts/702.zip","expired":false}]}"""
+                        )
+                        path.endsWith("/artifacts/700.zip") -> Response.Builder()
+                            .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                            .body(makeZipBytes(unverifiedJson).toResponseBody("application/zip".toMediaType()))
+                            .build()
+                        path.endsWith("/artifacts/702.zip") -> Response.Builder()
+                            .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                            .body(makeZipBytes(verifiedJson).toResponseBody("application/zip".toMediaType()))
+                            .build()
+                        else -> buildJsonResponse(req, 404, """{"message":"Not found"}""")
+                    }
+                }
+                .build()
+
+            val ghClient = GitHubAutonomousClient(dao = roomDao, vault = vault, ioDispatcher = testDispatcher, httpClient = mockHttp)
+            val fetched = ghClient.fetchLatestVerifiedReleaseInfo("Ashfaq61/Ather-online-earning-")
+            assertEquals(GitHubCallStatus.OK, fetched.status)
+            assertEquals(702L, fetched.metadata?.runId)
+            assertEquals("good002", fetched.metadata?.commitSha)
+
+            val installedMock = InstalledApkInfo(
+                packageName = "com.aistudio.aetherai.qxrmvk",
+                versionCode = 4L,
+                versionName = "2.2",
+                sha1 = "01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67",
+                sha256 = "01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF",
+                isDebuggable = true,
+                matchesLockedReleaseIdentity = false
+            )
+            val comparison = SigningFingerprintVerifier.compareReleaseInfoWithRuntime(
+                dao = roomDao,
+                installed = installedMock,
+                releaseInfo = fetched.metadata!!,
+                language = CeoLanguage.URDU
+            )
+            assertEquals(FingerprintComparisonStatus.MATCH, comparison.status)
+            assertEquals(1, roomDao.getReleaseHistoryOnce().size)
+            assertEquals("good002", roomDao.getReleaseHistoryOnce().first().commitSha)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `tool registry manager enforces versioned CRUD, PR-only registration, CI sandbox verification, and allowed OSS licenses`() = runTest(testDispatcher) {
+        val dao = InMemoryAetherDao()
+        val manager = ToolRegistryManager(dao)
+
+        // License check rejection
+        val badLicense = manager.registerOrUpgradeToolViaPr(
+            id = null,
+            name = "proprietary-parser",
+            category = "AUTOMATION",
+            version = "1.0.0",
+            sourceUrl = "https://github.com/test/parser",
+            licenseName = "COMMERCIAL_RESTRICTED",
+            permissions = listOf("READ_WEB"),
+            dependencies = listOf("gson:2.10"),
+            securityReviewNote = "Audited code",
+            prUrlOrBranch = "ceo/parser",
+            ciSandboxRunId = 101L,
+            testsPassedInCi = true,
+            description = "Parser"
+        )
+        assertFalse(badLicense.accepted)
+        assertTrue(badLicense.message.contains("failed OSS compatibility check"))
+
+        // PR / CI sandbox run ID check rejection
+        val missingPr = manager.registerOrUpgradeToolViaPr(
+            id = null,
+            name = "crawler-tool",
+            category = "AUTOMATION",
+            version = "1.0.0",
+            sourceUrl = "https://github.com/test/crawler",
+            licenseName = "MIT",
+            permissions = listOf("READ_WEB"),
+            dependencies = listOf("jsoup:1.17"),
+            securityReviewNote = "Audited code",
+            prUrlOrBranch = "",
+            ciSandboxRunId = 0L,
+            testsPassedInCi = true,
+            description = "Crawler"
+        )
+        assertFalse(missingPr.accepted)
+        assertTrue(missingPr.message.contains("Pull Request"))
+
+        // Tests failed in CI sandbox check rejection
+        val failedTests = manager.registerOrUpgradeToolViaPr(
+            id = null,
+            name = "crawler-tool",
+            category = "AUTOMATION",
+            version = "1.0.0",
+            sourceUrl = "https://github.com/test/crawler",
+            licenseName = "MIT",
+            permissions = listOf("READ_WEB"),
+            dependencies = listOf("jsoup:1.17"),
+            securityReviewNote = "Audited code",
+            prUrlOrBranch = "ceo/crawler-tool",
+            ciSandboxRunId = 101L,
+            testsPassedInCi = false,
+            description = "Crawler"
+        )
+        assertFalse(failedTests.accepted)
+        assertTrue(failedTests.message.contains("CI sandbox job"))
+
+        // Valid registration passes and creates version history + audit log
+        val validReg = manager.registerOrUpgradeToolViaPr(
+            id = null,
+            name = "crawler-extractor",
+            category = "AUTOMATION",
+            version = "1.0.0",
+            sourceUrl = "https://github.com/Ashfaq61/crawler-extractor",
+            licenseName = "Apache-2.0",
+            permissions = listOf("NETWORK_READ", "PARSE_HTML"),
+            dependencies = listOf("jsoup:1.17.2"),
+            securityReviewNote = "Code reviewed: no dynamic eval, no hardcoded keys, least-privilege network read only.",
+            prUrlOrBranch = "ceo/tool-crawler-extractor",
+            ciSandboxRunId = 205L,
+            testsPassedInCi = true,
+            description = "HTML content extraction tool verified in isolated CI sandbox job."
+        )
+        assertTrue(validReg.accepted)
+        val createdTool = validReg.tool
+        assertNotNull(createdTool)
+        assertEquals("1.0.0", createdTool?.version)
+        assertEquals("HEALTHY", createdTool?.healthStatus)
+
+        // Version history record created
+        val historyV1 = dao.getToolVersionHistoryOnce(createdTool!!.id)
+        assertEquals(1, historyV1.size)
+        assertEquals("1.0.0", historyV1.first().version)
+        assertEquals("ceo/tool-crawler-extractor", historyV1.first().prBranch)
+
+        // Upgrade tool to 1.1.0 via new PR
+        val upgradeReg = manager.registerOrUpgradeToolViaPr(
+            id = createdTool.id,
+            name = "crawler-extractor",
+            category = "AUTOMATION",
+            version = "1.1.0",
+            sourceUrl = "https://github.com/Ashfaq61/crawler-extractor",
+            licenseName = "Apache-2.0",
+            permissions = listOf("NETWORK_READ", "PARSE_HTML"),
+            dependencies = listOf("jsoup:1.18.0"),
+            securityReviewNote = "Updated dependencies for security patch.",
+            prUrlOrBranch = "ceo/upgrade-crawler-1.1.0",
+            ciSandboxRunId = 208L,
+            testsPassedInCi = true,
+            description = "Updated HTML content extraction tool."
+        )
+        assertTrue(upgradeReg.accepted)
+        val updatedTool = dao.getToolsOnce().first { it.id == createdTool.id }
+        assertEquals("1.1.0", updatedTool.version)
+
+        val historyV2 = dao.getToolVersionHistoryOnce(createdTool.id)
+        assertEquals(2, historyV2.size)
+
+        // Health check update
+        val degraded = manager.recordHealthCheck(createdTool.id, false, "Timeout connecting to target")
+        assertEquals("DEGRADED", degraded?.healthStatus)
+
+        // Delete tool
+        manager.deleteTool(createdTool.id)
+        assertTrue(dao.getToolsOnce().none { it.id == createdTool.id })
+    }
+
+    @Test
+    fun `tool registry Room CRUD, non-destructive migration, version history preservation, and rejection of missing license or security note`() = runTest(testDispatcher) {
+        val context = RuntimeEnvironment.getApplication()
+        val db = Room.inMemoryDatabaseBuilder(context, AetherDatabase::class.java)
+            .addMigrations(
+                AetherDatabase.MIGRATION_1_2,
+                AetherDatabase.MIGRATION_2_3,
+                AetherDatabase.MIGRATION_3_4,
+                AetherDatabase.MIGRATION_4_5,
+                AetherDatabase.MIGRATION_5_6,
+                AetherDatabase.MIGRATION_6_7
+            )
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val roomDao = db.dao()
+            val manager = ToolRegistryManager(roomDao)
+
+            // 1. Rejection: missing / unknown license
+            val emptyLicense = manager.registerOrUpgradeToolViaPr(
+                id = null,
+                name = "price-monitor",
+                category = "AUTOMATION",
+                version = "1.0.0",
+                sourceUrl = "https://github.com/Ashfaq61/price-monitor",
+                licenseName = "",
+                permissions = listOf("NETWORK_READ"),
+                dependencies = listOf("okhttp:4.12.0"),
+                securityReviewNote = "Reviewed dependencies and read-only network scope.",
+                prUrlOrBranch = "ceo/tool-price-monitor",
+                ciSandboxRunId = 400L,
+                testsPassedInCi = true,
+                description = "Monitor public catalog prices"
+            )
+            assertFalse(emptyLicense.accepted)
+            assertTrue(emptyLicense.message.contains("License"))
+
+            // 2. Rejection: missing / short security review note
+            val missingSecurityNote = manager.registerOrUpgradeToolViaPr(
+                id = null,
+                name = "price-monitor",
+                category = "AUTOMATION",
+                version = "1.0.0",
+                sourceUrl = "https://github.com/Ashfaq61/price-monitor",
+                licenseName = "MIT",
+                permissions = listOf("NETWORK_READ"),
+                dependencies = listOf("okhttp:4.12.0"),
+                securityReviewNote = "   ",
+                prUrlOrBranch = "ceo/tool-price-monitor",
+                ciSandboxRunId = 400L,
+                testsPassedInCi = true,
+                description = "Monitor public catalog prices"
+            )
+            assertFalse(missingSecurityNote.accepted)
+            assertTrue(missingSecurityNote.message.contains("Security review note"))
+
+            // 3. Rejection: direct main branch instead of PR
+            val mainBranchAttempt = manager.registerOrUpgradeToolViaPr(
+                id = null,
+                name = "price-monitor",
+                category = "AUTOMATION",
+                version = "1.0.0",
+                sourceUrl = "https://github.com/Ashfaq61/price-monitor",
+                licenseName = "MIT",
+                permissions = listOf("NETWORK_READ"),
+                dependencies = listOf("okhttp:4.12.0"),
+                securityReviewNote = "Reviewed dependencies and read-only network scope.",
+                prUrlOrBranch = "main",
+                ciSandboxRunId = 400L,
+                testsPassedInCi = true,
+                description = "Monitor public catalog prices"
+            )
+            assertFalse(mainBranchAttempt.accepted)
+            assertTrue(mainBranchAttempt.message.contains("Pull Request"))
+
+            // 4. Rejection: CI sandbox job missing / not executed (ciSandboxRunId = 0)
+            val noCiSandbox = manager.registerOrUpgradeToolViaPr(
+                id = null,
+                name = "price-monitor",
+                category = "AUTOMATION",
+                version = "1.0.0",
+                sourceUrl = "https://github.com/Ashfaq61/price-monitor",
+                licenseName = "MIT",
+                permissions = listOf("NETWORK_READ"),
+                dependencies = listOf("okhttp:4.12.0"),
+                securityReviewNote = "Reviewed dependencies and read-only network scope.",
+                prUrlOrBranch = "ceo/tool-price-monitor",
+                ciSandboxRunId = 0L,
+                testsPassedInCi = true,
+                description = "Monitor public catalog prices"
+            )
+            assertFalse(noCiSandbox.accepted)
+            assertTrue(noCiSandbox.message.contains("CI sandbox job"))
+            assertTrue(roomDao.getToolsOnce().isEmpty())
+
+            // 4b. Rejection: denied unsafe permission
+            val badPerm = manager.registerOrUpgradeToolViaPr(
+                id = null,
+                name = "price-monitor",
+                category = "RESEARCH",
+                version = "1.0.0",
+                sourceUrl = "https://github.com/Ashfaq61/price-monitor",
+                licenseName = "MIT",
+                permissions = listOf("NETWORK_READ", "EXPORT_SECRETS"),
+                dependencies = listOf("okhttp:4.12.0"),
+                securityReviewNote = "Reviewed dependencies and read-only network scope.",
+                prUrlOrBranch = "ceo/tool-price-monitor",
+                ciSandboxRunId = 400L,
+                testsPassedInCi = true,
+                description = "Monitor public catalog prices"
+            )
+            assertFalse(badPerm.accepted)
+            assertTrue(badPerm.message.contains("permission", ignoreCase = true))
+
+            // 5. Create via valid PR + CI sandbox + MIT license + security note
+            val v1 = manager.registerOrUpgradeToolViaPr(
+                id = null,
+                name = "price-monitor",
+                category = "RESEARCH",
+                version = "1.0.0",
+                sourceUrl = "https://github.com/Ashfaq61/price-monitor",
+                licenseName = "MIT",
+                permissions = listOf("NETWORK_READ", "PARSE_HTML"),
+                dependencies = listOf("okhttp:4.12.0", "moshi:1.15.1"),
+                securityReviewNote = "Isolated CI sandbox run verified: no filesystem write, no secrets access.",
+                prUrlOrBranch = "https://github.com/Ashfaq61/Ather-online-earning-/pull/44",
+                ciSandboxRunId = 401L,
+                testsPassedInCi = true,
+                description = "Verified catalog monitor running in CI sandbox only."
+            )
+            assertTrue(v1.message, v1.accepted)
+            val created = v1.tool!!
+            assertTrue(created.compatibilityNote.contains("CI Sandbox Only"))
+            assertTrue(created.compatibilityNote.contains("never executed on-device"))
+            assertTrue(created.lastCheckedAt > 0L)
+
+            // 6. Read via Room DAO / Manager
+            val loaded = manager.getTool(created.id)
+            assertNotNull(loaded)
+            assertEquals("1.0.0", loaded?.version)
+            assertEquals("MIT", loaded?.licenseName)
+            assertEquals("HEALTHY", loaded?.healthStatus)
+            assertEquals("NETWORK_READ,PARSE_HTML", loaded?.permissionsCsv)
+            assertEquals("okhttp:4.12.0,moshi:1.15.1", loaded?.dependenciesCsv)
+
+            // 7. Update health status & upgrade version in Room
+            val degraded = manager.recordHealthCheck(created.id, false, "Upstream HTTP 503 during CI check")
+            assertEquals("DEGRADED", degraded?.healthStatus)
+
+            val v2 = manager.registerOrUpgradeToolViaPr(
+                id = created.id,
+                name = "price-monitor",
+                category = "RESEARCH",
+                version = "1.2.0",
+                sourceUrl = "https://github.com/Ashfaq61/price-monitor",
+                licenseName = "MIT",
+                permissions = listOf("NETWORK_READ", "PARSE_HTML"),
+                dependencies = listOf("okhttp:4.12.0", "moshi:1.15.1", "jsoup:1.18.1"),
+                securityReviewNote = "Added jsoup 1.18.1 after CVE check and CI sandbox verification.",
+                prUrlOrBranch = "ceo/upgrade-price-monitor-1.2.0",
+                ciSandboxRunId = 405L,
+                testsPassedInCi = true,
+                description = "Upgraded catalog monitor."
+            )
+            assertTrue(v2.message, v2.accepted)
+            assertEquals(1, manager.listTools().size)
+            assertEquals("1.2.0", manager.getTool(created.id)?.version)
+            val history = manager.getVersionHistory(created.id)
+            assertEquals(2, history.size)
+            assertEquals(setOf("1.0.0", "1.2.0"), history.map { it.version }.toSet())
+
+            // 8. Delete from active registry -> active list empty, version history preserved
+            manager.deleteTool(created.id)
+            org.junit.Assert.assertNull(manager.getTool(created.id))
+            assertTrue(manager.listTools().isEmpty())
+            assertEquals(2, manager.getVersionHistory(created.id).size)
+        } finally {
+            db.close()
+        }
+    }
+
     private fun buildJsonResponse(req: okhttp3.Request, code: Int, jsonBody: String): Response {
         return Response.Builder()
             .request(req)
@@ -1121,6 +2928,10 @@ private class InMemoryAetherDao : AetherDao {
     private val earningRecordsList = mutableListOf<EarningRecordEntity>()
     private val withdrawalRequestsList = mutableListOf<WithdrawalRequestEntity>()
     private val paymentReceiptsList = mutableListOf<PaymentReceiptEntity>()
+    private val healingIncidentsList = mutableListOf<HealingIncidentEntity>()
+    private val ceoDecisionsList = mutableListOf<CeoDecisionEntity>()
+    private val marketOpportunitiesList = mutableListOf<MarketOpportunityEntity>()
+    private val githubCiRunsList = mutableListOf<GitHubCiRunEntity>()
 
     override fun observeAgents(): Flow<List<AgentEntity>> = MutableStateFlow(agentsList)
     override suspend fun getAgentsOnce(): List<AgentEntity> = agentsList.toList()
@@ -1132,6 +2943,7 @@ private class InMemoryAetherDao : AetherDao {
 
     override fun observeTasks(): Flow<List<TaskEntity>> = MutableStateFlow(tasksList)
     override suspend fun getRunnableTasksOnce(): List<TaskEntity> = tasksList.filter { it.status in setOf("QUEUED", "RUNNING", "RECOVERING") }
+    override suspend fun getTaskByIdOnce(id: String): TaskEntity? = tasksList.firstOrNull { it.id == id }
     override suspend fun getAllTasksOnce(): List<TaskEntity> = tasksList.toList()
     override suspend fun upsertTask(task: TaskEntity) {
         tasksList.removeAll { it.id == task.id }
@@ -1142,6 +2954,26 @@ private class InMemoryAetherDao : AetherDao {
         for (i in tasksList.indices) {
             if (tasksList[i].status in setOf("QUEUED", "RUNNING", "RECOVERING")) {
                 tasksList[i] = tasksList[i].copy(status = "PAUSED", updatedAt = now)
+                count++
+            }
+        }
+        return count
+    }
+    override suspend fun markInterruptedRunningTasksAsRecovering(now: Long): Int {
+        var count = 0
+        for (i in tasksList.indices) {
+            if (tasksList[i].status == "RUNNING") {
+                tasksList[i] = tasksList[i].copy(status = "RECOVERING", updatedAt = now)
+                count++
+            }
+        }
+        return count
+    }
+    override suspend fun resumePausedTasks(now: Long): Int {
+        var count = 0
+        for (i in tasksList.indices) {
+            if (tasksList[i].status == "PAUSED" && !tasksList[i].requiresApproval) {
+                tasksList[i] = tasksList[i].copy(status = "RECOVERING", updatedAt = now)
                 count++
             }
         }
@@ -1175,6 +3007,9 @@ private class InMemoryAetherDao : AetherDao {
         financeList.removeAll { it.id == entry.id }
         financeList.add(entry)
     }
+    override suspend fun deleteFinanceEntry(id: String) {
+        financeList.removeAll { it.id == id }
+    }
 
     override fun observeMemory(): Flow<List<MemoryEntryEntity>> = MutableStateFlow(memoryList)
     override suspend fun getRecentMemoryOnce(limit: Int): List<MemoryEntryEntity> = memoryList.take(limit)
@@ -1184,13 +3019,19 @@ private class InMemoryAetherDao : AetherDao {
     }
 
     override fun observeApprovals(): Flow<List<ApprovalRequestEntity>> = MutableStateFlow(approvalsList)
+    override suspend fun getApprovalsOnce(): List<ApprovalRequestEntity> = approvalsList.toList()
     override suspend fun upsertApproval(request: ApprovalRequestEntity) {
         approvalsList.removeAll { it.id == request.id }
         approvalsList.add(request)
     }
 
     override fun observeAuditLogs(): Flow<List<AuditLogEntity>> = MutableStateFlow(auditList)
-    override suspend fun insertAuditLog(log: AuditLogEntity) { auditList.add(log) }
+    override suspend fun getAuditLogsOnce(): List<AuditLogEntity> = auditList.toList()
+    override suspend fun insertAuditLog(log: AuditLogEntity) {
+        if (auditList.none { it.id == log.id }) {
+            auditList.add(log)
+        }
+    }
 
     override fun observeApiSlots(): Flow<List<ApiSlotEntity>> = MutableStateFlow(slotsList)
     override suspend fun getEnabledApiSlotsOnce(): List<ApiSlotEntity> = slotsList.filter { it.isEnabled }
@@ -1204,7 +3045,24 @@ private class InMemoryAetherDao : AetherDao {
 
     override fun observeTools(): Flow<List<ToolRegistryEntity>> = MutableStateFlow(toolsList)
     override suspend fun getToolsOnce(): List<ToolRegistryEntity> = toolsList.toList()
-    override suspend fun upsertTool(tool: ToolRegistryEntity) { toolsList.add(tool) }
+    override suspend fun getToolByIdOnce(toolId: String): ToolRegistryEntity? =
+        toolsList.firstOrNull { it.id == toolId }
+    override suspend fun upsertTool(tool: ToolRegistryEntity) {
+        toolsList.removeAll { it.id == tool.id }
+        toolsList.add(tool)
+    }
+    override suspend fun deleteTool(toolId: String) {
+        toolsList.removeAll { it.id == toolId }
+    }
+
+    val toolVersionHistoryList = mutableListOf<ToolVersionHistoryEntity>()
+    override fun observeToolVersionHistory(): Flow<List<ToolVersionHistoryEntity>> = MutableStateFlow(toolVersionHistoryList)
+    override suspend fun getToolVersionHistoryOnce(toolId: String): List<ToolVersionHistoryEntity> =
+        toolVersionHistoryList.filter { it.toolId == toolId }
+    override suspend fun insertToolVersionHistory(entry: ToolVersionHistoryEntity) {
+        toolVersionHistoryList.removeAll { it.id == entry.id }
+        toolVersionHistoryList.add(entry)
+    }
 
     override fun observeBrowserHistory(): Flow<List<BrowserHistoryEntity>> = MutableStateFlow(browserList)
     override suspend fun insertBrowserHistory(entry: BrowserHistoryEntity) { browserList.add(entry) }
@@ -1288,4 +3146,55 @@ private class InMemoryAetherDao : AetherDao {
         paymentReceiptsList.add(receipt)
     }
     override suspend fun deletePaymentReceipt(id: String) { paymentReceiptsList.removeAll { it.id == id } }
+
+    override fun observeHealingIncidents(): Flow<List<HealingIncidentEntity>> = MutableStateFlow(healingIncidentsList)
+    override suspend fun getHealingIncidentsOnce(): List<HealingIncidentEntity> = healingIncidentsList.toList()
+    override suspend fun upsertHealingIncident(incident: HealingIncidentEntity) {
+        healingIncidentsList.removeAll { it.id == incident.id }
+        healingIncidentsList.add(incident)
+    }
+
+    override fun observeCeoDecisions(): Flow<List<CeoDecisionEntity>> = MutableStateFlow(ceoDecisionsList)
+    override suspend fun getCeoDecisionsOnce(): List<CeoDecisionEntity> = ceoDecisionsList.toList()
+    override suspend fun upsertCeoDecision(decision: CeoDecisionEntity) {
+        ceoDecisionsList.removeAll { it.id == decision.id }
+        ceoDecisionsList.add(decision)
+    }
+
+    override fun observeMarketOpportunities(): Flow<List<MarketOpportunityEntity>> = MutableStateFlow(marketOpportunitiesList)
+    override suspend fun getMarketOpportunitiesOnce(): List<MarketOpportunityEntity> = marketOpportunitiesList.toList()
+    override suspend fun upsertMarketOpportunity(opportunity: MarketOpportunityEntity) {
+        marketOpportunitiesList.removeAll { it.id == opportunity.id }
+        marketOpportunitiesList.add(opportunity)
+    }
+
+    override fun observeGitHubCiRuns(): Flow<List<GitHubCiRunEntity>> = MutableStateFlow(githubCiRunsList)
+    override suspend fun getGitHubCiRunsOnce(): List<GitHubCiRunEntity> = githubCiRunsList.toList()
+    override suspend fun upsertGitHubCiRun(run: GitHubCiRunEntity) {
+        githubCiRunsList.removeAll { it.id == run.id }
+        githubCiRunsList.add(run)
+    }
+
+    val releaseHistoryList = mutableListOf<ReleaseHistoryEntity>()
+    override fun observeReleaseHistory(): Flow<List<ReleaseHistoryEntity>> = MutableStateFlow(releaseHistoryList)
+    override suspend fun getReleaseHistoryOnce(): List<ReleaseHistoryEntity> = releaseHistoryList.toList()
+    override suspend fun getReleaseHistoryByIdOnce(id: String): ReleaseHistoryEntity? =
+        releaseHistoryList.firstOrNull { it.id == id }
+    override suspend fun upsertReleaseHistory(release: ReleaseHistoryEntity) {
+        releaseHistoryList.removeAll { it.id == release.id }
+        releaseHistoryList.add(release)
+    }
+    override suspend fun deleteReleaseHistory(id: String) {
+        releaseHistoryList.removeAll { it.id == id }
+    }
+
+    val trustedIdentitiesList = mutableListOf<TrustedSigningIdentityEntity>()
+    override fun observeTrustedSigningIdentity(): Flow<TrustedSigningIdentityEntity?> =
+        MutableStateFlow(trustedIdentitiesList.firstOrNull())
+    override suspend fun getTrustedSigningIdentityOnce(): TrustedSigningIdentityEntity? =
+        trustedIdentitiesList.firstOrNull()
+    override suspend fun upsertTrustedSigningIdentity(identity: TrustedSigningIdentityEntity) {
+        trustedIdentitiesList.removeAll { it.id == identity.id }
+        trustedIdentitiesList.add(identity)
+    }
 }

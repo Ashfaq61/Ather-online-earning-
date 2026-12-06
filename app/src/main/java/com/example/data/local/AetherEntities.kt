@@ -33,6 +33,16 @@ data class TaskEntity(
     val errorMessage: String = "",
     val requiresApproval: Boolean = false,
     val approvalCategory: String = "NONE",
+    val dependsOnIdsCsv: String = "",
+    val deadlineAt: Long? = null,
+    val checkpointStep: Int = 0,
+    val checkpointData: String = "",
+    val retryCount: Int = 0,
+    val maxRetries: Int = 3,
+    val nextRetryAt: Long = 0L,
+    val resultSummary: String = "",
+    val policyTier: String = "A_SAFE_AUTONOMOUS",
+    val estimatedCostUsd: Double = 0.0,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -126,6 +136,7 @@ data class AuditLogEntity(
     val target: String,
     val policyResult: String, // ALLOWED, BLOCKED, APPROVAL_REQUIRED
     val details: String,
+    val policyTier: String = "A_SAFE_AUTONOMOUS",
     val timestamp: Long = System.currentTimeMillis()
 )
 
@@ -162,6 +173,13 @@ data class ToolRegistryEntity(
     val description: String,
     val compatibilityNote: String,
     val testPassed: Boolean = false,
+    val permissionsCsv: String = "",
+    val dependenciesCsv: String = "",
+    val healthStatus: String = "UNVERIFIED",
+    val lastCheckedAt: Long = 0L,
+    val securityReviewNote: String = "",
+    val prUrlOrBranch: String = "",
+    val ciSandboxRunId: Long = 0L,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -372,4 +390,133 @@ data class PaymentReceiptEntity(
     val currency: String = "USD",
     val notes: String = "",
     val createdAt: Long = System.currentTimeMillis()
+)
+
+// --- AUTONOMOUS CEO, SELF-HEALING, RESEARCH & GITHUB CI/CD ENTITIES (DB v5) ---
+
+@Entity(tableName = "healing_incidents")
+data class HealingIncidentEntity(
+    @PrimaryKey val id: String,
+    val component: String,
+    val category: String, // CRASH, API_ERROR, AGENT_FAILURE, NETWORK, DATABASE, WORKER, STORAGE_MEMORY, CONFIG, GITHUB_CI, SCHEDULE
+    val severity: String, // LOW, MEDIUM, HIGH, CRITICAL
+    val errorMessage: String,
+    val diagnosticDetails: String = "",
+    val retryCount: Int = 0,
+    val maxRetries: Int = 3,
+    val backoffDelayMs: Long = 0L,
+    val status: String, // DETECTED, RECOVERING, VERIFIED_RECOVERED, ESCALATED_FAILED
+    val recoveryAction: String = "",
+    val healthCheckVerified: Boolean = false,
+    val localizedReport: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val resolvedAt: Long? = null
+)
+
+@Entity(tableName = "decision_records")
+data class CeoDecisionEntity(
+    @PrimaryKey val id: String,
+    val cycleId: String,
+    val stage: String, // OBSERVE, RESEARCH, ANALYZE, PLAN, ASSIGN, EXECUTE, TEST, MEASURE, LEARN, IMPROVE
+    val objective: String,
+    val reasoning: String,
+    val epistemicTag: String, // VERIFIED_FACT, ESTIMATE, PREDICTION, UNKNOWN, FAILED_ASSUMPTION
+    val assumptions: String = "",
+    val evidence: String = "",
+    val outcome: String = "PENDING", // PENDING, SUCCEEDED, FAILED, ADAPTED
+    val lessonLearned: String = "",
+    val confidenceScore: Double = 0.0,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "market_opportunities")
+data class MarketOpportunityEntity(
+    @PrimaryKey val id: String,
+    val domain: String,
+    val platformName: String,
+    val officialUrl: String,
+    val demandSignal: String,
+    val targetCustomers: String,
+    val competitors: String,
+    val pricingAndFees: String,
+    val pakistanEligibility: String,
+    val payoutRails: String,
+    val requiredSkillsTools: String,
+    val estimatedDevCostUsd: String,
+    val risksAndScamWarnings: String,
+    val evidenceUrls: String,
+    val nextAction: String,
+    val epistemicTag: String, // VERIFIED_FACT, ESTIMATE, UNKNOWN
+    val discoveredAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "github_ci_runs")
+data class GitHubCiRunEntity(
+    @PrimaryKey val id: String,
+    val repository: String,
+    val branch: String,
+    val workflowName: String,
+    val runId: Long,
+    val commitSha: String,
+    val status: String,
+    val conclusion: String,
+    val htmlUrl: String,
+    val artifactUrl: String = "",
+    val apkType: String = "DEBUG", // DEBUG, RELEASE
+    val verifiedSha1: String = "",
+    val verifiedSha256: String = "",
+    val errorLogSummary: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+// --- PHASE 2: RELEASE HISTORY, TRUSTED SIGNING IDENTITY & TOOL VERSION HISTORY (DB v7) ---
+
+@Entity(tableName = "release_history")
+data class ReleaseHistoryEntity(
+    @PrimaryKey val id: String,
+    val runId: Long,
+    val versionName: String,
+    val versionCode: Long,
+    val releaseDateMs: Long,
+    val releaseDateIso: String,
+    val commitSha: String,
+    val applicationId: String,
+    val sha1: String,
+    val sha256: String,
+    val buildResult: String,
+    val artifactLink: String,
+    val fingerprintMatchesRuntime: Boolean,
+    val sourceJson: String = "",
+    val verifiedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "trusted_signing_identities")
+data class TrustedSigningIdentityEntity(
+    @PrimaryKey val id: String = "primary_app_signer",
+    val applicationId: String,
+    val sha1Normalized: String,
+    val sha256Normalized: String,
+    val firstVerifiedAt: Long,
+    val lastVerifiedAt: Long,
+    val releaseBlocked: Boolean = false,
+    val pendingCandidateSha1: String = "",
+    val pendingCandidateSha256: String = "",
+    val lastStatusMessage: String = ""
+)
+
+@Entity(tableName = "tool_version_history")
+data class ToolVersionHistoryEntity(
+    @PrimaryKey val id: String,
+    val toolId: String,
+    val toolName: String,
+    val version: String,
+    val permissionsCsv: String,
+    val dependenciesCsv: String,
+    val licenseName: String,
+    val healthStatus: String,
+    val securityReviewNote: String,
+    val prBranch: String,
+    val testsPassed: Boolean,
+    val recordedAt: Long = System.currentTimeMillis()
 )

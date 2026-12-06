@@ -51,7 +51,8 @@ class AutonomousCycleEngine(
         prioritizeFree: Boolean,
         monthlySpendLimitUsd: Double,
         emergencyStopActive: Boolean,
-        otlpEndpoint: String
+        otlpEndpoint: String,
+        language: com.example.data.preferences.CeoLanguage = com.example.data.preferences.CeoLanguage.URDU
     ): List<CycleRunEntity> {
         if (emergencyStopActive) {
             return cycleStepDefinitions.map { (num, name) ->
@@ -120,7 +121,8 @@ class AutonomousCycleEngine(
             prioritizeFree = prioritizeFree,
             monthlySpendLimitUsd = monthlySpendLimitUsd,
             emergencyStopActive = false,
-            otlpEndpoint = otlpEndpoint
+            otlpEndpoint = otlpEndpoint,
+            language = language
         )
         results += persistStep(
             4,
@@ -188,7 +190,7 @@ class AutonomousCycleEngine(
         )
 
         // Step 14 & 15: Memory & Executive report
-        val report = ceo.generateExecutiveReport("15-Step Autonomous Cycle")
+        val report = ceo.generateExecutiveReport("15-Step Autonomous Cycle", language)
         results += persistStep(14, "COMPLETED", "Saved decision & citation state to Company Memory.")
         results += persistStep(15, "COMPLETED", "Generated '${report.title}'.")
 

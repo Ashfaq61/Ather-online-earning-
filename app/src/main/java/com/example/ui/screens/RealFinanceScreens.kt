@@ -115,7 +115,10 @@ fun RealFinanceAndEarningsView(
     onRequestWithdrawal: (String, PaymentAccountEntity, Double) -> Unit,
     onUploadReceipt: (String?, String?, String, String, String, String, Double, String) -> Unit,
     onRunAudit: () -> Unit,
-    onExportCsv: () -> String
+    onExportCsv: () -> String,
+    payoneerMode: com.example.finance.PayoneerConnectionMode = com.example.finance.PayoneerConnectionMode.MANUAL_RECORD_ONLY,
+    language: com.example.data.preferences.CeoLanguage = com.example.data.preferences.CeoLanguage.URDU,
+    onUpdateWithdrawalStatus: (String, String) -> Unit = { _, _ -> }
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     val tabs = listOf(
@@ -168,10 +171,13 @@ fun RealFinanceAndEarningsView(
             when (selectedTabIndex) {
                 0 -> FinanceOverviewTab(
                     earningRecords = earningRecords,
+                    paymentAccounts = paymentAccounts,
                     withdrawalRequests = withdrawalRequests,
                     paymentReceipts = paymentReceipts,
                     resourceSnapshot = resourceSnapshot,
                     auditReport = auditReport,
+                    payoneerMode = payoneerMode,
+                    language = language,
                     onRefreshResources = onRefreshResources,
                     onRunAudit = onRunAudit,
                     onNavigateToTab = { selectedTabIndex = it }
@@ -184,6 +190,8 @@ fun RealFinanceAndEarningsView(
                 )
                 2 -> PaymentAccountsTab(
                     accounts = paymentAccounts,
+                    payoneerMode = payoneerMode,
+                    language = language,
                     onAddAccount = onAddAccount,
                     onVerifyAccount = onVerifyAccount,
                     onDeleteAccount = onDeleteAccount
@@ -192,7 +200,8 @@ fun RealFinanceAndEarningsView(
                     accounts = paymentAccounts,
                     withdrawalRequests = withdrawalRequests,
                     earningRecords = earningRecords,
-                    onRequestWithdrawal = onRequestWithdrawal
+                    onRequestWithdrawal = onRequestWithdrawal,
+                    onUpdateWithdrawalStatus = onUpdateWithdrawalStatus
                 )
                 4 -> ReceiptVaultTab(
                     receipts = paymentReceipts,
@@ -223,10 +232,13 @@ fun RealFinanceAndEarningsView(
 @Composable
 private fun FinanceOverviewTab(
     earningRecords: List<EarningRecordEntity>,
+    paymentAccounts: List<PaymentAccountEntity>,
     withdrawalRequests: List<WithdrawalRequestEntity>,
     paymentReceipts: List<PaymentReceiptEntity>,
     resourceSnapshot: ResourceTelemetrySnapshot?,
     auditReport: FinancialAuditReport?,
+    payoneerMode: com.example.finance.PayoneerConnectionMode,
+    language: com.example.data.preferences.CeoLanguage,
     onRefreshResources: () -> Unit,
     onRunAudit: () -> Unit,
     onNavigateToTab: (Int) -> Unit
@@ -325,6 +337,27 @@ private fun FinanceOverviewTab(
                     color = TextMuted,
                     fontSize = 11.sp
                 )
+            }
+        }
+
+        item {
+            val hasPayoneer = paymentAccounts.any { it.providerType.equals("PAYONEER", ignoreCase = true) }
+            AetherPanelCard(borderColor = if (payoneerMode == com.example.finance.PayoneerConnectionMode.AUTHORIZED_API_SESSION) EmeraldVerified else AmberWarning) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Payoneer & 7-Tier Honest Ledger", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                    StatusPill(payoneerMode.label, statusColor(payoneerMode.label))
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = com.example.ceo.CeoLanguageFormatter.formatPayoneerHonestyNote(language, hasPayoneer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("1. Estimated: $${"%.2f".format(recon.tierEstimatedUsd)}  •  2. Platform Pending: $${"%.2f".format(recon.tierPlatformPendingUsd)}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                Text("3. Platform Approved: $${"%.2f".format(recon.tierPlatformApprovedUsd)}  •  4. Platform Paid: $${"%.2f".format(recon.tierPlatformPaidUsd)}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                Text("5. Payoneer Received: $${"%.2f".format(recon.tierPayoneerReceivedUsd)}  •  6. Bank Received: $${"%.2f".format(recon.tierBankReceivedUsd)}", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                Text("7. Verified Reconciled (Receipt-Backed): $${"%.2f".format(recon.tierVerifiedReconciledUsd)}", style = MaterialTheme.typography.labelMedium, color = EmeraldVerified, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -514,6 +547,8 @@ private fun EarningLedgerTab(
 @Composable
 private fun PaymentAccountsTab(
     accounts: List<PaymentAccountEntity>,
+    payoneerMode: com.example.finance.PayoneerConnectionMode,
+    language: com.example.data.preferences.CeoLanguage,
     onAddAccount: (String, String, String, String, String) -> Unit,
     onVerifyAccount: (String, Boolean, String) -> Unit,
     onDeleteAccount: (String) -> Unit
@@ -530,7 +565,7 @@ private fun PaymentAccountsTab(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Receiving Payment Accounts", style = MaterialTheme.typography.titleLarge, color = ElectricCyan)
-                        Text("Payoneer, Pakistani Banks (IBAN), Wise & Official Payout Rails", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        Text("Payoneer (${payoneerMode.label}), Pakistani Banks (IBAN), Wise", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     }
                     Button(
                         onClick = { showAddDialog = true },
@@ -547,11 +582,20 @@ private fun PaymentAccountsTab(
                     Icon(Icons.Filled.Lock, contentDescription = null, tint = EmeraldVerified, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "Encrypted with Android Keystore AES-256-GCM. Passwords, PINs, and card CVVs are strictly forbidden and never stored.",
+                        text = "Encrypted with Android Keystore AES-256-GCM. Passwords, OTPs, PINs, and card CVVs are strictly forbidden.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted
                     )
                 }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = com.example.ceo.CeoLanguageFormatter.formatPayoneerHonestyNote(
+                        language = language,
+                        hasManualAccount = accounts.any { it.providerType.equals("PAYONEER", ignoreCase = true) }
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AmberWarning
+                )
             }
         }
 
@@ -624,7 +668,8 @@ private fun WithdrawalsTab(
     accounts: List<PaymentAccountEntity>,
     withdrawalRequests: List<WithdrawalRequestEntity>,
     earningRecords: List<EarningRecordEntity>,
-    onRequestWithdrawal: (String, PaymentAccountEntity, Double) -> Unit
+    onRequestWithdrawal: (String, PaymentAccountEntity, Double) -> Unit,
+    onUpdateWithdrawalStatus: (String, String) -> Unit
 ) {
     var selectedPlatform by remember { mutableStateOf("Upwork") }
     var selectedAccountId by remember { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
@@ -757,6 +802,14 @@ private fun WithdrawalsTab(
                     Text("Net: $${"%.2f".format(req.netAmountUsd)} (~Rs. ${"%,.0f".format(req.netAmountPkr)})", style = MaterialTheme.typography.labelMedium, color = EmeraldVerified)
                 }
                 Text("Requested: ${sdf.format(Date(req.requestedAt))} • Time: ${req.processingTimeEst}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                Spacer(Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(listOf("SUBMITTED", "PROCESSING", "COMPLETED", "RECONCILED", "FAILED")) { targetStatus ->
+                        OutlinedButton(onClick = { onUpdateWithdrawalStatus(req.id, targetStatus) }) {
+                            Text(targetStatus, fontSize = 10.sp)
+                        }
+                    }
+                }
             }
         }
     }
