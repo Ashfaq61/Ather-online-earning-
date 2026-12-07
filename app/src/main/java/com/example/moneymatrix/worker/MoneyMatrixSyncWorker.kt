@@ -53,6 +53,11 @@ class MoneyMatrixSyncWorker(
         dramaEngine.seedInitialDramaTasksIfEmpty()
         adsEngine.seedInitialAdTasksIfEmpty()
         reviewEngine.seedInitialReviewOpportunitiesIfEmpty()
+
+        // Seeded catalogue rows are estimates, not payout receipts. Keep them explicitly unverified.
+        dao.getReviewOpportunitiesOnce()
+            .filter { it.id.startsWith("rev_opp_") && it.payoutProofVerified }
+            .forEach { dao.upsertReviewOpportunity(it.copy(payoutProofVerified = false, updatedAt = now)) }
         discoveryEngine.seedInitialGlobalPlatformsIfEmpty()
         accountManager.seedInitialAccountsIfEmpty()
         ceoOrchestrator.seedInitialReportsIfEmpty()
