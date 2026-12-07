@@ -198,4 +198,68 @@ class MoneyMatrixAccountManager(
         if (raw.length <= 4) return raw
         return "${raw.take(2)}***${raw.takeLast(2)}"
     }
+
+    /**
+     * Module 5: Prepares genuine registration package, profile bio, and document checklist
+     * while strictly blocking fabricated addresses, fake identities, proxies, or duplicate accounts.
+     */
+    suspend fun prepareAccountRegistrationPackage(
+        platformName: String,
+        genuineCountry: String,
+        legalFullName: String,
+        desiredUsername: String,
+        primarySkills: String
+    ): Result<AccountOnboardingPackage> {
+        val lowerCheck = "$platformName $genuineCountry $legalFullName $desiredUsername".lowercase()
+        val bannedKeywords = listOf("fake", "spoof", "proxy", "vpn bypass", "burner", "duplicate account")
+        if (bannedKeywords.any { it in lowerCheck }) {
+            return Result.failure(IllegalArgumentException("Compliance Block: Fake identities, fabricated addresses, proxies, or duplicate accounts are strictly prohibited."))
+        }
+        val cleanCountry = genuineCountry.trim().ifBlank { "Pakistan" }
+        val existingOnSamePlatform = dao.getMoneyMatrixAccountsOnce().any {
+            it.platformName.equals(platformName.trim(), ignoreCase = true)
+        }
+        if (existingOnSamePlatform) {
+            return Result.failure(IllegalArgumentException("Single-account policy: An account for $platformName already exists in Account Vault."))
+        }
+
+        val bioDraft = "$legalFullName — Verified specialist based in $cleanCountry focusing on $primarySkills. Committed to authentic deliverables, clear documentation, and platform Terms compliance."
+        val checklist = listOf(
+            "Valid Government ID (CNIC / Passport matching $cleanCountry residence)",
+            "Real residential address & phone number verification ($cleanCountry)",
+            "Matching beneficiary bank IBAN / Payoneer / JazzCash legal name",
+            "Tax residency form (W-8BEN / NTN) when prompted by platform"
+        )
+        dao.insertAuditLog(
+            AuditLogEntity(
+                id = UUID.randomUUID().toString(),
+                actor = "mm_agent_compliance",
+                action = "ONBOARDING_PACKAGE_PREPARED",
+                target = platformName,
+                policyResult = "APPROVAL_REQUIRED",
+                details = "Prepared honest registration package & KYC checklist for $cleanCountry. Human approval required before account creation."
+            )
+        )
+        return Result.success(
+            AccountOnboardingPackage(
+                platformName = platformName.trim(),
+                genuineCountry = cleanCountry,
+                suggestedUsername = desiredUsername.trim().lowercase().replace(Regex("[^a-z0-9._-]"), ""),
+                usernameRuleValid = desiredUsername.trim().length in 4..24,
+                profileBioDraft = bioDraft,
+                requiredDocuments = checklist,
+                requiresHumanApprovalToCreate = true
+            )
+        )
+    }
+
+    data class AccountOnboardingPackage(
+        val platformName: String,
+        val genuineCountry: String,
+        val suggestedUsername: String,
+        val usernameRuleValid: Boolean,
+        val profileBioDraft: String,
+        val requiredDocuments: List<String>,
+        val requiresHumanApprovalToCreate: Boolean
+    )
 }

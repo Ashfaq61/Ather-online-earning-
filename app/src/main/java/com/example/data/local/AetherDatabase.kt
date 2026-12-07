@@ -50,9 +50,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ReconciliationRecordEntity::class,
         PaymentProviderConfigEntity::class,
         FinancialAlertEntity::class,
-        DoubleEntryLedgerEntity::class
+        DoubleEntryLedgerEntity::class,
+        com.example.moneymatrix.data.GlobalCategoryEntity::class,
+        com.example.moneymatrix.data.DiscoveredOpportunityEntity::class,
+        com.example.moneymatrix.data.PlatformVerificationProfileEntity::class,
+        com.example.moneymatrix.data.ExecutionJobEntity::class,
+        com.example.moneymatrix.data.AiSoftwareVentureEntity::class,
+        com.example.moneymatrix.data.ContentPipelineEntity::class,
+        com.example.moneymatrix.data.DailyOperationRunEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class AetherDatabase : RoomDatabase() {
@@ -629,6 +636,172 @@ abstract class AetherDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_earning_categories (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        groupCode TEXT NOT NULL,
+                        displayName TEXT NOT NULL,
+                        subcategoriesCsv TEXT NOT NULL,
+                        primaryAgentRoleId TEXT NOT NULL,
+                        isLegacyCanonical INTEGER NOT NULL,
+                        isEnabled INTEGER NOT NULL,
+                        discoveryKeywordsCsv TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_discovered_opportunities (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        platformName TEXT NOT NULL,
+                        sourceUrl TEXT NOT NULL,
+                        sourceChannel TEXT NOT NULL,
+                        categoryGroup TEXT NOT NULL,
+                        subcategory TEXT NOT NULL,
+                        regionBucket TEXT NOT NULL,
+                        countryCodesCsv TEXT NOT NULL,
+                        acceptsPakistan INTEGER NOT NULL,
+                        discoveryDate INTEGER NOT NULL,
+                        verificationDate INTEGER,
+                        confidenceLevel TEXT NOT NULL,
+                        eligibilityEvidence TEXT NOT NULL,
+                        httpProbeCode INTEGER,
+                        assignedAgentRoleId TEXT NOT NULL,
+                        workMode TEXT NOT NULL,
+                        expectedRevenueUsd REAL NOT NULL,
+                        actualRevenueUsd REAL NOT NULL,
+                        platformFeePercent REAL NOT NULL,
+                        operatingExpenseUsd REAL NOT NULL,
+                        apiCostUsd REAL NOT NULL,
+                        taxPercent REAL NOT NULL,
+                        netProfitUsd REAL NOT NULL,
+                        estimatedHours REAL NOT NULL,
+                        paymentDelayDays INTEGER NOT NULL,
+                        requiredInvestmentUsd REAL NOT NULL,
+                        availableWorkVolume INTEGER NOT NULL,
+                        riskLevel TEXT NOT NULL,
+                        historicalSuccessRate REAL NOT NULL,
+                        rankScore REAL NOT NULL,
+                        hasGenuinePaymentHistory INTEGER NOT NULL,
+                        requiresHumanApproval INTEGER NOT NULL,
+                        isActive INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_platform_verifications (
+                        platformId TEXT NOT NULL PRIMARY KEY,
+                        platformName TEXT NOT NULL,
+                        officialUrl TEXT NOT NULL,
+                        isGenuine INTEGER NOT NULL,
+                        acceptsSelectedCountry INTEGER NOT NULL,
+                        registrationOpen INTEGER NOT NULL,
+                        availableWork TEXT NOT NULL,
+                        requiredSkills TEXT NOT NULL,
+                        actualPaymentMethodsCsv TEXT NOT NULL,
+                        minPayoutUsd REAL NOT NULL,
+                        feesDescription TEXT NOT NULL,
+                        paymentSchedule TEXT NOT NULL,
+                        countryRestrictions TEXT NOT NULL,
+                        requiresIdVerification INTEGER NOT NULL,
+                        permitsAiAssistedWork TEXT NOT NULL,
+                        permitsAutomation TEXT NOT NULL,
+                        termsAndConditionsSummary TEXT NOT NULL,
+                        supportedCountriesCsv TEXT NOT NULL,
+                        supportedCurrenciesCsv TEXT NOT NULL,
+                        pakistanPaymentRailsCsv TEXT NOT NULL,
+                        globalPaymentRailsCsv TEXT NOT NULL,
+                        localBankSupport INTEGER NOT NULL,
+                        taxDocumentation TEXT NOT NULL,
+                        confidenceLevel TEXT NOT NULL,
+                        verificationNotes TEXT NOT NULL,
+                        lastVerifiedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_execution_jobs (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        opportunityId TEXT NOT NULL,
+                        platformName TEXT NOT NULL,
+                        categoryGroup TEXT NOT NULL,
+                        jobTitle TEXT NOT NULL,
+                        matchedAgentRoleId TEXT NOT NULL,
+                        stage TEXT NOT NULL,
+                        estimatedHours REAL NOT NULL,
+                        estimatedApiCostUsd REAL NOT NULL,
+                        expectedNetUsd REAL NOT NULL,
+                        actualNetUsd REAL NOT NULL,
+                        deliverableArtifact TEXT NOT NULL,
+                        qaNotes TEXT NOT NULL,
+                        requiresHumanApproval INTEGER NOT NULL,
+                        approvalReason TEXT NOT NULL,
+                        submissionMode TEXT NOT NULL,
+                        externalReference TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_ai_software_ventures (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        productName TEXT NOT NULL,
+                        revenueModel TEXT NOT NULL,
+                        marketNeedSummary TEXT NOT NULL,
+                        competitorAnalysis TEXT NOT NULL,
+                        architectureSpec TEXT NOT NULL,
+                        buildStatus TEXT NOT NULL,
+                        qaTestSummary TEXT NOT NULL,
+                        documentationSummary TEXT NOT NULL,
+                        promoCopySummary TEXT NOT NULL,
+                        priceUsd REAL NOT NULL,
+                        activeCustomersCount INTEGER NOT NULL,
+                        verifiedRevenueUsd REAL NOT NULL,
+                        openSupportTickets INTEGER NOT NULL,
+                        requiresHumanApprovalToPublish INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_content_pipeline (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        channelPlatform TEXT NOT NULL,
+                        niche TEXT NOT NULL,
+                        originalTopic TEXT NOT NULL,
+                        scriptOutline TEXT NOT NULL,
+                        productionStage TEXT NOT NULL,
+                        voiceLicenseNote TEXT NOT NULL,
+                        thumbnailSpec TEXT NOT NULL,
+                        seoMetadata TEXT NOT NULL,
+                        copyrightCheckStatus TEXT NOT NULL,
+                        youtubePolicyStatus TEXT NOT NULL,
+                        scheduledPublishAt INTEGER,
+                        authorizedChannelConnected INTEGER NOT NULL,
+                        verifiedRevenueUsd REAL NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_daily_operations (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        runDateLabel TEXT NOT NULL,
+                        opportunitiesDiscovered INTEGER NOT NULL,
+                        platformsReverified INTEGER NOT NULL,
+                        tasksDiscovered INTEGER NOT NULL,
+                        activeJobsMonitored INTEGER NOT NULL,
+                        rejectedWorkDetected INTEGER NOT NULL,
+                        earningsReconciledCount INTEGER NOT NULL,
+                        recommendedNextActions TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        executedAt INTEGER NOT NULL
+                    )"""
+                )
+            }
+        }
+
         fun getInstance(context: Context): AetherDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -644,7 +817,8 @@ abstract class AetherDatabase : RoomDatabase() {
                         MIGRATION_5_6,
                         MIGRATION_6_7,
                         MIGRATION_7_8,
-                        MIGRATION_8_9
+                        MIGRATION_8_9,
+                        MIGRATION_9_10
                     )
                     .build()
                     .also { INSTANCE = it }

@@ -1,0 +1,131 @@
+import { Pool } from "pg";
+import crypto from "node:crypto";
+
+export type PlatformConfidenceLevel =
+  | "VERIFIED_OFFICIAL"
+  | "OFFICIAL_INFORMATION_AVAILABLE"
+  | "ELIGIBILITY_REQUIRES_CHECK"
+  | "UNVERIFIED"
+  | "SUSPICIOUS"
+  | "REJECTED";
+
+export interface GlobalCategoryDef {
+  id: string;
+  groupCode: string;
+  displayName: string;
+  subcategories: string[];
+  primaryAgentRoleId: string;
+  isLegacyCanonical: boolean;
+}
+
+export interface OpportunityRankInput {
+  id: string;
+  platformName: string;
+  countryCodes: string[];
+  acceptsPakistan: boolean;
+  hasGenuinePaymentHistory: boolean;
+  expectedRevenueUsd: number;
+  actualRevenueUsd: number;
+  platformFeePercent: number;
+  operatingExpenseUsd: number;
+  apiCostUsd: number;
+  taxPercent: number;
+  availableWorkVolume: number;
+  requiredInvestmentUsd: number;
+  paymentDelayDays: number;
+  riskLevel: "LOW" | "MEDIUM" | "HIGH";
+}
+
+export class GlobalEmpireService {
+  constructor(private readonly pool: Pool | null) {}
+
+  getConfiguredCategories(): GlobalCategoryDef[] {
+    return [
+      { id: "cat_a_ai_annotation", groupCode: "A_AI_ANNOTATION", displayName: "A. AI Data Annotation", subcategories: ["Urdu annotation", "English annotation", "Image labeling", "Video labeling", "Audio transcription", "AI response ranking", "AI model evaluation", "STEM annotation", "Translation", "Red-teaming within authorized guidelines"], primaryAgentRoleId: "mm_agent_ai_services", isLegacyCanonical: false },
+      { id: "cat_b_freelancing", groupCode: "B_FREELANCING", displayName: "B. Freelancing", subcategories: ["Fiverr", "Upwork", "Programming", "Graphic design", "Video editing", "Website development", "Research", "Content writing", "Virtual assistance"], primaryAgentRoleId: "mm_agent_freelance", isLegacyCanonical: false },
+      { id: "cat_c_app_testing", groupCode: "C_APP_TESTING", displayName: "C. App & Website Testing", subcategories: ["uTest", "Authorized usability testing", "Bug reporting", "Browser testing", "Android app testing", "QA testing"], primaryAgentRoleId: "mm_agent_reviews", isLegacyCanonical: false },
+      { id: "cat_d_microtasks", groupCode: "D_MICROTASKS", displayName: "D. Microtasks", subcategories: ["DarePK", "Research surveys", "Authorized data collection", "Small business projects", "Image and audio tasks"], primaryAgentRoleId: "mm_agent_microtasks", isLegacyCanonical: false },
+      { id: "cat_e_affiliate", groupCode: "E_AFFILIATE", displayName: "E. Affiliate Marketing", subcategories: ["Amazon Associates", "Impact", "PartnerStack", "CJ Affiliate", "Awin", "Verified partner programs"], primaryAgentRoleId: "mm_agent_affiliate", isLegacyCanonical: false },
+      { id: "cat_f_digital_products", groupCode: "F_DIGITAL_PRODUCTS", displayName: "F. Digital Products", subcategories: ["Gumroad", "Etsy", "Payhip", "Digital templates", "Ebooks", "Online courses", "Graphics", "AI prompts", "Software downloads"], primaryAgentRoleId: "mm_agent_digital_products", isLegacyCanonical: false },
+      { id: "cat_g_content", groupCode: "G_CONTENT", displayName: "G. Content Monetization", subcategories: ["YouTube", "Shorts", "Original educational videos", "Sponsorships", "UGC", "Creator memberships"], primaryAgentRoleId: "mm_agent_content", isLegacyCanonical: false },
+      { id: "cat_h_ai_software", groupCode: "H_AI_SOFTWARE", displayName: "H. AI Software Business", subcategories: ["Micro-SaaS", "AI chatbot development", "Automation tools", "Subscription software", "API services", "AI agents for businesses"], primaryAgentRoleId: "mm_agent_ai_services", isLegacyCanonical: false },
+      { id: "cat_i_ecommerce", groupCode: "I_ECOMMERCE", displayName: "I. E-Commerce", subcategories: ["Daraz", "Authorized international marketplaces", "Digital downloads", "Print-on-demand", "Physical products", "Local online stores"], primaryAgentRoleId: "mm_agent_freelance", isLegacyCanonical: false },
+      { id: "cat_j_education", groupCode: "J_EDUCATION", displayName: "J. Education", subcategories: ["Online tutoring", "Language teaching", "Technical training", "Course creation"], primaryAgentRoleId: "mm_agent_content", isLegacyCanonical: false },
+      { id: "cat_k_additional", groupCode: "K_ADDITIONAL", displayName: "K. Additional Revenue Models", subcategories: ["Stock media licensing", "Newsletter subscriptions", "Website advertising", "B2B research", "Business automation consulting", "Video production services", "Digital agency services"], primaryAgentRoleId: "mm_agent_profit_intelligence", isLegacyCanonical: false },
+    ];
+  }
+
+  evaluatePlatformConfidence(input: {
+    isGenuine: boolean;
+    upfrontFeeRequired: boolean;
+    acceptsSelectedCountry: boolean;
+    hasOfficialUrlVerified: boolean;
+    hasOfficialDocsAndTos: boolean;
+    registrationOpen: boolean;
+    actualPaymentMethods: string[];
+    suspiciousSignals?: string[];
+  }): PlatformConfidenceLevel {
+    if (!input.isGenuine || input.upfrontFeeRequired) return "REJECTED";
+    if ((input.suspiciousSignals?.length ?? 0) > 0 || input.actualPaymentMethods.length === 0) return "SUSPICIOUS";
+    if (!input.hasOfficialUrlVerified && !input.hasOfficialDocsAndTos) return "UNVERIFIED";
+    if (!input.acceptsSelectedCountry) return "ELIGIBILITY_REQUIRES_CHECK";
+    if (input.hasOfficialUrlVerified && input.hasOfficialDocsAndTos && input.registrationOpen) {
+      return "VERIFIED_OFFICIAL";
+    }
+    return "OFFICIAL_INFORMATION_AVAILABLE";
+  }
+
+  rankOpportunities(items: OpportunityRankInput[], selectedCountry = "PK") {
+    const cc = selectedCountry.toUpperCase();
+    return items
+      .map((opp) => {
+        const fee = opp.expectedRevenueUsd * (opp.platformFeePercent / 100);
+        const taxable = Math.max(0, opp.expectedRevenueUsd - fee - opp.operatingExpenseUsd - opp.apiCostUsd);
+        const tax = taxable * (opp.taxPercent / 100);
+        const projectedNetUsd = Math.max(0, taxable - tax);
+        const eligible = cc === "GLOBAL" || opp.countryCodes.includes(cc) || opp.countryCodes.includes("GLOBAL") || (cc === "PK" && opp.acceptsPakistan);
+        const hasHistory = opp.hasGenuinePaymentHistory || opp.actualRevenueUsd > 0;
+        const riskBonus = opp.riskLevel === "LOW" ? 100 : opp.riskLevel === "MEDIUM" ? 50 : 10;
+
+        const rankScore =
+          (eligible ? 1_000_000 : 0) +
+          (hasHistory ? 100_000 : 0) +
+          Math.min(5000, projectedNetUsd) * 10 +
+          Math.min(3, Math.max(1, opp.availableWorkVolume)) * 50 -
+          opp.requiredInvestmentUsd * 5 -
+          opp.paymentDelayDays * 1.5 +
+          riskBonus;
+
+        return {
+          ...opp,
+          eligibleForSelectedCountry: eligible,
+          projectedNetUsd: Number(projectedNetUsd.toFixed(2)),
+          rankScore: Number(rankScore.toFixed(2)),
+          disclaimer: "Estimate only — no guaranteed income.",
+        };
+      })
+      .sort((a, b) => b.rankScore - a.rankScore);
+  }
+
+  validateContentPolicy(text: string): { allowed: boolean; reason?: string } {
+    const lower = text.toLowerCase();
+    const blocked = ["fake view", "buy subscriber", "watch time bot", "click bot", "auto view"];
+    if (blocked.some((b) => lower.includes(b))) {
+      return { allowed: false, reason: "Prohibited fake engagement / view manipulation detected." };
+    }
+    return { allowed: true };
+  }
+
+  async recordDailyOperationSweep(countryCode = "PK") {
+    const runId = `daily_${crypto.randomUUID().slice(0, 8)}`;
+    const dateLabel = new Date().toISOString().slice(0, 10);
+    if (this.pool) {
+      await this.pool.query(
+        `INSERT INTO daily_operation_runs (id, run_date_label, opportunities_discovered, platforms_reverified, tasks_discovered, active_jobs_monitored, rejected_work_detected, earnings_reconciled_count, recommended_next_actions, status)
+         VALUES ($1, $2, 0, 0, 0, 0, 0, 0, $3, 'COMPLETED')`,
+        [runId, dateLabel, `Refresh rankings for ${countryCode} and review pending human approvals.`]
+      );
+    }
+    return { id: runId, runDateLabel: dateLabel, countryCode, status: "COMPLETED" };
+  }
+}

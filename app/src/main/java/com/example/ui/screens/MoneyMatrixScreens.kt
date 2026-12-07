@@ -153,10 +153,32 @@ fun MoneyMatrixScreen(
     onExportPdf: (String) -> Unit = {},
     onMarkAlertRead: (String) -> Unit = {},
     onMarkAllAlertsRead: () -> Unit = {},
-    onAskFinanceAgent: () -> Unit = {}
+    onAskFinanceAgent: () -> Unit = {},
+    globalCategories: List<com.example.moneymatrix.data.GlobalCategoryEntity> = emptyList(),
+    discoveredOpportunities: List<com.example.moneymatrix.data.DiscoveredOpportunityEntity> = emptyList(),
+    platformVerifications: List<com.example.moneymatrix.data.PlatformVerificationProfileEntity> = emptyList(),
+    executionJobs: List<com.example.moneymatrix.data.ExecutionJobEntity> = emptyList(),
+    aiSoftwareVentures: List<com.example.moneymatrix.data.AiSoftwareVentureEntity> = emptyList(),
+    contentPipelineItems: List<com.example.moneymatrix.data.ContentPipelineEntity> = emptyList(),
+    dailyOperations: List<com.example.moneymatrix.data.DailyOperationRunEntity> = emptyList(),
+    onRunGlobalDiscoverySweep: (String, String, String) -> Unit = { _, _, _ -> },
+    onVerifyOfficialPlatform: (String, String, String, Boolean, String, String, String, Double, String, String, String, Boolean) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
+    onStageExecutionJob: (com.example.moneymatrix.data.DiscoveredOpportunityEntity, String, Double, Double, String) -> Unit = { _, _, _, _, _ -> },
+    onAdvanceExecutionJob: (String, String, String, String, Double?) -> Unit = { _, _, _, _, _ -> },
+    onToggleGlobalCategory: (String, Boolean) -> Unit = { _, _ -> },
+    onRecalculateGlobalRankings: (String) -> Unit = {},
+    onCreateAiSoftwareVenture: (String, String, String, String, String, Double) -> Unit = { _, _, _, _, _, _ -> },
+    onAdvanceSoftwareVenture: (String, String, String, String, String, Double?) -> Unit = { _, _, _, _, _, _ -> },
+    onCreateContentPipelineItem: (String, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
+    onAdvanceContentPipelineItem: (String, String, String?, String?, Double?) -> Unit = { _, _, _, _, _ -> },
+    onPrepareAccountOnboarding: (String, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
+    onRunDailyOperationsNow: () -> Unit = {}
 ) {
+    var showEmpire2026Tabs by remember { mutableStateOf(true) }
     var selectedSectionIndex by remember { mutableIntStateOf(0) }
+    var selectedEmpireTabIndex by remember { mutableIntStateOf(0) }
     val currentSection = MoneyMatrixSection.entries[selectedSectionIndex]
+    val currentEmpireTab = GlobalEmpireTab.entries[selectedEmpireTabIndex]
     val countryEngine = remember { GlobalCountryEngine() }
 
     Column(
@@ -195,27 +217,69 @@ fun MoneyMatrixScreen(
             }
         }
 
-        // --- 14-Section Navigation Tab Row ---
+        // --- Mode Switcher: Global Empire 2026 (15 Tabs) vs Core & Payments (14 Tabs) ---
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MidnightNavy)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = showEmpire2026Tabs,
+                onClick = { showEmpire2026Tabs = true },
+                label = { Text("Global Empire 2026 (15)", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = SovereignViolet),
+                modifier = Modifier.testTag("mm_mode_empire_2026")
+            )
+            FilterChip(
+                selected = !showEmpire2026Tabs,
+                onClick = { showEmpire2026Tabs = false },
+                label = { Text("Core & Treasury (14)", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = SovereignViolet),
+                modifier = Modifier.testTag("mm_mode_core_14")
+            )
+        }
+
+        // --- Navigation Tab Row ---
         ScrollableTabRow(
-            selectedTabIndex = selectedSectionIndex,
+            selectedTabIndex = if (showEmpire2026Tabs) selectedEmpireTabIndex else selectedSectionIndex,
             containerColor = DeepSlate,
             contentColor = ElectricCyan,
             edgePadding = 12.dp
         ) {
-            MoneyMatrixSection.entries.forEachIndexed { index, section ->
-                Tab(
-                    selected = selectedSectionIndex == index,
-                    onClick = { selectedSectionIndex = index },
-                    modifier = Modifier.testTag(section.testTag),
-                    text = {
-                        Text(
-                            text = section.label,
-                            fontWeight = if (selectedSectionIndex == index) FontWeight.Bold else FontWeight.Normal,
-                            color = if (selectedSectionIndex == index) ElectricCyan else TextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
-                )
+            if (showEmpire2026Tabs) {
+                GlobalEmpireTab.entries.forEachIndexed { index, tab ->
+                    Tab(
+                        selected = selectedEmpireTabIndex == index,
+                        onClick = { selectedEmpireTabIndex = index },
+                        modifier = Modifier.testTag(tab.testTag),
+                        text = {
+                            Text(
+                                text = tab.label,
+                                fontWeight = if (selectedEmpireTabIndex == index) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selectedEmpireTabIndex == index) ElectricCyan else TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    )
+                }
+            } else {
+                MoneyMatrixSection.entries.forEachIndexed { index, section ->
+                    Tab(
+                        selected = selectedSectionIndex == index,
+                        onClick = { selectedSectionIndex = index },
+                        modifier = Modifier.testTag(section.testTag),
+                        text = {
+                            Text(
+                                text = section.label,
+                                fontWeight = if (selectedSectionIndex == index) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selectedSectionIndex == index) ElectricCyan else TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    )
+                }
             }
         }
 
@@ -225,7 +289,132 @@ fun MoneyMatrixScreen(
                 .fillMaxSize()
                 .padding(12.dp)
         ) {
-            when (currentSection) {
+            if (showEmpire2026Tabs) {
+                when (currentEmpireTab) {
+                    GlobalEmpireTab.GLOBAL_OPPORTUNITIES -> EmpireOpportunitiesTabContent(
+                        title = "Global Opportunities (All Supported Countries)",
+                        opportunities = discoveredOpportunities,
+                        verifications = platformVerifications,
+                        categories = globalCategories,
+                        pakistanOnly = false,
+                        internationalOnly = false,
+                        onRunDiscoverySweep = onRunGlobalDiscoverySweep,
+                        onStageJob = onStageExecutionJob,
+                        onVerifyPlatform = onVerifyOfficialPlatform
+                    )
+                    GlobalEmpireTab.PAKISTAN_HUB -> EmpireOpportunitiesTabContent(
+                        title = "Pakistan Earning Hub (JazzCash / Easypaisa / Raast / Payoneer)",
+                        opportunities = discoveredOpportunities,
+                        verifications = platformVerifications,
+                        categories = globalCategories,
+                        pakistanOnly = true,
+                        internationalOnly = false,
+                        onRunDiscoverySweep = onRunGlobalDiscoverySweep,
+                        onStageJob = onStageExecutionJob,
+                        onVerifyPlatform = onVerifyOfficialPlatform
+                    )
+                    GlobalEmpireTab.INTERNATIONAL_HUB -> EmpireOpportunitiesTabContent(
+                        title = "International Earning Hub (US / UK / CA / AU / EU / ME)",
+                        opportunities = discoveredOpportunities,
+                        verifications = platformVerifications,
+                        categories = globalCategories,
+                        pakistanOnly = false,
+                        internationalOnly = true,
+                        onRunDiscoverySweep = onRunGlobalDiscoverySweep,
+                        onStageJob = onStageExecutionJob,
+                        onVerifyPlatform = onVerifyOfficialPlatform
+                    )
+                    GlobalEmpireTab.AI_WORK_CENTER -> CategoryWorkExecutionTabContent(
+                        tabTitle = "AI Work Center (Urdu/English RLHF, STEM, Eval)",
+                        categoryGroups = setOf("A_AI_ANNOTATION", "AI_SERVICES"),
+                        opportunities = discoveredOpportunities,
+                        jobs = executionJobs,
+                        onStageJob = onStageExecutionJob,
+                        onAdvanceJob = onAdvanceExecutionJob
+                    )
+                    GlobalEmpireTab.FREELANCE_CENTER -> CategoryWorkExecutionTabContent(
+                        tabTitle = "Freelance & E-Commerce Hub (Fiverr / Upwork / Daraz / Edu)",
+                        categoryGroups = setOf("B_FREELANCING", "I_ECOMMERCE", "J_EDUCATION", "K_ADDITIONAL", "FREELANCING"),
+                        opportunities = discoveredOpportunities,
+                        jobs = executionJobs,
+                        onStageJob = onStageExecutionJob,
+                        onAdvanceJob = onAdvanceExecutionJob
+                    )
+                    GlobalEmpireTab.AFFILIATE_BUSINESS -> CategoryWorkExecutionTabContent(
+                        tabTitle = "Affiliate Business (PartnerStack / Impact / CJ / Awin)",
+                        categoryGroups = setOf("E_AFFILIATE", "AFFILIATE_MARKETING"),
+                        opportunities = discoveredOpportunities,
+                        jobs = executionJobs,
+                        onStageJob = onStageExecutionJob,
+                        onAdvanceJob = onAdvanceExecutionJob
+                    )
+                    GlobalEmpireTab.DIGITAL_PRODUCT_FACTORY -> CategoryWorkExecutionTabContent(
+                        tabTitle = "Digital Product Factory (Gumroad / Etsy / Payhip)",
+                        categoryGroups = setOf("F_DIGITAL_PRODUCTS", "DIGITAL_PRODUCTS"),
+                        opportunities = discoveredOpportunities,
+                        jobs = executionJobs,
+                        onStageJob = onStageExecutionJob,
+                        onAdvanceJob = onAdvanceExecutionJob
+                    )
+                    GlobalEmpireTab.AI_SOFTWARE_FACTORY -> AiSoftwareFactoryTabContent(
+                        ventures = aiSoftwareVentures,
+                        onCreateVenture = onCreateAiSoftwareVenture,
+                        onAdvanceVenture = onAdvanceSoftwareVenture
+                    )
+                    GlobalEmpireTab.CONTENT_BUSINESS -> ContentBusinessTabContent(
+                        items = contentPipelineItems,
+                        onCreateContent = onCreateContentPipelineItem,
+                        onAdvanceContent = onAdvanceContentPipelineItem
+                    )
+                    GlobalEmpireTab.APP_TESTING_CENTER -> CategoryWorkExecutionTabContent(
+                        tabTitle = "App, Website & Microtask Center (uTest / DarePK)",
+                        categoryGroups = setOf("C_APP_TESTING", "D_MICROTASKS", "APP_TESTING", "WEBSITE_TESTING"),
+                        opportunities = discoveredOpportunities,
+                        jobs = executionJobs,
+                        onStageJob = onStageExecutionJob,
+                        onAdvanceJob = onAdvanceExecutionJob
+                    )
+                    GlobalEmpireTab.ACCOUNT_MANAGER -> AccountManagerEmpireTabContent(
+                        accounts = accounts,
+                        onPrepareOnboarding = onPrepareAccountOnboarding,
+                        onRequestKyc = onRequestKycApproval
+                    )
+                    GlobalEmpireTab.MARKET_INTELLIGENCE -> MarketAndProfitRankingTabContent(
+                        categories = globalCategories,
+                        opportunities = discoveredOpportunities,
+                        verifications = platformVerifications,
+                        isProfitRankingTab = false,
+                        onToggleCategory = onToggleGlobalCategory,
+                        onRecalculateRanking = onRecalculateGlobalRankings
+                    )
+                    GlobalEmpireTab.PROFITABILITY_RANKING -> MarketAndProfitRankingTabContent(
+                        categories = globalCategories,
+                        opportunities = discoveredOpportunities,
+                        verifications = platformVerifications,
+                        isProfitRankingTab = true,
+                        onToggleCategory = onToggleGlobalCategory,
+                        onRecalculateRanking = onRecalculateGlobalRankings
+                    )
+                    GlobalEmpireTab.AUTONOMOUS_OPS -> AutonomousOpsAndReportsTabContent(
+                        isReportsTab = false,
+                        dailyOps = dailyOperations,
+                        jobs = executionJobs,
+                        earnings = earningRecords,
+                        reports = reports,
+                        onRunDailyOpsNow = onRunDailyOperationsNow,
+                        onGenerateReport = onGenerateReport
+                    )
+                    GlobalEmpireTab.EARNING_REPORTS -> AutonomousOpsAndReportsTabContent(
+                        isReportsTab = true,
+                        dailyOps = dailyOperations,
+                        jobs = executionJobs,
+                        earnings = earningRecords,
+                        reports = reports,
+                        onRunDailyOpsNow = onRunDailyOperationsNow,
+                        onGenerateReport = onGenerateReport
+                    )
+                }
+            } else when (currentSection) {
                 MoneyMatrixSection.OVERVIEW -> MoneyMatrixOverviewSection(
                     dramaTasks = dramaTasks,
                     adTasks = adTasks,

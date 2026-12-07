@@ -121,6 +121,28 @@ class MoneyMatrixCeoOrchestrator(
     )
 
     /**
+     * Module 9: Maps the 15 advanced 2026 specialist capabilities directly onto the existing
+     * 15 Specialist AI Agents without replacing or duplicating them.
+     */
+    val advancedCapabilityMapping: Map<String, String> = mapOf(
+        "mm_agent_scout" to "Opportunity Research Agent + Market Intelligence",
+        "mm_agent_scam_investigator" to "Platform Verification Agent (14-pt Audit)",
+        "mm_agent_freelance" to "Freelance Agent + Client Management Agent",
+        "mm_agent_ai_services" to "AI Data Work Agent + Software Business Agent",
+        "mm_agent_affiliate" to "Affiliate Agent",
+        "mm_agent_content" to "Content Business Agent (YouTube/Shorts/Education)",
+        "mm_agent_digital_products" to "Digital Product Agent",
+        "mm_agent_reviews" to "QA Testing Agent + Quality Assurance Agent",
+        "mm_agent_compliance" to "Country Eligibility Agent + Account Management",
+        "mm_agent_treasury" to "Payment Intelligence Agent + Ledger Reconciliation",
+        "mm_agent_profit_intelligence" to "Revenue Optimization Agent",
+        "mm_agent_microtasks" to "Microtasks & DarePK Execution Specialist",
+        "mm_agent_surveys" to "Paid Research & Qualification Specialist",
+        "mm_agent_ads" to "Authorized Ad & Offerwall Monitor",
+        "mm_agent_drama" to "Entertainment & Reward Verification Specialist"
+    )
+
+    /**
      * Seeds an initial executive report if none exist.
      */
     suspend fun seedInitialReportsIfEmpty() {

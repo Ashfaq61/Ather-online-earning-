@@ -19,6 +19,7 @@ import { PaperclipClient } from "./paperclip/PaperclipClient.js";
 import { PaperclipBridgeService } from "./paperclip/PaperclipBridgeService.js";
 import { PaperclipAdapterType, PaperclipIssue } from "./paperclip/types.js";
 import { PaymentEmpireService } from "./finance/PaymentEmpireService.js";
+import { GlobalEmpireService } from "./finance/GlobalEmpireService.js";
 
 dotenv.config();
 
@@ -41,6 +42,7 @@ const paperclipClient = new PaperclipClient(
 );
 const paperclipBridge = new PaperclipBridgeService(pool, paperclipClient);
 const paymentEmpire = new PaymentEmpireService(pool);
+const globalEmpire = new GlobalEmpireService(pool);
 
 const startedAt = Date.now();
 let workerActive = false;
@@ -377,6 +379,44 @@ app.post("/api/finance/webhooks/:provider", async (req, res) => {
     );
   }
   res.json({ verified: true, provider: provider.toUpperCase(), reason: verification.reason });
+});
+
+// --- GLOBAL AUTONOMOUS EARNING EMPIRE 2026 ENDPOINTS ---
+
+app.get("/api/empire/categories", requireAuth, (_req, res) => {
+  res.json({ categories: globalEmpire.getConfiguredCategories() });
+});
+
+app.post("/api/empire/verify-platform", requireAuth, (req, res) => {
+  const confidence = globalEmpire.evaluatePlatformConfidence({
+    isGenuine: Boolean(req.body?.isGenuine ?? true),
+    upfrontFeeRequired: Boolean(req.body?.upfrontFeeRequired ?? false),
+    acceptsSelectedCountry: Boolean(req.body?.acceptsSelectedCountry ?? false),
+    hasOfficialUrlVerified: Boolean(req.body?.hasOfficialUrlVerified ?? false),
+    hasOfficialDocsAndTos: Boolean(req.body?.hasOfficialDocsAndTos ?? false),
+    registrationOpen: Boolean(req.body?.registrationOpen ?? true),
+    actualPaymentMethods: Array.isArray(req.body?.actualPaymentMethods) ? req.body.actualPaymentMethods : [],
+    suspiciousSignals: Array.isArray(req.body?.suspiciousSignals) ? req.body.suspiciousSignals : [],
+  });
+  res.json({ confidenceLevel: confidence });
+});
+
+app.post("/api/empire/ranking", requireAuth, (req, res) => {
+  const items = Array.isArray(req.body?.opportunities) ? req.body.opportunities : [];
+  const country = String(req.body?.countryCode || "PK");
+  res.json({ countryCode: country, ranked: globalEmpire.rankOpportunities(items, country) });
+});
+
+app.post("/api/empire/content/check", requireAuth, (req, res) => {
+  const text = String(req.body?.text || "");
+  const check = globalEmpire.validateContentPolicy(text);
+  res.status(check.allowed ? 200 : 403).json(check);
+});
+
+app.post("/api/empire/daily-ops", requireAuth, async (req, res) => {
+  const country = String(req.body?.countryCode || "PK");
+  const run = await globalEmpire.recordDailyOperationSweep(country);
+  res.json(run);
 });
 
 app.post("/api/emergency-stop", requireAuth, async (req, res) => {

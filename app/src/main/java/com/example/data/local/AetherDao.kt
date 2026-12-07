@@ -518,4 +518,77 @@ interface AetherDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertDoubleEntryLedger(entry: DoubleEntryLedgerEntity)
+
+    // --- GLOBAL AUTONOMOUS EARNING EMPIRE 2026 ---
+    @Query("SELECT * FROM mm_earning_categories ORDER BY isLegacyCanonical DESC, groupCode ASC")
+    fun observeGlobalCategories(): Flow<List<com.example.moneymatrix.data.GlobalCategoryEntity>>
+
+    @Query("SELECT * FROM mm_earning_categories ORDER BY isLegacyCanonical DESC, groupCode ASC")
+    suspend fun getGlobalCategoriesOnce(): List<com.example.moneymatrix.data.GlobalCategoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGlobalCategories(categories: List<com.example.moneymatrix.data.GlobalCategoryEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGlobalCategory(category: com.example.moneymatrix.data.GlobalCategoryEntity)
+
+    @Query("SELECT * FROM mm_discovered_opportunities ORDER BY rankScore DESC, discoveryDate DESC")
+    fun observeDiscoveredOpportunities(): Flow<List<com.example.moneymatrix.data.DiscoveredOpportunityEntity>>
+
+    @Query("SELECT * FROM mm_discovered_opportunities ORDER BY rankScore DESC, discoveryDate DESC")
+    suspend fun getDiscoveredOpportunitiesOnce(): List<com.example.moneymatrix.data.DiscoveredOpportunityEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDiscoveredOpportunity(opportunity: com.example.moneymatrix.data.DiscoveredOpportunityEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDiscoveredOpportunities(opportunities: List<com.example.moneymatrix.data.DiscoveredOpportunityEntity>)
+
+    @Query("SELECT * FROM mm_platform_verifications ORDER BY lastVerifiedAt DESC")
+    fun observePlatformVerifications(): Flow<List<com.example.moneymatrix.data.PlatformVerificationProfileEntity>>
+
+    @Query("SELECT * FROM mm_platform_verifications ORDER BY lastVerifiedAt DESC")
+    suspend fun getPlatformVerificationsOnce(): List<com.example.moneymatrix.data.PlatformVerificationProfileEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPlatformVerification(profile: com.example.moneymatrix.data.PlatformVerificationProfileEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPlatformVerifications(profiles: List<com.example.moneymatrix.data.PlatformVerificationProfileEntity>)
+
+    @Query("SELECT * FROM mm_execution_jobs ORDER BY updatedAt DESC")
+    fun observeExecutionJobs(): Flow<List<com.example.moneymatrix.data.ExecutionJobEntity>>
+
+    @Query("SELECT * FROM mm_execution_jobs ORDER BY updatedAt DESC")
+    suspend fun getExecutionJobsOnce(): List<com.example.moneymatrix.data.ExecutionJobEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertExecutionJob(job: com.example.moneymatrix.data.ExecutionJobEntity)
+
+    @Query("SELECT * FROM mm_ai_software_ventures ORDER BY updatedAt DESC")
+    fun observeAiSoftwareVentures(): Flow<List<com.example.moneymatrix.data.AiSoftwareVentureEntity>>
+
+    @Query("SELECT * FROM mm_ai_software_ventures ORDER BY updatedAt DESC")
+    suspend fun getAiSoftwareVenturesOnce(): List<com.example.moneymatrix.data.AiSoftwareVentureEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAiSoftwareVenture(venture: com.example.moneymatrix.data.AiSoftwareVentureEntity)
+
+    @Query("SELECT * FROM mm_content_pipeline ORDER BY updatedAt DESC")
+    fun observeContentPipeline(): Flow<List<com.example.moneymatrix.data.ContentPipelineEntity>>
+
+    @Query("SELECT * FROM mm_content_pipeline ORDER BY updatedAt DESC")
+    suspend fun getContentPipelineOnce(): List<com.example.moneymatrix.data.ContentPipelineEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertContentPipelineItem(item: com.example.moneymatrix.data.ContentPipelineEntity)
+
+    @Query("SELECT * FROM mm_daily_operations ORDER BY executedAt DESC LIMIT 90")
+    fun observeDailyOperations(): Flow<List<com.example.moneymatrix.data.DailyOperationRunEntity>>
+
+    @Query("SELECT * FROM mm_daily_operations ORDER BY executedAt DESC")
+    suspend fun getDailyOperationsOnce(): List<com.example.moneymatrix.data.DailyOperationRunEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDailyOperationRun(run: com.example.moneymatrix.data.DailyOperationRunEntity)
 }

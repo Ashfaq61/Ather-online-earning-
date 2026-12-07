@@ -3380,4 +3380,84 @@ internal class InMemoryAetherDao : AetherDao {
             doubleEntryLedgerList.add(entry)
         }
     }
+
+    // Global Autonomous Earning Empire 2026 (v10)
+    val globalCategoriesList = mutableListOf<com.example.moneymatrix.data.GlobalCategoryEntity>()
+    override fun observeGlobalCategories(): Flow<List<com.example.moneymatrix.data.GlobalCategoryEntity>> =
+        MutableStateFlow(globalCategoriesList)
+    override suspend fun getGlobalCategoriesOnce(): List<com.example.moneymatrix.data.GlobalCategoryEntity> =
+        globalCategoriesList.toList()
+    override suspend fun upsertGlobalCategories(categories: List<com.example.moneymatrix.data.GlobalCategoryEntity>) {
+        categories.forEach { upsertGlobalCategory(it) }
+    }
+    override suspend fun upsertGlobalCategory(category: com.example.moneymatrix.data.GlobalCategoryEntity) {
+        globalCategoriesList.removeAll { it.id == category.id }
+        globalCategoriesList.add(category)
+    }
+
+    val discoveredOpportunitiesList = mutableListOf<com.example.moneymatrix.data.DiscoveredOpportunityEntity>()
+    override fun observeDiscoveredOpportunities(): Flow<List<com.example.moneymatrix.data.DiscoveredOpportunityEntity>> =
+        MutableStateFlow(discoveredOpportunitiesList)
+    override suspend fun getDiscoveredOpportunitiesOnce(): List<com.example.moneymatrix.data.DiscoveredOpportunityEntity> =
+        discoveredOpportunitiesList.toList()
+    override suspend fun upsertDiscoveredOpportunity(opportunity: com.example.moneymatrix.data.DiscoveredOpportunityEntity) {
+        discoveredOpportunitiesList.removeAll { it.id == opportunity.id }
+        discoveredOpportunitiesList.add(opportunity)
+    }
+    override suspend fun upsertDiscoveredOpportunities(opportunities: List<com.example.moneymatrix.data.DiscoveredOpportunityEntity>) {
+        opportunities.forEach { upsertDiscoveredOpportunity(it) }
+    }
+
+    val platformVerificationsList = mutableListOf<com.example.moneymatrix.data.PlatformVerificationProfileEntity>()
+    override fun observePlatformVerifications(): Flow<List<com.example.moneymatrix.data.PlatformVerificationProfileEntity>> =
+        MutableStateFlow(platformVerificationsList)
+    override suspend fun getPlatformVerificationsOnce(): List<com.example.moneymatrix.data.PlatformVerificationProfileEntity> =
+        platformVerificationsList.toList()
+    override suspend fun upsertPlatformVerification(profile: com.example.moneymatrix.data.PlatformVerificationProfileEntity) {
+        platformVerificationsList.removeAll { it.platformId == profile.platformId }
+        platformVerificationsList.add(profile)
+    }
+    override suspend fun upsertPlatformVerifications(profiles: List<com.example.moneymatrix.data.PlatformVerificationProfileEntity>) {
+        profiles.forEach { upsertPlatformVerification(it) }
+    }
+
+    val executionJobsList = mutableListOf<com.example.moneymatrix.data.ExecutionJobEntity>()
+    override fun observeExecutionJobs(): Flow<List<com.example.moneymatrix.data.ExecutionJobEntity>> =
+        MutableStateFlow(executionJobsList)
+    override suspend fun getExecutionJobsOnce(): List<com.example.moneymatrix.data.ExecutionJobEntity> =
+        executionJobsList.toList()
+    override suspend fun upsertExecutionJob(job: com.example.moneymatrix.data.ExecutionJobEntity) {
+        executionJobsList.removeAll { it.id == job.id }
+        executionJobsList.add(job)
+    }
+
+    val aiSoftwareVenturesList = mutableListOf<com.example.moneymatrix.data.AiSoftwareVentureEntity>()
+    override fun observeAiSoftwareVentures(): Flow<List<com.example.moneymatrix.data.AiSoftwareVentureEntity>> =
+        MutableStateFlow(aiSoftwareVenturesList)
+    override suspend fun getAiSoftwareVenturesOnce(): List<com.example.moneymatrix.data.AiSoftwareVentureEntity> =
+        aiSoftwareVenturesList.toList()
+    override suspend fun upsertAiSoftwareVenture(venture: com.example.moneymatrix.data.AiSoftwareVentureEntity) {
+        aiSoftwareVenturesList.removeAll { it.id == venture.id }
+        aiSoftwareVenturesList.add(venture)
+    }
+
+    val contentPipelineList = mutableListOf<com.example.moneymatrix.data.ContentPipelineEntity>()
+    override fun observeContentPipeline(): Flow<List<com.example.moneymatrix.data.ContentPipelineEntity>> =
+        MutableStateFlow(contentPipelineList)
+    override suspend fun getContentPipelineOnce(): List<com.example.moneymatrix.data.ContentPipelineEntity> =
+        contentPipelineList.toList()
+    override suspend fun upsertContentPipelineItem(item: com.example.moneymatrix.data.ContentPipelineEntity) {
+        contentPipelineList.removeAll { it.id == item.id }
+        contentPipelineList.add(item)
+    }
+
+    val dailyOperationsList = mutableListOf<com.example.moneymatrix.data.DailyOperationRunEntity>()
+    override fun observeDailyOperations(): Flow<List<com.example.moneymatrix.data.DailyOperationRunEntity>> =
+        MutableStateFlow(dailyOperationsList)
+    override suspend fun getDailyOperationsOnce(): List<com.example.moneymatrix.data.DailyOperationRunEntity> =
+        dailyOperationsList.toList()
+    override suspend fun insertDailyOperationRun(run: com.example.moneymatrix.data.DailyOperationRunEntity) {
+        dailyOperationsList.removeAll { it.id == run.id }
+        dailyOperationsList.add(run)
+    }
 }

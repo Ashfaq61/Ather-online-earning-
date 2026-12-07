@@ -300,3 +300,104 @@ CREATE TABLE IF NOT EXISTS financial_alerts (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Global Autonomous Earning Empire 2026 Tables
+
+CREATE TABLE IF NOT EXISTS global_earning_categories (
+    id TEXT PRIMARY KEY,
+    group_code TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    subcategories_csv TEXT NOT NULL,
+    primary_agent_role_id TEXT NOT NULL,
+    is_legacy_canonical BOOLEAN NOT NULL DEFAULT FALSE,
+    is_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS global_opportunities (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    platform_name TEXT NOT NULL,
+    source_url TEXT NOT NULL,
+    source_channel TEXT NOT NULL,
+    category_group TEXT NOT NULL,
+    subcategory TEXT NOT NULL,
+    region_bucket TEXT NOT NULL,
+    country_codes_csv TEXT NOT NULL,
+    accepts_pakistan BOOLEAN NOT NULL DEFAULT TRUE,
+    confidence_level TEXT NOT NULL,
+    eligibility_evidence TEXT NOT NULL,
+    assigned_agent_role_id TEXT NOT NULL,
+    expected_revenue_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    actual_revenue_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    net_profit_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    rank_score DOUBLE PRECISION NOT NULL DEFAULT 0,
+    discovery_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    verification_date TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS platform_verifications (
+    platform_id TEXT PRIMARY KEY,
+    platform_name TEXT NOT NULL,
+    official_url TEXT NOT NULL,
+    is_genuine BOOLEAN NOT NULL,
+    accepts_selected_country BOOLEAN NOT NULL,
+    registration_open BOOLEAN NOT NULL,
+    actual_payment_methods_csv TEXT NOT NULL,
+    pakistan_payment_rails_csv TEXT NOT NULL,
+    global_payment_rails_csv TEXT NOT NULL,
+    min_payout_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    confidence_level TEXT NOT NULL,
+    last_verified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS execution_jobs (
+    id TEXT PRIMARY KEY,
+    opportunity_id TEXT NOT NULL,
+    platform_name TEXT NOT NULL,
+    category_group TEXT NOT NULL,
+    job_title TEXT NOT NULL,
+    matched_agent_role_id TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    expected_net_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    actual_net_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    requires_human_approval BOOLEAN NOT NULL DEFAULT TRUE,
+    external_reference TEXT DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS ai_software_ventures (
+    id TEXT PRIMARY KEY,
+    product_name TEXT NOT NULL,
+    revenue_model TEXT NOT NULL,
+    build_status TEXT NOT NULL,
+    price_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    verified_revenue_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    active_customers_count INTEGER NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS content_pipeline_items (
+    id TEXT PRIMARY KEY,
+    channel_platform TEXT NOT NULL,
+    niche TEXT NOT NULL,
+    original_topic TEXT NOT NULL,
+    production_stage TEXT NOT NULL,
+    copyright_check_status TEXT NOT NULL DEFAULT 'PENDING',
+    youtube_policy_status TEXT NOT NULL DEFAULT 'PENDING',
+    verified_revenue_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS daily_operation_runs (
+    id TEXT PRIMARY KEY,
+    run_date_label TEXT NOT NULL,
+    opportunities_discovered INTEGER NOT NULL DEFAULT 0,
+    platforms_reverified INTEGER NOT NULL DEFAULT 0,
+    tasks_discovered INTEGER NOT NULL DEFAULT 0,
+    active_jobs_monitored INTEGER NOT NULL DEFAULT 0,
+    rejected_work_detected INTEGER NOT NULL DEFAULT 0,
+    earnings_reconciled_count INTEGER NOT NULL DEFAULT 0,
+    recommended_next_actions TEXT NOT NULL,
+    status TEXT NOT NULL,
+    executed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

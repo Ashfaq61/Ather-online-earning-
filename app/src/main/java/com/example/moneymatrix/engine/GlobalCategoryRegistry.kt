@@ -1,0 +1,224 @@
+package com.example.moneymatrix.engine
+
+import com.example.data.local.AetherDao
+import com.example.moneymatrix.data.GlobalCategoryEntity
+
+/**
+ * 2. Configurable Earning Category Registry:
+ * Preserves all 16 canonical Money Matrix categories intact while dynamically extending
+ * the ecosystem with the 11 Global Autonomous Earning 2026 families (A through K).
+ */
+class GlobalCategoryRegistry(
+    private val dao: AetherDao
+) {
+    val legacyCanonical16: List<String> = listOf(
+        "DRAMA_WATCHING",
+        "VIDEO_WATCHING",
+        "ADS_WATCHING",
+        "PAID_SURVEYS",
+        "PRODUCT_TESTING",
+        "APP_TESTING",
+        "WEBSITE_TESTING",
+        "PAID_REVIEWS",
+        "MICROTASKS",
+        "FREELANCING",
+        "AFFILIATE_MARKETING",
+        "DIGITAL_PRODUCTS",
+        "AI_SERVICES",
+        "CONTENT_CREATION",
+        "REMOTE_JOBS",
+        "REFERRAL_PROGRAMS"
+    )
+
+    fun defaultCategoryEntities(now: Long = System.currentTimeMillis()): List<GlobalCategoryEntity> {
+        val legacy = legacyCanonical16.map { code ->
+            GlobalCategoryEntity(
+                id = "cat_legacy_${code.lowercase()}",
+                groupCode = "LEGACY_16",
+                displayName = code.replace('_', ' ').lowercase()
+                    .split(' ')
+                    .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } },
+                subcategoriesCsv = code,
+                primaryAgentRoleId = when (code) {
+                    "DRAMA_WATCHING", "VIDEO_WATCHING" -> "mm_agent_drama"
+                    "ADS_WATCHING" -> "mm_agent_ads"
+                    "PAID_REVIEWS" -> "mm_agent_reviews"
+                    "PAID_SURVEYS" -> "mm_agent_surveys"
+                    "MICROTASKS" -> "mm_agent_microtasks"
+                    "FREELANCING", "REMOTE_JOBS" -> "mm_agent_freelance"
+                    "AFFILIATE_MARKETING", "REFERRAL_PROGRAMS" -> "mm_agent_affiliate"
+                    "DIGITAL_PRODUCTS" -> "mm_agent_digital_products"
+                    "AI_SERVICES" -> "mm_agent_ai_services"
+                    "CONTENT_CREATION" -> "mm_agent_content"
+                    "PRODUCT_TESTING", "APP_TESTING", "WEBSITE_TESTING" -> "mm_agent_reviews"
+                    else -> "mm_agent_scout"
+                },
+                isLegacyCanonical = true,
+                isEnabled = true,
+                discoveryKeywordsCsv = code.lowercase().replace('_', ' '),
+                updatedAt = now
+            )
+        }
+
+        val expanded2026 = listOf(
+            GlobalCategoryEntity(
+                id = "cat_a_ai_annotation",
+                groupCode = "A_AI_ANNOTATION",
+                displayName = "A. AI Data Annotation",
+                subcategoriesCsv = "Urdu annotation,English annotation,Image labeling,Video labeling,Audio transcription,AI response ranking,AI model evaluation,STEM annotation,Translation,Red-teaming within authorized guidelines",
+                primaryAgentRoleId = "mm_agent_ai_services",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "rlhf,urdu annotation,ai evaluation,stem annotation,outlier,alignerr",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_b_freelancing",
+                groupCode = "B_FREELANCING",
+                displayName = "B. Freelancing",
+                subcategoriesCsv = "Fiverr,Upwork,Programming,Graphic design,Video editing,Website development,Research,Content writing,Virtual assistance",
+                primaryAgentRoleId = "mm_agent_freelance",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "fiverr,upwork,kotlin,web dev,research,virtual assistant",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_c_app_testing",
+                groupCode = "C_APP_TESTING",
+                displayName = "C. App & Website Testing",
+                subcategoriesCsv = "uTest,Authorized usability testing,Bug reporting,Browser testing,Android app testing,QA testing",
+                primaryAgentRoleId = "mm_agent_reviews",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "utest,usability testing,android qa testing,bug bounty",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_d_microtasks",
+                groupCode = "D_MICROTASKS",
+                displayName = "D. Microtasks",
+                subcategoriesCsv = "DarePK,Research surveys,Authorized data collection,Small business projects,Image and audio tasks",
+                primaryAgentRoleId = "mm_agent_microtasks",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "darepk,microtask,data collection,surveys,audio capture",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_e_affiliate",
+                groupCode = "E_AFFILIATE",
+                displayName = "E. Affiliate Marketing",
+                subcategoriesCsv = "Amazon Associates,Impact,PartnerStack,CJ Affiliate,Awin,Verified SaaS partner programs",
+                primaryAgentRoleId = "mm_agent_affiliate",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "partnerstack,impact affiliate,amazon associates,cj affiliate,awin",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_f_digital_products",
+                groupCode = "F_DIGITAL_PRODUCTS",
+                displayName = "F. Digital Products",
+                subcategoriesCsv = "Gumroad,Etsy,Payhip,Digital templates,Ebooks,Online courses,Graphics,AI prompts,Software downloads",
+                primaryAgentRoleId = "mm_agent_digital_products",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "gumroad,payhip,etsy digital,notion template,prompt pack",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_g_content",
+                groupCode = "G_CONTENT",
+                displayName = "G. Content Monetization",
+                subcategoriesCsv = "YouTube,Shorts,Original educational videos,Sponsorships,UGC,Creator memberships",
+                primaryAgentRoleId = "mm_agent_content",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "youtube partner,shorts,educational video,ugc creator,memberships",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_h_ai_software",
+                groupCode = "H_AI_SOFTWARE",
+                displayName = "H. AI Software Business",
+                subcategoriesCsv = "Micro-SaaS,AI chatbot development,Automation tools,Subscription software,API services,AI agents for businesses",
+                primaryAgentRoleId = "mm_agent_ai_services",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "micro saas,ai chatbot,n8n automation,api service,b2b agent",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_i_ecommerce",
+                groupCode = "I_ECOMMERCE",
+                displayName = "I. E-Commerce",
+                subcategoriesCsv = "Daraz,Authorized international marketplaces,Digital downloads,Print-on-demand,Physical products,Local online stores",
+                primaryAgentRoleId = "mm_agent_freelance",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "daraz seller,print on demand,shopify,digital downloads",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_j_education",
+                groupCode = "J_EDUCATION",
+                displayName = "J. Education",
+                subcategoriesCsv = "Online tutoring,Language teaching,Technical training,Course creation",
+                primaryAgentRoleId = "mm_agent_content",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "preply,online tutoring,technical training,urdu language tutor",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_k_additional",
+                groupCode = "K_ADDITIONAL",
+                displayName = "K. Additional Revenue Models",
+                subcategoriesCsv = "Stock media licensing,Newsletter subscriptions,Website advertising,B2B research,Business automation consulting,Video production services,Digital agency services",
+                primaryAgentRoleId = "mm_agent_profit_intelligence",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "stock licensing,substack newsletter,b2b research,automation consulting,agency",
+                updatedAt = now
+            )
+        )
+        return legacy + expanded2026
+    }
+
+    suspend fun seedCategoriesIfMissing() {
+        val existing = dao.getGlobalCategoriesOnce().associateBy { it.id }
+        val defaults = defaultCategoryEntities()
+        val missing = defaults.filter { it.id !in existing }
+        if (missing.isNotEmpty()) {
+            dao.upsertGlobalCategories(missing)
+        }
+    }
+
+    suspend fun registerCustomCategory(
+        displayName: String,
+        groupCode: String,
+        subcategoriesCsv: String,
+        agentRoleId: String,
+        keywordsCsv: String
+    ): GlobalCategoryEntity {
+        val cleanId = "cat_custom_${displayName.lowercase().replace(Regex("[^a-z0-9]+"), "_").take(24)}"
+        val entity = GlobalCategoryEntity(
+            id = cleanId,
+            groupCode = groupCode.ifBlank { "K_ADDITIONAL" },
+            displayName = displayName.trim(),
+            subcategoriesCsv = subcategoriesCsv.trim(),
+            primaryAgentRoleId = agentRoleId.ifBlank { "mm_agent_scout" },
+            isLegacyCanonical = false,
+            isEnabled = true,
+            discoveryKeywordsCsv = keywordsCsv.trim()
+        )
+        dao.upsertGlobalCategory(entity)
+        return entity
+    }
+
+    suspend fun setCategoryEnabled(categoryId: String, enabled: Boolean) {
+        val current = dao.getGlobalCategoriesOnce().firstOrNull { it.id == categoryId } ?: return
+        dao.upsertGlobalCategory(current.copy(isEnabled = enabled, updatedAt = System.currentTimeMillis()))
+    }
+}

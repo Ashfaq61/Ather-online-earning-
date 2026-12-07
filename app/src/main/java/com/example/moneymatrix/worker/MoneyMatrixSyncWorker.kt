@@ -86,6 +86,22 @@ class MoneyMatrixSyncWorker(
                 .runAutonomousFinancialSweep(context = applicationContext)
         }
 
+        // Run Global Autonomous Earning 2026 daily operations sweep (rate-limited discovery, re-verification & ranking)
+        val researchClient = com.example.data.network.OpenSourceResearchClient()
+        val verifyEngine = com.example.moneymatrix.engine.PlatformVerificationEngine(dao, researchClient)
+        val globalDiscovery = com.example.moneymatrix.engine.GlobalEarningDiscoveryEngine(dao, researchClient, verifyEngine)
+        val profitRanking = com.example.moneymatrix.engine.ProfitabilityRankingEngine(dao)
+        val workExec = com.example.moneymatrix.engine.GlobalWorkExecutionEngine(
+            dao = dao,
+            vault = vault,
+            researchClient = researchClient,
+            discoveryEngine = globalDiscovery,
+            rankingEngine = profitRanking
+        )
+        runCatching {
+            workExec.runDailyAutonomousOperations(selectedCountry = "PK", runLiveNetwork = true)
+        }
+
         dao.insertAuditLog(
             AuditLogEntity(
                 id = UUID.randomUUID().toString(),
@@ -93,7 +109,7 @@ class MoneyMatrixSyncWorker(
                 action = "BACKGROUND_SYNC_CYCLE_COMPLETED",
                 target = "MoneyMatrixEngine",
                 policyResult = "ALLOWED",
-                details = "Executed automated Money Matrix cycle: checked ${adTasks.size} ad tasks, refreshed risk monitoring, validated daily counters, ran financial reconciliation sweep."
+                details = "Executed automated Money Matrix cycle: checked ${adTasks.size} ad tasks, refreshed daily ops discovery/ranking, validated daily counters, ran financial reconciliation sweep."
             )
         )
 

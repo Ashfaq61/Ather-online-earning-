@@ -125,6 +125,13 @@ fun AetherRootApp(
     val globalPlatforms by viewModel.globalPlatforms.collectAsStateWithLifecycle()
     val mmAccounts by viewModel.moneyMatrixAccounts.collectAsStateWithLifecycle()
     val mmReports by viewModel.moneyMatrixReports.collectAsStateWithLifecycle()
+    val globalCategories by viewModel.globalCategories.collectAsStateWithLifecycle()
+    val discoveredOpportunities by viewModel.discoveredOpportunities.collectAsStateWithLifecycle()
+    val platformVerifications by viewModel.platformVerifications.collectAsStateWithLifecycle()
+    val executionJobs by viewModel.executionJobs.collectAsStateWithLifecycle()
+    val aiSoftwareVentures by viewModel.aiSoftwareVentures.collectAsStateWithLifecycle()
+    val contentPipelineItems by viewModel.contentPipelineItems.collectAsStateWithLifecycle()
+    val dailyOperations by viewModel.dailyOperations.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val androidAutoState by viewModel.androidAutomationState.collectAsStateWithLifecycle()
     val paperclipOverview by viewModel.paperclipOverview.collectAsStateWithLifecycle()
@@ -358,7 +365,32 @@ fun AetherRootApp(
                             onExportPdf = { filter -> viewModel.exportFinancialPdf(filter) },
                             onMarkAlertRead = viewModel::markFinancialAlertRead,
                             onMarkAllAlertsRead = viewModel::markAllFinancialAlertsRead,
-                            onAskFinanceAgent = { currentDestination = AetherDestination.AI_CHAT }
+                            onAskFinanceAgent = { currentDestination = AetherDestination.AI_CHAT },
+                            globalCategories = globalCategories,
+                            discoveredOpportunities = discoveredOpportunities,
+                            platformVerifications = platformVerifications,
+                            executionJobs = executionJobs,
+                            aiSoftwareVentures = aiSoftwareVentures,
+                            contentPipelineItems = contentPipelineItems,
+                            dailyOperations = dailyOperations,
+                            onRunGlobalDiscoverySweep = viewModel::runGlobalDiscoverySweep,
+                            onVerifyOfficialPlatform = viewModel::verifyOfficialPlatform,
+                            onStageExecutionJob = viewModel::stageExecutionJob,
+                            onAdvanceExecutionJob = { jId, stage, qa, ext, net ->
+                                viewModel.advanceExecutionJob(jId, stage, qa, ext, net)
+                            },
+                            onToggleGlobalCategory = viewModel::toggleGlobalCategory,
+                            onRecalculateGlobalRankings = viewModel::recalculateGlobalRankings,
+                            onCreateAiSoftwareVenture = viewModel::createAiSoftwareVenture,
+                            onAdvanceSoftwareVenture = { vId, status, qa, docs, promo, sale ->
+                                viewModel.advanceSoftwareVenture(vId, status, qa, docs, promo, sale)
+                            },
+                            onCreateContentPipelineItem = viewModel::createContentPipelineItem,
+                            onAdvanceContentPipelineItem = { cId, stage, copy, pol, rev ->
+                                viewModel.advanceContentPipelineItem(cId, stage, copy, pol, rev)
+                            },
+                            onPrepareAccountOnboarding = viewModel::prepareAccountOnboardingPackage,
+                            onRunDailyOperationsNow = { viewModel.runDailyOperationsNow("PK") }
                         )
                         AetherDestination.AI_CHAT -> AiChatScreen(
                             messages = chatMessages,

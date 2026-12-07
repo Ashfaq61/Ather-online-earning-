@@ -63,6 +63,19 @@ class AetherApplication : Application() {
     val mmDiscoveryEngine by lazy { com.example.moneymatrix.engine.GlobalPlatformDiscoveryEngine(database.dao()) }
     val mmAccountManager by lazy { com.example.moneymatrix.engine.MoneyMatrixAccountManager(database.dao(), vault) }
     val mmCeoOrchestrator by lazy { com.example.moneymatrix.engine.MoneyMatrixCeoOrchestrator(database.dao(), mmCountryEngine, mmProfitEngine) }
+    val mmCategoryRegistry by lazy { com.example.moneymatrix.engine.GlobalCategoryRegistry(database.dao()) }
+    val mmVerificationEngine by lazy { com.example.moneymatrix.engine.PlatformVerificationEngine(database.dao(), researchClient) }
+    val mmGlobalDiscoveryEngine by lazy { com.example.moneymatrix.engine.GlobalEarningDiscoveryEngine(database.dao(), researchClient, mmVerificationEngine) }
+    val mmProfitRankingEngine by lazy { com.example.moneymatrix.engine.ProfitabilityRankingEngine(database.dao()) }
+    val mmWorkExecutionEngine by lazy {
+        com.example.moneymatrix.engine.GlobalWorkExecutionEngine(
+            dao = database.dao(),
+            vault = vault,
+            researchClient = researchClient,
+            discoveryEngine = mmGlobalDiscoveryEngine,
+            rankingEngine = mmProfitRankingEngine
+        )
+    }
     val backupManager by lazy {
         BackupRecoveryManager(
             dao = database.dao(),

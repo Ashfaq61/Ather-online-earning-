@@ -70,6 +70,12 @@ object CompanyBootstrapSeeder {
         val countryEngine = com.example.moneymatrix.engine.GlobalCountryEngine()
         val profitEngine = com.example.moneymatrix.engine.ProfitIntelligenceEngine(dao, countryEngine)
         com.example.moneymatrix.engine.MoneyMatrixCeoOrchestrator(dao, countryEngine, profitEngine).seedInitialReportsIfEmpty()
+        com.example.moneymatrix.engine.GlobalCategoryRegistry(dao).seedCategoriesIfMissing()
+        val researchClient = com.example.data.network.OpenSourceResearchClient()
+        val verifyEngine = com.example.moneymatrix.engine.PlatformVerificationEngine(dao, researchClient)
+        com.example.moneymatrix.engine.GlobalEarningDiscoveryEngine(dao, researchClient, verifyEngine)
+            .seedGlobalBaselineCatalogIfEmpty("PK")
+        com.example.moneymatrix.engine.ProfitabilityRankingEngine(dao).recalculateAndPersistRankings("PK")
     }
 
     private suspend fun migrateLegacyFirebaseRecords(dao: AetherDao) {

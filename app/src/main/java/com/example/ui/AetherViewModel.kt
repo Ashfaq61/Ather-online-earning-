@@ -147,6 +147,11 @@ class AetherViewModel constructor(
     val profitEngine = app.mmProfitEngine
     val mmAccountManager = app.mmAccountManager
     val mmCeoOrchestrator = app.mmCeoOrchestrator
+    val mmCategoryRegistry = app.mmCategoryRegistry
+    val mmVerificationEngine = app.mmVerificationEngine
+    val mmGlobalDiscoveryEngine = app.mmGlobalDiscoveryEngine
+    val mmProfitRankingEngine = app.mmProfitRankingEngine
+    val mmWorkExecutionEngine = app.mmWorkExecutionEngine
 
     val dramaTasks: StateFlow<List<com.example.moneymatrix.data.MoneyMatrixDramaTaskEntity>> = dao.observeDramaTasks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
@@ -164,6 +169,27 @@ class AetherViewModel constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val moneyMatrixReports: StateFlow<List<com.example.moneymatrix.data.MoneyMatrixReportEntity>> = dao.observeMoneyMatrixReports()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val globalCategories: StateFlow<List<com.example.moneymatrix.data.GlobalCategoryEntity>> = dao.observeGlobalCategories()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val discoveredOpportunities: StateFlow<List<com.example.moneymatrix.data.DiscoveredOpportunityEntity>> = dao.observeDiscoveredOpportunities()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val platformVerifications: StateFlow<List<com.example.moneymatrix.data.PlatformVerificationProfileEntity>> = dao.observePlatformVerifications()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val executionJobs: StateFlow<List<com.example.moneymatrix.data.ExecutionJobEntity>> = dao.observeExecutionJobs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val aiSoftwareVentures: StateFlow<List<com.example.moneymatrix.data.AiSoftwareVentureEntity>> = dao.observeAiSoftwareVentures()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val contentPipelineItems: StateFlow<List<com.example.moneymatrix.data.ContentPipelineEntity>> = dao.observeContentPipeline()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val dailyOperations: StateFlow<List<com.example.moneymatrix.data.DailyOperationRunEntity>> = dao.observeDailyOperations()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val releaseHistory: StateFlow<List<com.example.data.local.ReleaseHistoryEntity>> = dao.observeReleaseHistory()
@@ -2538,6 +2564,199 @@ class AetherViewModel constructor(
                 it.copy(
                     isBusy = false,
                     bannerMessage = "CEO Executive Report generated: Net $${String.format("%.2f", report.totalNetUsd)} (Rs. ${String.format("%.0f", report.totalPkr)})."
+                )
+            }
+        }
+    }
+
+    // --- GLOBAL AUTONOMOUS EARNING EMPIRE 2026 ACTIONS ---
+    fun runGlobalDiscoverySweep(regionFilter: String = "ALL", categoryFilter: String = "ALL", countryCode: String = "PK") {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val ghToken = vault.getSecret("github_pat_token")
+            val hfToken = vault.getSecret("huggingface_api_token")
+            val sweep = mmGlobalDiscoveryEngine.runLiveDiscoverySweep(regionFilter, categoryFilter, countryCode, ghToken, hfToken)
+            mmProfitRankingEngine.recalculateAndPersistRankings(countryCode)
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    bannerMessage = "Discovery sweep: ${sweep.githubMatches} GitHub, ${sweep.huggingFaceMatches} HF, ${sweep.officialSitesProbed} HTTPS probes."
+                )
+            }
+        }
+    }
+
+    fun recalculateGlobalRankings(countryCode: String = "PK") {
+        viewModelScope.launch {
+            val ranked = mmProfitRankingEngine.recalculateAndPersistRankings(countryCode)
+            _transient.update { it.copy(bannerMessage = "Recalculated 7-factor ranking for ${ranked.size} opportunities ($countryCode).") }
+        }
+    }
+
+    fun toggleGlobalCategory(categoryId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            mmCategoryRegistry.setCategoryEnabled(categoryId, enabled)
+            _transient.update { it.copy(bannerMessage = "Category $categoryId ${if (enabled) "enabled" else "paused"}.") }
+        }
+    }
+
+    fun registerCustomGlobalCategory(name: String, groupCode: String, subcategoriesCsv: String, agentRole: String) {
+        viewModelScope.launch {
+            val entity = mmCategoryRegistry.registerCustomCategory(name, groupCode, subcategoriesCsv, agentRole, subcategoriesCsv)
+            _transient.update { it.copy(bannerMessage = "Registered category '${entity.displayName}'.") }
+        }
+    }
+
+    fun verifyOfficialPlatform(
+        platformName: String,
+        officialUrl: String,
+        countryCode: String,
+        acceptsCountry: Boolean,
+        availableWork: String,
+        requiredSkills: String,
+        paymentMethodsCsv: String,
+        minPayoutUsd: Double,
+        fees: String,
+        schedule: String,
+        terms: String,
+        upfrontFeeRequired: Boolean
+    ) {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val input = com.example.moneymatrix.engine.PlatformVerificationEngine.VerificationChecklistInput(
+                platformId = "pv_${platformName.lowercase().replace(Regex("[^a-z0-9]+"), "_")}",
+                platformName = platformName,
+                officialUrl = officialUrl,
+                selectedCountryCode = countryCode,
+                isGenuineEntity = !upfrontFeeRequired,
+                acceptsSelectedCountry = acceptsCountry,
+                registrationOpen = true,
+                availableWork = availableWork,
+                requiredSkills = requiredSkills,
+                actualPaymentMethods = paymentMethodsCsv.split(",").map { it.trim() }.filter { it.isNotBlank() },
+                minPayoutUsd = minPayoutUsd,
+                feesDescription = fees,
+                paymentSchedule = schedule,
+                countryRestrictions = if (acceptsCountry) "Supported in $countryCode" else "Restricted in $countryCode",
+                requiresIdVerification = true,
+                permitsAiAssistedWork = "DISCLOSURE_REQUIRED",
+                permitsAutomation = "OFFICIAL_API_ONLY",
+                termsSummary = terms,
+                supportedCountries = listOf(countryCode),
+                supportedCurrencies = listOf("USD", "PKR"),
+                taxDocumentation = "Verify W-8BEN / tax KYC",
+                hasVerifiedOfficialUrl = officialUrl.startsWith("https://"),
+                hasOfficialDocsAndTos = terms.isNotBlank(),
+                upfrontFeeRequired = upfrontFeeRequired
+            )
+            val profile = mmVerificationEngine.verifyAndPersistPlatform(input, performLiveHttpProbe = true)
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    bannerMessage = "${profile.platformName} verified: ${profile.confidenceLevel}"
+                )
+            }
+        }
+    }
+
+    fun stageExecutionJob(
+        opp: com.example.moneymatrix.data.DiscoveredOpportunityEntity,
+        jobTitle: String,
+        estHours: Double,
+        estApiCostUsd: Double,
+        deliverableNotes: String
+    ) {
+        viewModelScope.launch {
+            val job = mmWorkExecutionEngine.stageExecutionJobFromOpportunity(opp, jobTitle, estHours, estApiCostUsd, deliverableNotes)
+            _transient.update { it.copy(bannerMessage = "Staged execution job '${job.jobTitle}' -> ${job.matchedAgentRoleId}.") }
+        }
+    }
+
+    fun advanceExecutionJob(jobId: String, nextStage: String, qaNotes: String = "", extRef: String = "", actualNetUsd: Double? = null) {
+        viewModelScope.launch {
+            val res = mmWorkExecutionEngine.advanceJobStage(jobId, nextStage, qaNotes, extRef, actualNetUsd)
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { j -> "Job '${j.jobTitle}' updated to ${j.stage}." },
+                        onFailure = { e -> "Job action blocked: ${e.message}" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun createAiSoftwareVenture(name: String, model: String, need: String, competitors: String, spec: String, priceUsd: Double) {
+        viewModelScope.launch {
+            val venture = mmWorkExecutionEngine.createAiSoftwareVenture(name, model, need, competitors, spec, priceUsd)
+            _transient.update { it.copy(bannerMessage = "AI Software Venture '${venture.productName}' created in ${venture.buildStatus}.") }
+        }
+    }
+
+    fun advanceSoftwareVenture(id: String, targetStatus: String, qaSummary: String = "", docs: String = "", promo: String = "", verifiedSaleUsd: Double? = null) {
+        viewModelScope.launch {
+            val res = mmWorkExecutionEngine.advanceSoftwareVentureStage(id, targetStatus, qaSummary, docs, promo, null, verifiedSaleUsd)
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { v -> "Venture '${v.productName}' updated to ${v.buildStatus}." },
+                        onFailure = { e -> "Venture blocked: ${e.message}" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun createContentPipelineItem(platform: String, niche: String, topic: String, outline: String, seo: String) {
+        viewModelScope.launch {
+            val res = mmWorkExecutionEngine.createContentPipelineItem(platform, niche, topic, outline, seo)
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { c -> "Content item '${c.originalTopic}' drafted." },
+                        onFailure = { e -> "Policy block: ${e.message}" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun advanceContentPipelineItem(id: String, stage: String, copyrightStatus: String? = null, policyStatus: String? = null, verifiedRev: Double? = null) {
+        viewModelScope.launch {
+            val res = mmWorkExecutionEngine.updateContentPipelineStage(id, stage, copyrightStatus, policyStatus, null, verifiedRev)
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { c -> "Content '${c.originalTopic}' -> ${c.productionStage}." },
+                        onFailure = { e -> "Publish gate: ${e.message}" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun prepareAccountOnboardingPackage(platformName: String, country: String, legalName: String, username: String, skills: String) {
+        viewModelScope.launch {
+            val res = mmAccountManager.prepareAccountRegistrationPackage(platformName, country, legalName, username, skills)
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { pkg -> "Onboarding package ready for ${pkg.platformName} (${pkg.suggestedUsername}). Review KYC checklist & approve before registering." },
+                        onFailure = { e -> e.message ?: "Blocked" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun runDailyOperationsNow(countryCode: String = "PK") {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val run = mmWorkExecutionEngine.runDailyAutonomousOperations(selectedCountry = countryCode, runLiveNetwork = true)
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    bannerMessage = "Daily ops (${run.runDateLabel}): ${run.opportunitiesDiscovered} opps, ${run.platformsReverified} verified, ${run.activeJobsMonitored} active jobs."
                 )
             }
         }

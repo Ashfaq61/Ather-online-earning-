@@ -442,7 +442,8 @@ class RealPaymentEmpireTests {
                 AetherDatabase.MIGRATION_5_6,
                 AetherDatabase.MIGRATION_6_7,
                 AetherDatabase.MIGRATION_7_8,
-                AetherDatabase.MIGRATION_8_9
+                AetherDatabase.MIGRATION_8_9,
+                AetherDatabase.MIGRATION_9_10
             )
             .allowMainThreadQueries()
             .build()
