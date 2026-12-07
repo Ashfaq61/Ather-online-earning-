@@ -459,7 +459,8 @@ class GlobalEarningEmpire2026Tests {
                 AetherDatabase.MIGRATION_8_9,
                 AetherDatabase.MIGRATION_9_10,
                 AetherDatabase.MIGRATION_10_11,
-                AetherDatabase.MIGRATION_11_12
+                AetherDatabase.MIGRATION_11_12,
+                AetherDatabase.MIGRATION_12_13
             )
             .allowMainThreadQueries()
             .build()

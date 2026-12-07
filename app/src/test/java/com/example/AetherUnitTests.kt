@@ -3703,4 +3703,37 @@ internal class InMemoryAetherDao : AetherDao {
     override suspend fun upsertV3OpportunityHunts(items: List<com.example.moneymatrix.data.V3OpportunityHuntEntity>) {
         items.forEach { upsertV3OpportunityHunt(it) }
     }
+
+    // Autonomous Empire Control & Command Center (v13)
+    var autonomousStateVal: com.example.moneymatrix.data.AutonomousEmpireStateEntity? = com.example.moneymatrix.data.AutonomousEmpireStateEntity()
+    override fun observeAutonomousState(): Flow<com.example.moneymatrix.data.AutonomousEmpireStateEntity?> =
+        MutableStateFlow(autonomousStateVal)
+    override suspend fun getAutonomousStateOnce(): com.example.moneymatrix.data.AutonomousEmpireStateEntity? =
+        autonomousStateVal
+    override suspend fun upsertAutonomousState(state: com.example.moneymatrix.data.AutonomousEmpireStateEntity) {
+        autonomousStateVal = state
+    }
+
+    val skillRegistriesList = mutableListOf<com.example.moneymatrix.data.SkillRegistryEntity>()
+    override fun observeSkillRegistries(): Flow<List<com.example.moneymatrix.data.SkillRegistryEntity>> =
+        MutableStateFlow(skillRegistriesList)
+    override suspend fun getSkillRegistriesOnce(): List<com.example.moneymatrix.data.SkillRegistryEntity> =
+        skillRegistriesList.toList()
+    override suspend fun upsertSkillRegistry(skill: com.example.moneymatrix.data.SkillRegistryEntity) {
+        skillRegistriesList.removeAll { it.id == skill.id }
+        skillRegistriesList.add(skill)
+    }
+    override suspend fun upsertSkillRegistries(skills: List<com.example.moneymatrix.data.SkillRegistryEntity>) {
+        skills.forEach { upsertSkillRegistry(it) }
+    }
+
+    val upgradeReleasesList = mutableListOf<com.example.moneymatrix.data.UpgradeReleaseEntity>()
+    override fun observeUpgradeReleases(): Flow<List<com.example.moneymatrix.data.UpgradeReleaseEntity>> =
+        MutableStateFlow(upgradeReleasesList)
+    override suspend fun getUpgradeReleasesOnce(): List<com.example.moneymatrix.data.UpgradeReleaseEntity> =
+        upgradeReleasesList.toList()
+    override suspend fun upsertUpgradeRelease(release: com.example.moneymatrix.data.UpgradeReleaseEntity) {
+        upgradeReleasesList.removeAll { it.id == release.id }
+        upgradeReleasesList.add(release)
+    }
 }

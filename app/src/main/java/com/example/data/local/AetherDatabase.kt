@@ -76,9 +76,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         com.example.moneymatrix.data.V3SupportDeskAccountEntity::class,
         com.example.moneymatrix.data.V3CrmDealEntity::class,
         com.example.moneymatrix.data.V3FinancialLegalRecordEntity::class,
-        com.example.moneymatrix.data.V3OpportunityHuntEntity::class
+        com.example.moneymatrix.data.V3OpportunityHuntEntity::class,
+        com.example.moneymatrix.data.AutonomousEmpireStateEntity::class,
+        com.example.moneymatrix.data.SkillRegistryEntity::class,
+        com.example.moneymatrix.data.UpgradeReleaseEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class AetherDatabase : RoomDatabase() {
@@ -1207,6 +1210,58 @@ abstract class AetherDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_v4_autonomous_state (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        autonomyLevel INTEGER NOT NULL,
+                        autonomousOperationsActive INTEGER NOT NULL,
+                        earningWorkflowsActive INTEGER NOT NULL,
+                        selfImprovementActive INTEGER NOT NULL,
+                        emergencyStopEngaged INTEGER NOT NULL,
+                        monthlySpendLimitUsd REAL NOT NULL,
+                        currentMonthSpendUsd REAL NOT NULL,
+                        activeSoftwareVersion TEXT NOT NULL,
+                        latestAvailableVersion TEXT NOT NULL,
+                        pendingUpgradeAvailable INTEGER NOT NULL,
+                        lastHealthCheckStatus TEXT NOT NULL,
+                        lastCheckTimestamp INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_v4_skill_registry (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        skillName TEXT NOT NULL,
+                        description TEXT NOT NULL,
+                        sourceRepository TEXT NOT NULL,
+                        license TEXT NOT NULL,
+                        version TEXT NOT NULL,
+                        dependenciesCsv TEXT NOT NULL,
+                        securityAssessment TEXT NOT NULL,
+                        testResultsSummary TEXT NOT NULL,
+                        compatibility TEXT NOT NULL,
+                        installationStatus TEXT NOT NULL,
+                        rollbackInstructions TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_v4_upgrade_releases (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        versionName TEXT NOT NULL,
+                        versionCode INTEGER NOT NULL,
+                        releaseNotes TEXT NOT NULL,
+                        apkChecksumSha256 TEXT NOT NULL,
+                        signedIdentityVerified INTEGER NOT NULL,
+                        migrationSafetyVerified INTEGER NOT NULL,
+                        stage TEXT NOT NULL,
+                        releaseDate INTEGER NOT NULL
+                    )"""
+                )
+            }
+        }
+
         fun getInstance(context: Context): AetherDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -1225,7 +1280,8 @@ abstract class AetherDatabase : RoomDatabase() {
                         MIGRATION_8_9,
                         MIGRATION_9_10,
                         MIGRATION_10_11,
-                        MIGRATION_11_12
+                        MIGRATION_11_12,
+                        MIGRATION_12_13
                     )
                     .build()
                     .also { INSTANCE = it }

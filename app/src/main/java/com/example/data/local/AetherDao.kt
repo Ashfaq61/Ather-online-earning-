@@ -815,4 +815,36 @@ interface AetherDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertV3OpportunityHunts(items: List<com.example.moneymatrix.data.V3OpportunityHuntEntity>)
+
+    // --- AUTONOMOUS EMPIRE CONTROL & COMMAND CENTER (v13) ---
+    @Query("SELECT * FROM mm_v4_autonomous_state WHERE id = 'singleton_autonomy_state' LIMIT 1")
+    fun observeAutonomousState(): Flow<com.example.moneymatrix.data.AutonomousEmpireStateEntity?>
+
+    @Query("SELECT * FROM mm_v4_autonomous_state WHERE id = 'singleton_autonomy_state' LIMIT 1")
+    suspend fun getAutonomousStateOnce(): com.example.moneymatrix.data.AutonomousEmpireStateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAutonomousState(state: com.example.moneymatrix.data.AutonomousEmpireStateEntity)
+
+    @Query("SELECT * FROM mm_v4_skill_registry ORDER BY updatedAt DESC")
+    fun observeSkillRegistries(): Flow<List<com.example.moneymatrix.data.SkillRegistryEntity>>
+
+    @Query("SELECT * FROM mm_v4_skill_registry ORDER BY updatedAt DESC")
+    suspend fun getSkillRegistriesOnce(): List<com.example.moneymatrix.data.SkillRegistryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSkillRegistry(skill: com.example.moneymatrix.data.SkillRegistryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSkillRegistries(skills: List<com.example.moneymatrix.data.SkillRegistryEntity>)
+
+    @Query("SELECT * FROM mm_v4_upgrade_releases ORDER BY releaseDate DESC")
+    fun observeUpgradeReleases(): Flow<List<com.example.moneymatrix.data.UpgradeReleaseEntity>>
+
+    @Query("SELECT * FROM mm_v4_upgrade_releases ORDER BY releaseDate DESC")
+    suspend fun getUpgradeReleasesOnce(): List<com.example.moneymatrix.data.UpgradeReleaseEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertUpgradeRelease(release: com.example.moneymatrix.data.UpgradeReleaseEntity)
 }
+
