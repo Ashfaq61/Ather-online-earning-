@@ -443,7 +443,8 @@ class RealPaymentEmpireTests {
                 AetherDatabase.MIGRATION_6_7,
                 AetherDatabase.MIGRATION_7_8,
                 AetherDatabase.MIGRATION_8_9,
-                AetherDatabase.MIGRATION_9_10
+                AetherDatabase.MIGRATION_9_10,
+                AetherDatabase.MIGRATION_10_11
             )
             .allowMainThreadQueries()
             .build()

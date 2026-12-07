@@ -3460,4 +3460,109 @@ internal class InMemoryAetherDao : AetherDao {
         dailyOperationsList.removeAll { it.id == run.id }
         dailyOperationsList.add(run)
     }
+
+    // Advanced Revenue Expansion V2 (v11)
+    val physicalAiContractsList = mutableListOf<com.example.moneymatrix.data.PhysicalAiCollectionEntity>()
+    override fun observePhysicalAiContracts(): Flow<List<com.example.moneymatrix.data.PhysicalAiCollectionEntity>> =
+        MutableStateFlow(physicalAiContractsList)
+    override suspend fun getPhysicalAiContractsOnce(): List<com.example.moneymatrix.data.PhysicalAiCollectionEntity> =
+        physicalAiContractsList.toList()
+    override suspend fun upsertPhysicalAiContract(item: com.example.moneymatrix.data.PhysicalAiCollectionEntity) {
+        physicalAiContractsList.removeAll { it.id == item.id }
+        physicalAiContractsList.add(item)
+    }
+    override suspend fun upsertPhysicalAiContracts(items: List<com.example.moneymatrix.data.PhysicalAiCollectionEntity>) {
+        items.forEach { upsertPhysicalAiContract(it) }
+    }
+
+    val securityProgramsList = mutableListOf<com.example.moneymatrix.data.SecurityBountyProgramEntity>()
+    override fun observeSecurityPrograms(): Flow<List<com.example.moneymatrix.data.SecurityBountyProgramEntity>> =
+        MutableStateFlow(securityProgramsList)
+    override suspend fun getSecurityProgramsOnce(): List<com.example.moneymatrix.data.SecurityBountyProgramEntity> =
+        securityProgramsList.toList()
+    override suspend fun upsertSecurityProgram(program: com.example.moneymatrix.data.SecurityBountyProgramEntity) {
+        securityProgramsList.removeAll { it.id == program.id }
+        securityProgramsList.add(program)
+    }
+    override suspend fun upsertSecurityPrograms(programs: List<com.example.moneymatrix.data.SecurityBountyProgramEntity>) {
+        programs.forEach { upsertSecurityProgram(it) }
+    }
+
+    val agentMarketListingsList = mutableListOf<com.example.moneymatrix.data.AgentMarketplaceListingEntity>()
+    override fun observeAgentMarketListings(): Flow<List<com.example.moneymatrix.data.AgentMarketplaceListingEntity>> =
+        MutableStateFlow(agentMarketListingsList)
+    override suspend fun getAgentMarketListingsOnce(): List<com.example.moneymatrix.data.AgentMarketplaceListingEntity> =
+        agentMarketListingsList.toList()
+    override suspend fun upsertAgentMarketListing(listing: com.example.moneymatrix.data.AgentMarketplaceListingEntity) {
+        agentMarketListingsList.removeAll { it.id == listing.id }
+        agentMarketListingsList.add(listing)
+    }
+    override suspend fun upsertAgentMarketListings(listings: List<com.example.moneymatrix.data.AgentMarketplaceListingEntity>) {
+        listings.forEach { upsertAgentMarketListing(it) }
+    }
+
+    val computeGpuNodesList = mutableListOf<com.example.moneymatrix.data.ComputeGpuNodeEntity>()
+    override fun observeComputeGpuNodes(): Flow<List<com.example.moneymatrix.data.ComputeGpuNodeEntity>> =
+        MutableStateFlow(computeGpuNodesList)
+    override suspend fun getComputeGpuNodesOnce(): List<com.example.moneymatrix.data.ComputeGpuNodeEntity> =
+        computeGpuNodesList.toList()
+    override suspend fun upsertComputeGpuNode(node: com.example.moneymatrix.data.ComputeGpuNodeEntity) {
+        computeGpuNodesList.removeAll { it.id == node.id }
+        computeGpuNodesList.add(node)
+    }
+    override suspend fun upsertComputeGpuNodes(nodes: List<com.example.moneymatrix.data.ComputeGpuNodeEntity>) {
+        nodes.forEach { upsertComputeGpuNode(it) }
+    }
+
+    val gameTestingProjectsList = mutableListOf<com.example.moneymatrix.data.GameTestingProjectEntity>()
+    override fun observeGameTestingProjects(): Flow<List<com.example.moneymatrix.data.GameTestingProjectEntity>> =
+        MutableStateFlow(gameTestingProjectsList)
+    override suspend fun getGameTestingProjectsOnce(): List<com.example.moneymatrix.data.GameTestingProjectEntity> =
+        gameTestingProjectsList.toList()
+    override suspend fun upsertGameTestingProject(project: com.example.moneymatrix.data.GameTestingProjectEntity) {
+        gameTestingProjectsList.removeAll { it.id == project.id }
+        gameTestingProjectsList.add(project)
+    }
+    override suspend fun upsertGameTestingProjects(projects: List<com.example.moneymatrix.data.GameTestingProjectEntity>) {
+        projects.forEach { upsertGameTestingProject(it) }
+    }
+
+    val openSourceBountiesList = mutableListOf<com.example.moneymatrix.data.OpenSourceBountyEntity>()
+    override fun observeOpenSourceBounties(): Flow<List<com.example.moneymatrix.data.OpenSourceBountyEntity>> =
+        MutableStateFlow(openSourceBountiesList)
+    override suspend fun getOpenSourceBountiesOnce(): List<com.example.moneymatrix.data.OpenSourceBountyEntity> =
+        openSourceBountiesList.toList()
+    override suspend fun upsertOpenSourceBounty(bounty: com.example.moneymatrix.data.OpenSourceBountyEntity) {
+        openSourceBountiesList.removeAll { it.id == bounty.id }
+        openSourceBountiesList.add(bounty)
+    }
+    override suspend fun upsertOpenSourceBounties(bounties: List<com.example.moneymatrix.data.OpenSourceBountyEntity>) {
+        bounties.forEach { upsertOpenSourceBounty(it) }
+    }
+
+    val grantsAndCreditsList = mutableListOf<com.example.moneymatrix.data.GrantAndCreditEntity>()
+    override fun observeGrantsAndCredits(): Flow<List<com.example.moneymatrix.data.GrantAndCreditEntity>> =
+        MutableStateFlow(grantsAndCreditsList)
+    override suspend fun getGrantsAndCreditsOnce(): List<com.example.moneymatrix.data.GrantAndCreditEntity> =
+        grantsAndCreditsList.toList()
+    override suspend fun upsertGrantAndCredit(grant: com.example.moneymatrix.data.GrantAndCreditEntity) {
+        grantsAndCreditsList.removeAll { it.id == grant.id }
+        grantsAndCreditsList.add(grant)
+    }
+    override suspend fun upsertGrantsAndCredits(grants: List<com.example.moneymatrix.data.GrantAndCreditEntity>) {
+        grants.forEach { upsertGrantAndCredit(it) }
+    }
+
+    val socialMonetizationList = mutableListOf<com.example.moneymatrix.data.SocialMonetizationProgramEntity>()
+    override fun observeSocialMonetizationPrograms(): Flow<List<com.example.moneymatrix.data.SocialMonetizationProgramEntity>> =
+        MutableStateFlow(socialMonetizationList)
+    override suspend fun getSocialMonetizationProgramsOnce(): List<com.example.moneymatrix.data.SocialMonetizationProgramEntity> =
+        socialMonetizationList.toList()
+    override suspend fun upsertSocialMonetizationProgram(program: com.example.moneymatrix.data.SocialMonetizationProgramEntity) {
+        socialMonetizationList.removeAll { it.id == program.id }
+        socialMonetizationList.add(program)
+    }
+    override suspend fun upsertSocialMonetizationPrograms(programs: List<com.example.moneymatrix.data.SocialMonetizationProgramEntity>) {
+        programs.forEach { upsertSocialMonetizationProgram(it) }
+    }
 }

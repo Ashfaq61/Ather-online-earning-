@@ -275,7 +275,11 @@ class GlobalEarningDiscoveryEngine(
                 riskLevel = risk,
                 historicalSuccessRate = 0.0,
                 hasGenuinePaymentHistory = true,
-                requiresHumanApproval = true
+                requiresHumanApproval = true,
+                requiredSkillsSummary = skills,
+                paymentMethodsCsv = payMethods.joinToString(", "),
+                minPayoutUsd = minPayout,
+                paymentSchedule = schedule
             )
             val check = PlatformVerificationEngine.VerificationChecklistInput(
                 platformId = "pv_$id",

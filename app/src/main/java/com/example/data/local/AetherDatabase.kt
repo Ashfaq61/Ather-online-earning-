@@ -57,9 +57,17 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         com.example.moneymatrix.data.ExecutionJobEntity::class,
         com.example.moneymatrix.data.AiSoftwareVentureEntity::class,
         com.example.moneymatrix.data.ContentPipelineEntity::class,
-        com.example.moneymatrix.data.DailyOperationRunEntity::class
+        com.example.moneymatrix.data.DailyOperationRunEntity::class,
+        com.example.moneymatrix.data.PhysicalAiCollectionEntity::class,
+        com.example.moneymatrix.data.SecurityBountyProgramEntity::class,
+        com.example.moneymatrix.data.AgentMarketplaceListingEntity::class,
+        com.example.moneymatrix.data.ComputeGpuNodeEntity::class,
+        com.example.moneymatrix.data.GameTestingProjectEntity::class,
+        com.example.moneymatrix.data.OpenSourceBountyEntity::class,
+        com.example.moneymatrix.data.GrantAndCreditEntity::class,
+        com.example.moneymatrix.data.SocialMonetizationProgramEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class AetherDatabase : RoomDatabase() {
@@ -802,6 +810,183 @@ abstract class AetherDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE mm_discovered_opportunities ADD COLUMN requiredSkillsSummary TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE mm_discovered_opportunities ADD COLUMN paymentMethodsCsv TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE mm_discovered_opportunities ADD COLUMN minPayoutUsd REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE mm_discovered_opportunities ADD COLUMN paymentSchedule TEXT NOT NULL DEFAULT ''")
+
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_physical_ai_contracts (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        providerName TEXT NOT NULL,
+                        officialUrl TEXT NOT NULL,
+                        domainTrack TEXT NOT NULL,
+                        taskTitle TEXT NOT NULL,
+                        ratePerHourUsd REAL NOT NULL,
+                        acceptedFootageHours REAL NOT NULL,
+                        pendingReviewHours REAL NOT NULL,
+                        qualityApprovalRate REAL NOT NULL,
+                        actualSettledUsd REAL NOT NULL,
+                        consentSigned INTEGER NOT NULL,
+                        piiRedacted INTEGER NOT NULL,
+                        countryEligiblePk INTEGER NOT NULL,
+                        paymentRailsCsv TEXT NOT NULL,
+                        verificationStatus TEXT NOT NULL,
+                        stage TEXT NOT NULL,
+                        externalRef TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_security_programs (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        platformName TEXT NOT NULL,
+                        programName TEXT NOT NULL,
+                        officialProgramUrl TEXT NOT NULL,
+                        programType TEXT NOT NULL,
+                        authorizedScopeDomainsCsv TEXT NOT NULL,
+                        outOfScopeRestrictions TEXT NOT NULL,
+                        inScopeConfirmed INTEGER NOT NULL,
+                        explicitAuthorizationRef TEXT NOT NULL,
+                        minBountyUsd REAL NOT NULL,
+                        verifiedRewardCapUsd REAL NOT NULL,
+                        submissionSeverity TEXT NOT NULL,
+                        reportTitle TEXT NOT NULL,
+                        stage TEXT NOT NULL,
+                        actualRewardUsd REAL NOT NULL,
+                        paymentRailsCsv TEXT NOT NULL,
+                        acceptsPakistan INTEGER NOT NULL,
+                        lastVerifiedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_agent_market_listings (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        marketplaceName TEXT NOT NULL,
+                        serviceCategory TEXT NOT NULL,
+                        listingTitle TEXT NOT NULL,
+                        assignedAgentRoleId TEXT NOT NULL,
+                        apiConnectionMode TEXT NOT NULL,
+                        priceUsd REAL NOT NULL,
+                        marketplaceFeePct REAL NOT NULL,
+                        activeClientsCount INTEGER NOT NULL,
+                        activeContractsCount INTEGER NOT NULL,
+                        deliveredOrdersCount INTEGER NOT NULL,
+                        actualSettledUsd REAL NOT NULL,
+                        listingStatus TEXT NOT NULL,
+                        requiresHumanApproval INTEGER NOT NULL,
+                        lastContractRef TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_compute_gpu_nodes (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        marketplaceName TEXT NOT NULL,
+                        officialUrl TEXT NOT NULL,
+                        nodeLabel TEXT NOT NULL,
+                        deviceClass TEXT NOT NULL,
+                        gpuModel TEXT NOT NULL,
+                        vramGb INTEGER NOT NULL,
+                        systemRamGb INTEGER NOT NULL,
+                        storageGb INTEGER NOT NULL,
+                        hasDiscreteCudaGpu INTEGER NOT NULL,
+                        networkMbps INTEGER NOT NULL,
+                        powerDrawWatts INTEGER NOT NULL,
+                        electricityRatePerKwhUsd REAL NOT NULL,
+                        grossHourlyRateUsd REAL NOT NULL,
+                        platformFeePct REAL NOT NULL,
+                        estimatedUptimePct REAL NOT NULL,
+                        estimatedNetMonthlyUsd REAL NOT NULL,
+                        countryEligible INTEGER NOT NULL,
+                        recommendationVerdict TEXT NOT NULL,
+                        diagnosticReason TEXT NOT NULL,
+                        actualSettledUsd REAL NOT NULL,
+                        rentalActive INTEGER NOT NULL,
+                        lastEvaluatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_game_testing_projects (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        platformName TEXT NOT NULL,
+                        officialUrl TEXT NOT NULL,
+                        projectTitle TEXT NOT NULL,
+                        targetDevice TEXT NOT NULL,
+                        invitationStatus TEXT NOT NULL,
+                        countryEligiblePk INTEGER NOT NULL,
+                        payoutPerTestUsd REAL NOT NULL,
+                        estimatedDurationMinutes INTEGER NOT NULL,
+                        ndaRequired INTEGER NOT NULL,
+                        feedbackNotes TEXT NOT NULL,
+                        paymentMethod TEXT NOT NULL,
+                        actualPaidUsd REAL NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_opensource_bounties (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        sourcePlatform TEXT NOT NULL,
+                        repositoryOrOrg TEXT NOT NULL,
+                        issueNumberOrRef TEXT NOT NULL,
+                        issueUrl TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        requiredLanguage TEXT NOT NULL,
+                        isIssueStillOpen INTEGER NOT NULL,
+                        fundingVerified INTEGER NOT NULL,
+                        rewardAmountUsd REAL NOT NULL,
+                        assignedAgentRoleId TEXT NOT NULL,
+                        stage TEXT NOT NULL,
+                        unitTestsPassed INTEGER NOT NULL,
+                        plagiarismFreeVerified INTEGER NOT NULL,
+                        prUrl TEXT NOT NULL,
+                        actualSettledUsd REAL NOT NULL,
+                        lastVerifiedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_grants_credits (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        providerName TEXT NOT NULL,
+                        programTitle TEXT NOT NULL,
+                        officialUrl TEXT NOT NULL,
+                        fundingCategory TEXT NOT NULL,
+                        awardValueUsd REAL NOT NULL,
+                        countsAsWithdrawableCash INTEGER NOT NULL,
+                        acceptsSelectedCountry INTEGER NOT NULL,
+                        eligibilityCriteria TEXT NOT NULL,
+                        applicationStatus TEXT NOT NULL,
+                        deadlineIso TEXT NOT NULL,
+                        actualCashReceivedUsd REAL NOT NULL,
+                        lastVerifiedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_social_monetization (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        platformName TEXT NOT NULL,
+                        officialDocsUrl TEXT NOT NULL,
+                        monitoredCountryCode TEXT NOT NULL,
+                        officiallyEligibleInCountry INTEGER NOT NULL,
+                        eligibilitySummary TEXT NOT NULL,
+                        requiredFollowersOrSubs INTEGER NOT NULL,
+                        requiredWatchOrViews INTEGER NOT NULL,
+                        currentAccountFollowers INTEGER NOT NULL,
+                        currentAccountWatchOrViews INTEGER NOT NULL,
+                        twoFactorEnabled INTEGER NOT NULL,
+                        policyStrikesCount INTEGER NOT NULL,
+                        accountComplianceStatus TEXT NOT NULL,
+                        payoutRailForCountry TEXT NOT NULL,
+                        verifiedPayoutUsd REAL NOT NULL,
+                        lastVerifiedAt INTEGER NOT NULL
+                    )"""
+                )
+            }
+        }
+
         fun getInstance(context: Context): AetherDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -818,7 +1003,8 @@ abstract class AetherDatabase : RoomDatabase() {
                         MIGRATION_6_7,
                         MIGRATION_7_8,
                         MIGRATION_8_9,
-                        MIGRATION_9_10
+                        MIGRATION_9_10,
+                        MIGRATION_10_11
                     )
                     .build()
                     .also { INSTANCE = it }

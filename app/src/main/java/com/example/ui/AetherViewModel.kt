@@ -152,6 +152,7 @@ class AetherViewModel constructor(
     val mmGlobalDiscoveryEngine = app.mmGlobalDiscoveryEngine
     val mmProfitRankingEngine = app.mmProfitRankingEngine
     val mmWorkExecutionEngine = app.mmWorkExecutionEngine
+    val mmExpansionV2Engine = app.mmExpansionV2Engine
 
     val dramaTasks: StateFlow<List<com.example.moneymatrix.data.MoneyMatrixDramaTaskEntity>> = dao.observeDramaTasks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
@@ -190,6 +191,30 @@ class AetherViewModel constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val dailyOperations: StateFlow<List<com.example.moneymatrix.data.DailyOperationRunEntity>> = dao.observeDailyOperations()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val physicalAiContracts: StateFlow<List<com.example.moneymatrix.data.PhysicalAiCollectionEntity>> = dao.observePhysicalAiContracts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val securityPrograms: StateFlow<List<com.example.moneymatrix.data.SecurityBountyProgramEntity>> = dao.observeSecurityPrograms()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val agentMarketListings: StateFlow<List<com.example.moneymatrix.data.AgentMarketplaceListingEntity>> = dao.observeAgentMarketListings()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val computeGpuNodes: StateFlow<List<com.example.moneymatrix.data.ComputeGpuNodeEntity>> = dao.observeComputeGpuNodes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val gameTestingProjects: StateFlow<List<com.example.moneymatrix.data.GameTestingProjectEntity>> = dao.observeGameTestingProjects()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val openSourceBounties: StateFlow<List<com.example.moneymatrix.data.OpenSourceBountyEntity>> = dao.observeOpenSourceBounties()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val grantsAndCredits: StateFlow<List<com.example.moneymatrix.data.GrantAndCreditEntity>> = dao.observeGrantsAndCredits()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val socialMonetizationPrograms: StateFlow<List<com.example.moneymatrix.data.SocialMonetizationProgramEntity>> = dao.observeSocialMonetizationPrograms()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val releaseHistory: StateFlow<List<com.example.data.local.ReleaseHistoryEntity>> = dao.observeReleaseHistory()
@@ -2757,6 +2782,144 @@ class AetherViewModel constructor(
                 it.copy(
                     isBusy = false,
                     bannerMessage = "Daily ops (${run.runDateLabel}): ${run.opportunitiesDiscovered} opps, ${run.platformsReverified} verified, ${run.activeJobsMonitored} active jobs."
+                )
+            }
+        }
+    }
+
+    // --- ADVANCED REVENUE EXPANSION V2 ACTIONS ---
+    fun recordPhysicalAiProgress(
+        contractId: String,
+        consentSigned: Boolean,
+        piiRedacted: Boolean,
+        submittedHours: Double,
+        acceptedHours: Double,
+        externalRef: String,
+        settledUsd: Double
+    ) {
+        viewModelScope.launch {
+            val res = mmExpansionV2Engine.recordPhysicalAiProgress(contractId, consentSigned, piiRedacted, submittedHours, acceptedHours, externalRef, settledUsd)
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { p -> "Physical AI (${p.providerName}): ${p.stage}, Accepted=${p.acceptedFootageHours}h." },
+                        onFailure = { e -> e.message ?: "Physical AI blocked" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun prepareSecurityBountyReport(
+        programId: String,
+        targetDomain: String,
+        authRef: String,
+        severity: String,
+        reportTitle: String
+    ) {
+        viewModelScope.launch {
+            val res = mmExpansionV2Engine.prepareAuthorizedSecurityReport(programId, targetDomain, authRef, severity, reportTitle)
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { s -> "Security disclosure queued for approval: ${s.platformName} (${s.submissionSeverity})." },
+                        onFailure = { e -> e.message ?: "Security policy block" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun createAgentMarketplaceListing(
+        marketplace: String,
+        category: String,
+        title: String,
+        agentRole: String,
+        priceUsd: Double
+    ) {
+        viewModelScope.launch {
+            val listing = mmExpansionV2Engine.createAndQueueMarketplaceListing(marketplace, category, title, agentRole, priceUsd)
+            _transient.update { it.copy(bannerMessage = "AI Agent listing '${listing.listingTitle}' queued for CEO publish approval.") }
+        }
+    }
+
+    fun evaluateAndSaveComputeNode(
+        marketplace: String,
+        nodeLabel: String,
+        deviceClass: String,
+        gpuModel: String,
+        vramGb: Int,
+        powerWatts: Int,
+        kwhCostUsd: Double,
+        hourlyRateUsd: Double,
+        countryEligible: Boolean
+    ) {
+        viewModelScope.launch {
+            val eval = mmExpansionV2Engine.evaluateComputeGpuNode(
+                marketplaceName = marketplace,
+                officialUrl = if (marketplace.contains("Salad", true)) "https://salad.com" else "https://vast.ai",
+                nodeLabel = nodeLabel,
+                deviceClass = deviceClass,
+                gpuModel = gpuModel,
+                vramGb = vramGb,
+                systemRamGb = 32,
+                storageGb = 500,
+                hasDiscreteCudaGpu = deviceClass != "ANDROID_PHONE" && vramGb >= 6,
+                networkMbps = 150,
+                powerDrawWatts = powerWatts,
+                electricityRatePerKwhUsd = kwhCostUsd,
+                grossHourlyRateUsd = hourlyRateUsd,
+                platformFeePct = 25.0,
+                estimatedUptimePct = 0.75,
+                countryEligible = countryEligible
+            )
+            dao.upsertComputeGpuNode(eval)
+            _transient.update { it.copy(bannerMessage = "Compute evaluation (${eval.nodeLabel}): ${eval.recommendationVerdict} — ${eval.diagnosticReason}") }
+        }
+    }
+
+    fun discoverGitHubBountiesNow() {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val count = mmExpansionV2Engine.discoverLiveGitHubBounties(vault.getSecret("github_pat_token"))
+            _transient.update { it.copy(isBusy = false, bannerMessage = "GitHub Bounty sweep inspected $count repositories (verify open issue funding before claim).") }
+        }
+    }
+
+    fun advanceOpenSourceBounty(bountyId: String, stage: String, testsPassed: Boolean, originalVerified: Boolean, prUrl: String) {
+        viewModelScope.launch {
+            val res = mmExpansionV2Engine.advanceOpenSourceBounty(bountyId, stage, testsPassed, originalVerified, prUrl)
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { b -> "OSS Bounty '${b.title}': ${b.stage}." },
+                        onFailure = { e -> e.message ?: "OSS gate blocked" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun registerGrantOrCredit(provider: String, title: String, url: String, category: String, valueUsd: Double, eligibility: String) {
+        viewModelScope.launch {
+            val grant = mmExpansionV2Engine.registerGrantOrCredit(provider, title, url, category, valueUsd, true, eligibility)
+            _transient.update {
+                it.copy(
+                    bannerMessage = "Registered ${grant.fundingCategory}: ${grant.programTitle} (Counts as Cash: ${grant.countsAsWithdrawableCash})."
+                )
+            }
+        }
+    }
+
+    fun evaluateSocialCompliance(programId: String, followers: Int, watchOrViews: Int, twoFactor: Boolean, strikes: Int, fakeCountryAttempt: Boolean) {
+        viewModelScope.launch {
+            val res = mmExpansionV2Engine.evaluateSocialAccountDiagnostics(programId, followers, watchOrViews, twoFactor, strikes, fakeCountryAttempt)
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { p -> "${p.platformName} (${p.monitoredCountryCode}): ${p.accountComplianceStatus}." },
+                        onFailure = { e -> e.message ?: "Compliance violation" }
+                    )
                 )
             }
         }

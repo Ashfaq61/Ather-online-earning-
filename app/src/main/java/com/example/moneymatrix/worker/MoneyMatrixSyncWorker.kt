@@ -99,6 +99,8 @@ class MoneyMatrixSyncWorker(
             rankingEngine = profitRanking
         )
         runCatching {
+            com.example.moneymatrix.engine.RevenueExpansionV2Engine(dao, researchClient)
+                .seedExpansionV2IfEmpty("PK")
             workExec.runDailyAutonomousOperations(selectedCountry = "PK", runLiveNetwork = true)
         }
 

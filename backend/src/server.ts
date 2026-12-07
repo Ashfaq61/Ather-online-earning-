@@ -419,6 +419,61 @@ app.post("/api/empire/daily-ops", requireAuth, async (req, res) => {
   res.json(run);
 });
 
+// --- ADVANCED REVENUE EXPANSION V2 ENDPOINTS ---
+
+app.post("/api/empire/v2/compute-eval", requireAuth, (req, res) => {
+  const result = globalEmpire.evaluateComputeGpuProfitability({
+    nodeLabel: String(req.body?.nodeLabel || "Node"),
+    deviceClass: String(req.body?.deviceClass || "ANDROID_PHONE"),
+    gpuModel: String(req.body?.gpuModel || ""),
+    vramGb: Number(req.body?.vramGb || 0),
+    hasDiscreteCudaGpu: Boolean(req.body?.hasDiscreteCudaGpu ?? false),
+    powerDrawWatts: Number(req.body?.powerDrawWatts || 0),
+    electricityRatePerKwhUsd: Number(req.body?.electricityRatePerKwhUsd || 0.15),
+    grossHourlyRateUsd: Number(req.body?.grossHourlyRateUsd || 0),
+    platformFeePct: Number(req.body?.platformFeePct || 25),
+    estimatedUptimePct: Number(req.body?.estimatedUptimePct || 0.75),
+    countryEligible: Boolean(req.body?.countryEligible ?? false),
+  });
+  res.json(result);
+});
+
+app.post("/api/empire/v2/security-check", requireAuth, (req, res) => {
+  const domains = Array.isArray(req.body?.authorizedScopeDomains)
+    ? req.body.authorizedScopeDomains.map(String)
+    : [];
+  const check = globalEmpire.evaluateSecurityScope(
+    String(req.body?.targetDomain || ""),
+    String(req.body?.authRef || ""),
+    String(req.body?.reportText || ""),
+    domains
+  );
+  res.status(check.allowed ? 200 : 403).json(check);
+});
+
+app.post("/api/empire/v2/grants-summary", requireAuth, (req, res) => {
+  const grants = Array.isArray(req.body?.grants) ? req.body.grants : [];
+  res.json(globalEmpire.summarizeGrantsVsCash(grants));
+});
+
+app.post("/api/empire/v2/social-check", requireAuth, (req, res) => {
+  const check = globalEmpire.evaluateSocialEligibility({
+    countryCode: String(req.body?.countryCode || "PK"),
+    platformName: String(req.body?.platformName || ""),
+    officiallyEligibleInCountry: Boolean(req.body?.officiallyEligibleInCountry ?? false),
+    vpnOrSpoofAttempted: Boolean(req.body?.vpnOrSpoofAttempted ?? false),
+  });
+  res.status(check.allowed ? 200 : 403).json(check);
+});
+
+app.post("/api/empire/v2/physical-ai-check", requireAuth, (req, res) => {
+  const check = globalEmpire.evaluatePhysicalAiCompliance(
+    Boolean(req.body?.consentSigned ?? false),
+    Boolean(req.body?.piiRedacted ?? false)
+  );
+  res.status(check.allowed ? 200 : 403).json(check);
+});
+
 app.post("/api/emergency-stop", requireAuth, async (req, res) => {
   emergencyStopActive = Boolean(req.body?.active ?? true);
   let pausedTasks = 0;

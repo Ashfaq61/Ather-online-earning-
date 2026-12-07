@@ -62,6 +62,10 @@ data class DiscoveredOpportunityEntity(
     val rankScore: Double = 0.0,
     val hasGenuinePaymentHistory: Boolean = false,
     val requiresHumanApproval: Boolean = true,
+    val requiredSkillsSummary: String = "",
+    val paymentMethodsCsv: String = "",
+    val minPayoutUsd: Double = 0.0,
+    val paymentSchedule: String = "",
     val isActive: Boolean = true,
     val updatedAt: Long = System.currentTimeMillis()
 )

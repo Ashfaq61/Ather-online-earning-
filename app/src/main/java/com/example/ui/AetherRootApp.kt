@@ -132,6 +132,14 @@ fun AetherRootApp(
     val aiSoftwareVentures by viewModel.aiSoftwareVentures.collectAsStateWithLifecycle()
     val contentPipelineItems by viewModel.contentPipelineItems.collectAsStateWithLifecycle()
     val dailyOperations by viewModel.dailyOperations.collectAsStateWithLifecycle()
+    val physicalAiContracts by viewModel.physicalAiContracts.collectAsStateWithLifecycle()
+    val securityPrograms by viewModel.securityPrograms.collectAsStateWithLifecycle()
+    val agentMarketListings by viewModel.agentMarketListings.collectAsStateWithLifecycle()
+    val computeGpuNodes by viewModel.computeGpuNodes.collectAsStateWithLifecycle()
+    val gameTestingProjects by viewModel.gameTestingProjects.collectAsStateWithLifecycle()
+    val openSourceBounties by viewModel.openSourceBounties.collectAsStateWithLifecycle()
+    val grantsAndCredits by viewModel.grantsAndCredits.collectAsStateWithLifecycle()
+    val socialMonetizationPrograms by viewModel.socialMonetizationPrograms.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val androidAutoState by viewModel.androidAutomationState.collectAsStateWithLifecycle()
     val paperclipOverview by viewModel.paperclipOverview.collectAsStateWithLifecycle()
@@ -390,7 +398,23 @@ fun AetherRootApp(
                                 viewModel.advanceContentPipelineItem(cId, stage, copy, pol, rev)
                             },
                             onPrepareAccountOnboarding = viewModel::prepareAccountOnboardingPackage,
-                            onRunDailyOperationsNow = { viewModel.runDailyOperationsNow("PK") }
+                            onRunDailyOperationsNow = { viewModel.runDailyOperationsNow("PK") },
+                            physicalAiContracts = physicalAiContracts,
+                            securityPrograms = securityPrograms,
+                            agentMarketListings = agentMarketListings,
+                            computeGpuNodes = computeGpuNodes,
+                            gameTestingProjects = gameTestingProjects,
+                            openSourceBounties = openSourceBounties,
+                            grantsAndCredits = grantsAndCredits,
+                            socialMonetizationPrograms = socialMonetizationPrograms,
+                            onRecordPhysicalAiProgress = viewModel::recordPhysicalAiProgress,
+                            onPrepareSecurityReport = viewModel::prepareSecurityBountyReport,
+                            onCreateAgentListing = viewModel::createAgentMarketplaceListing,
+                            onEvaluateComputeNode = viewModel::evaluateAndSaveComputeNode,
+                            onDiscoverGitHubBounties = viewModel::discoverGitHubBountiesNow,
+                            onAdvanceOssBounty = viewModel::advanceOpenSourceBounty,
+                            onRegisterGrantOrCredit = viewModel::registerGrantOrCredit,
+                            onEvaluateSocialCompliance = viewModel::evaluateSocialCompliance
                         )
                         AetherDestination.AI_CHAT -> AiChatScreen(
                             messages = chatMessages,

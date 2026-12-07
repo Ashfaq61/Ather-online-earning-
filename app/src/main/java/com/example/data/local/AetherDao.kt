@@ -591,4 +591,101 @@ interface AetherDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDailyOperationRun(run: com.example.moneymatrix.data.DailyOperationRunEntity)
+
+    // --- ADVANCED REVENUE EXPANSION V2 ---
+    @Query("SELECT * FROM mm_physical_ai_contracts ORDER BY updatedAt DESC")
+    fun observePhysicalAiContracts(): Flow<List<com.example.moneymatrix.data.PhysicalAiCollectionEntity>>
+
+    @Query("SELECT * FROM mm_physical_ai_contracts ORDER BY updatedAt DESC")
+    suspend fun getPhysicalAiContractsOnce(): List<com.example.moneymatrix.data.PhysicalAiCollectionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPhysicalAiContract(item: com.example.moneymatrix.data.PhysicalAiCollectionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPhysicalAiContracts(items: List<com.example.moneymatrix.data.PhysicalAiCollectionEntity>)
+
+    @Query("SELECT * FROM mm_security_programs ORDER BY verifiedRewardCapUsd DESC, lastVerifiedAt DESC")
+    fun observeSecurityPrograms(): Flow<List<com.example.moneymatrix.data.SecurityBountyProgramEntity>>
+
+    @Query("SELECT * FROM mm_security_programs ORDER BY verifiedRewardCapUsd DESC, lastVerifiedAt DESC")
+    suspend fun getSecurityProgramsOnce(): List<com.example.moneymatrix.data.SecurityBountyProgramEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSecurityProgram(program: com.example.moneymatrix.data.SecurityBountyProgramEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSecurityPrograms(programs: List<com.example.moneymatrix.data.SecurityBountyProgramEntity>)
+
+    @Query("SELECT * FROM mm_agent_market_listings ORDER BY updatedAt DESC")
+    fun observeAgentMarketListings(): Flow<List<com.example.moneymatrix.data.AgentMarketplaceListingEntity>>
+
+    @Query("SELECT * FROM mm_agent_market_listings ORDER BY updatedAt DESC")
+    suspend fun getAgentMarketListingsOnce(): List<com.example.moneymatrix.data.AgentMarketplaceListingEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgentMarketListing(listing: com.example.moneymatrix.data.AgentMarketplaceListingEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgentMarketListings(listings: List<com.example.moneymatrix.data.AgentMarketplaceListingEntity>)
+
+    @Query("SELECT * FROM mm_compute_gpu_nodes ORDER BY estimatedNetMonthlyUsd DESC")
+    fun observeComputeGpuNodes(): Flow<List<com.example.moneymatrix.data.ComputeGpuNodeEntity>>
+
+    @Query("SELECT * FROM mm_compute_gpu_nodes ORDER BY estimatedNetMonthlyUsd DESC")
+    suspend fun getComputeGpuNodesOnce(): List<com.example.moneymatrix.data.ComputeGpuNodeEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertComputeGpuNode(node: com.example.moneymatrix.data.ComputeGpuNodeEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertComputeGpuNodes(nodes: List<com.example.moneymatrix.data.ComputeGpuNodeEntity>)
+
+    @Query("SELECT * FROM mm_game_testing_projects ORDER BY updatedAt DESC")
+    fun observeGameTestingProjects(): Flow<List<com.example.moneymatrix.data.GameTestingProjectEntity>>
+
+    @Query("SELECT * FROM mm_game_testing_projects ORDER BY updatedAt DESC")
+    suspend fun getGameTestingProjectsOnce(): List<com.example.moneymatrix.data.GameTestingProjectEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGameTestingProject(project: com.example.moneymatrix.data.GameTestingProjectEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGameTestingProjects(projects: List<com.example.moneymatrix.data.GameTestingProjectEntity>)
+
+    @Query("SELECT * FROM mm_opensource_bounties ORDER BY rewardAmountUsd DESC, lastVerifiedAt DESC")
+    fun observeOpenSourceBounties(): Flow<List<com.example.moneymatrix.data.OpenSourceBountyEntity>>
+
+    @Query("SELECT * FROM mm_opensource_bounties ORDER BY rewardAmountUsd DESC, lastVerifiedAt DESC")
+    suspend fun getOpenSourceBountiesOnce(): List<com.example.moneymatrix.data.OpenSourceBountyEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertOpenSourceBounty(bounty: com.example.moneymatrix.data.OpenSourceBountyEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertOpenSourceBounties(bounties: List<com.example.moneymatrix.data.OpenSourceBountyEntity>)
+
+    @Query("SELECT * FROM mm_grants_credits ORDER BY awardValueUsd DESC, lastVerifiedAt DESC")
+    fun observeGrantsAndCredits(): Flow<List<com.example.moneymatrix.data.GrantAndCreditEntity>>
+
+    @Query("SELECT * FROM mm_grants_credits ORDER BY awardValueUsd DESC, lastVerifiedAt DESC")
+    suspend fun getGrantsAndCreditsOnce(): List<com.example.moneymatrix.data.GrantAndCreditEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGrantAndCredit(grant: com.example.moneymatrix.data.GrantAndCreditEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGrantsAndCredits(grants: List<com.example.moneymatrix.data.GrantAndCreditEntity>)
+
+    @Query("SELECT * FROM mm_social_monetization ORDER BY officiallyEligibleInCountry DESC, lastVerifiedAt DESC")
+    fun observeSocialMonetizationPrograms(): Flow<List<com.example.moneymatrix.data.SocialMonetizationProgramEntity>>
+
+    @Query("SELECT * FROM mm_social_monetization ORDER BY officiallyEligibleInCountry DESC, lastVerifiedAt DESC")
+    suspend fun getSocialMonetizationProgramsOnce(): List<com.example.moneymatrix.data.SocialMonetizationProgramEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSocialMonetizationProgram(program: com.example.moneymatrix.data.SocialMonetizationProgramEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSocialMonetizationPrograms(programs: List<com.example.moneymatrix.data.SocialMonetizationProgramEntity>)
 }

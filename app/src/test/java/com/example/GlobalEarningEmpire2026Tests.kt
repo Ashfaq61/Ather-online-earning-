@@ -68,10 +68,11 @@ class GlobalEarningEmpire2026Tests {
         val legacyCount = categories.count { it.isLegacyCanonical }
         val extendedCount = categories.count { !it.isLegacyCanonical }
         assertEquals(16, legacyCount)
-        assertEquals(11, extendedCount)
+        assertEquals(19, extendedCount)
         assertTrue(categories.any { it.groupCode == "A_AI_ANNOTATION" && it.subcategoriesCsv.contains("Urdu annotation") })
         assertTrue(categories.any { it.groupCode == "D_MICROTASKS" && it.subcategoriesCsv.contains("DarePK") })
         assertTrue(categories.any { it.groupCode == "I_ECOMMERCE" && it.subcategoriesCsv.contains("Daraz") })
+        assertTrue(categories.any { it.groupCode == "L_PHYSICAL_AI" && it.subcategoriesCsv.contains("First-person video") && it.discoveryKeywordsCsv.contains("nexorbit") })
 
         val custom = registry.registerCustomCategory(
             displayName = "Robotics Telemetry QA",
@@ -80,7 +81,7 @@ class GlobalEarningEmpire2026Tests {
             agentRoleId = "mm_agent_reviews",
             keywordsCsv = "robotics,sensor qa"
         )
-        assertEquals(28, dao.getGlobalCategoriesOnce().size)
+        assertEquals(36, dao.getGlobalCategoriesOnce().size)
         assertTrue(custom.isEnabled)
     }
 
@@ -456,7 +457,8 @@ class GlobalEarningEmpire2026Tests {
                 AetherDatabase.MIGRATION_6_7,
                 AetherDatabase.MIGRATION_7_8,
                 AetherDatabase.MIGRATION_8_9,
-                AetherDatabase.MIGRATION_9_10
+                AetherDatabase.MIGRATION_9_10,
+                AetherDatabase.MIGRATION_10_11
             )
             .allowMainThreadQueries()
             .build()

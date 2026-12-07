@@ -75,6 +75,8 @@ object CompanyBootstrapSeeder {
         val verifyEngine = com.example.moneymatrix.engine.PlatformVerificationEngine(dao, researchClient)
         com.example.moneymatrix.engine.GlobalEarningDiscoveryEngine(dao, researchClient, verifyEngine)
             .seedGlobalBaselineCatalogIfEmpty("PK")
+        com.example.moneymatrix.engine.RevenueExpansionV2Engine(dao, researchClient)
+            .seedExpansionV2IfEmpty("PK")
         com.example.moneymatrix.engine.ProfitabilityRankingEngine(dao).recalculateAndPersistRankings("PK")
     }
 

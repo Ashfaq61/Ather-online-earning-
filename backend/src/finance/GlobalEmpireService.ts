@@ -52,6 +52,14 @@ export class GlobalEmpireService {
       { id: "cat_i_ecommerce", groupCode: "I_ECOMMERCE", displayName: "I. E-Commerce", subcategories: ["Daraz", "Authorized international marketplaces", "Digital downloads", "Print-on-demand", "Physical products", "Local online stores"], primaryAgentRoleId: "mm_agent_freelance", isLegacyCanonical: false },
       { id: "cat_j_education", groupCode: "J_EDUCATION", displayName: "J. Education", subcategories: ["Online tutoring", "Language teaching", "Technical training", "Course creation"], primaryAgentRoleId: "mm_agent_content", isLegacyCanonical: false },
       { id: "cat_k_additional", groupCode: "K_ADDITIONAL", displayName: "K. Additional Revenue Models", subcategories: ["Stock media licensing", "Newsletter subscriptions", "Website advertising", "B2B research", "Business automation consulting", "Video production services", "Digital agency services"], primaryAgentRoleId: "mm_agent_profit_intelligence", isLegacyCanonical: false },
+      { id: "cat_l_physical_ai", groupCode: "L_PHYSICAL_AI", displayName: "L. Physical AI Data Collection", subcategories: ["First-person robotics video", "Household task recording", "Shop/retail recording", "Workshop/mechanical", "Agriculture data", "Urdu & Punjabi transcription", "NexOrbit"], primaryAgentRoleId: "mm_agent_ai_services", isLegacyCanonical: false },
+      { id: "cat_m_cybersecurity", groupCode: "M_CYBERSECURITY", displayName: "M. Cybersecurity Revenue", subcategories: ["HackerOne", "Bugcrowd", "Immunefi", "Authorized VDPs", "Paid security audits"], primaryAgentRoleId: "mm_agent_scam_defense", isLegacyCanonical: false },
+      { id: "cat_n_agent_marketplace", groupCode: "N_AGENT_MARKETPLACE", displayName: "N. AI Agent Marketplace", subcategories: ["Research services", "Document processing", "Software development", "Data analysis", "Business automation", "Customer support automation", "API services"], primaryAgentRoleId: "mm_agent_freelance", isLegacyCanonical: false },
+      { id: "cat_o_compute_gpu", groupCode: "O_COMPUTE_GPU", displayName: "O. Compute & GPU Rental", subcategories: ["Vast.ai", "Salad", "Workstation GPU economics", "Hardware eligibility"], primaryAgentRoleId: "mm_agent_profit_intelligence", isLegacyCanonical: false },
+      { id: "cat_p_game_testing", groupCode: "P_GAME_TESTING", displayName: "P. Game Testing", subcategories: ["PlaytestCloud", "GameTester", "Android playtesting", "PC playtesting"], primaryAgentRoleId: "mm_agent_reviews", isLegacyCanonical: false },
+      { id: "cat_q_oss_bounties", groupCode: "Q_OSS_BOUNTIES", displayName: "Q. Open-Source Bounties", subcategories: ["GitHub issue bounties", "BountyHub", "Algora OSS", "OSS Fund", "make.fun"], primaryAgentRoleId: "mm_agent_ai_services", isLegacyCanonical: false },
+      { id: "cat_r_grants_credits", groupCode: "R_GRANTS_CREDITS", displayName: "R. Grants & Startup Credits", subcategories: ["Google for Startups", "Microsoft for Startups", "AI/OSS grants", "Accelerators"], primaryAgentRoleId: "mm_agent_finance_settlement", isLegacyCanonical: false },
+      { id: "cat_s_social_intel", groupCode: "S_SOCIAL_INTEL", displayName: "S. Social Media Revenue Intel", subcategories: ["YouTube Partner Program", "Facebook Stars", "Snapchat Creator", "TikTok Creator Rewards", "Instagram Subscriptions"], primaryAgentRoleId: "mm_agent_content", isLegacyCanonical: false },
     ];
   }
 
@@ -114,6 +122,152 @@ export class GlobalEmpireService {
       return { allowed: false, reason: "Prohibited fake engagement / view manipulation detected." };
     }
     return { allowed: true };
+  }
+
+  evaluatePhysicalAiCompliance(consentSigned: boolean, piiRedacted: boolean) {
+    if (!consentSigned) {
+      return { allowed: false, reason: "Explicit participant consent is mandatory before submitting Physical AI footage." };
+    }
+    if (!piiRedacted) {
+      return { allowed: false, reason: "Personal information (faces, IDs, license plates) must be redacted before submission." };
+    }
+    return { allowed: true, reason: "Consent verified and PII redaction passed." };
+  }
+
+  evaluateSecurityScope(
+    targetDomain: string,
+    authRef: string,
+    reportText: string,
+    authorizedScopeDomains: string[]
+  ) {
+    const cleanDomain = targetDomain.trim().toLowerCase();
+    const cleanRef = authRef.trim();
+    if (!cleanDomain || !cleanRef) {
+      return { allowed: false, reason: "Authorized target domain and explicit authorization reference are required." };
+    }
+    const lowerText = `${targetDomain} ${reportText}`.toLowerCase();
+    const prohibited = ["exploit payload", "dump database", "exfiltrate", "unauthorized", "ransomware", "ddos", "brute force"];
+    if (prohibited.some((term) => lowerText.includes(term))) {
+      return { allowed: false, reason: "Prohibited exploitation/exfiltration action blocked by Ethical Security policy." };
+    }
+    const inScope = authorizedScopeDomains.some((d) => {
+      const rule = d.trim().toLowerCase();
+      if (!rule) return false;
+      if (rule.startsWith("*.")) {
+        return cleanDomain.endsWith(rule.slice(1));
+      }
+      return cleanDomain === rule;
+    });
+    if (!inScope) {
+      return { allowed: false, reason: `Domain '${targetDomain}' is outside authorized program scope.` };
+    }
+    return { allowed: true, reason: "In-scope authorized security report eligible for human CEO approval." };
+  }
+
+  evaluateComputeGpuProfitability(input: {
+    nodeLabel: string;
+    deviceClass: string;
+    gpuModel: string;
+    vramGb: number;
+    hasDiscreteCudaGpu: boolean;
+    powerDrawWatts: number;
+    electricityRatePerKwhUsd: number;
+    grossHourlyRateUsd: number;
+    platformFeePct: number;
+    estimatedUptimePct: number;
+    countryEligible: boolean;
+  }) {
+    if (input.deviceClass === "ANDROID_PHONE") {
+      return {
+        nodeLabel: input.nodeLabel,
+        verdict: "BLOCKED_UNSUITABLE_HARDWARE",
+        estimatedNetMonthlyUsd: 0,
+        reason: "Standard Android smartphones are strictly blocked for GPU/compute rental due to battery, thermal, and non-CUDA constraints.",
+      };
+    }
+    if (!input.hasDiscreteCudaGpu || input.vramGb < 6) {
+      return {
+        nodeLabel: input.nodeLabel,
+        verdict: "BLOCKED_UNSUITABLE_HARDWARE",
+        estimatedNetMonthlyUsd: 0,
+        reason: "Hardware lacks a discrete CUDA-capable GPU with >= 6GB VRAM.",
+      };
+    }
+    const hoursPerMonth = 730 * Math.min(1, Math.max(0.1, input.estimatedUptimePct));
+    const grossMonthly = hoursPerMonth * input.grossHourlyRateUsd;
+    const afterFeeMonthly = grossMonthly * (1 - input.platformFeePct / 100);
+    const electricityMonthly = (input.powerDrawWatts / 1000) * hoursPerMonth * input.electricityRatePerKwhUsd;
+    const netMonthly = afterFeeMonthly - electricityMonthly;
+    const verdict = !input.countryEligible
+      ? "UNPROFITABLE_AT_POWER_RATE"
+      : netMonthly > 5.0
+        ? "RECOMMENDED_PROFITABLE"
+        : "UNPROFITABLE_AT_POWER_RATE";
+
+    return {
+      nodeLabel: input.nodeLabel,
+      verdict,
+      grossMonthlyUsd: Number(grossMonthly.toFixed(2)),
+      electricityMonthlyUsd: Number(electricityMonthly.toFixed(2)),
+      estimatedNetMonthlyUsd: Number(netMonthly.toFixed(2)),
+      reason: verdict === "RECOMMENDED_PROFITABLE"
+        ? `Projected net $${netMonthly.toFixed(2)}/mo after electricity ($${electricityMonthly.toFixed(2)}) & ${input.platformFeePct}% fee.`
+        : `Net monthly profitability ($${netMonthly.toFixed(2)}) too low or country ineligible.`,
+    };
+  }
+
+  summarizeGrantsVsCash(
+    grants: Array<{
+      fundingCategory: "CASH_GRANT" | "CLOUD_CREDITS" | "NON_CASH_SUPPORT" | "EQUITY_BASED_FUNDING";
+      awardValueUsd: number;
+      actualCashReceivedUsd: number;
+      countsAsWithdrawableCash?: boolean;
+    }>
+  ) {
+    let withdrawableCashGrantsUsd = 0;
+    let cloudCreditsNonCashUsd = 0;
+    let nonCashSupportUsd = 0;
+    let equityFundingUsd = 0;
+    for (const g of grants) {
+      if (g.fundingCategory === "CASH_GRANT") {
+        withdrawableCashGrantsUsd += g.actualCashReceivedUsd;
+      } else if (g.fundingCategory === "CLOUD_CREDITS") {
+        cloudCreditsNonCashUsd += g.awardValueUsd;
+      } else if (g.fundingCategory === "NON_CASH_SUPPORT") {
+        nonCashSupportUsd += g.awardValueUsd;
+      } else if (g.fundingCategory === "EQUITY_BASED_FUNDING") {
+        equityFundingUsd += g.awardValueUsd;
+      }
+    }
+    return {
+      withdrawableCashGrantsUsd: Number(withdrawableCashGrantsUsd.toFixed(2)),
+      cloudCreditsNonCashUsd: Number(cloudCreditsNonCashUsd.toFixed(2)),
+      nonCashSupportUsd: Number(nonCashSupportUsd.toFixed(2)),
+      equityFundingUsd: Number(equityFundingUsd.toFixed(2)),
+      cloudCreditsNeverCountAsCash: true,
+    };
+  }
+
+  evaluateSocialEligibility(input: {
+    countryCode: string;
+    platformName: string;
+    officiallyEligibleInCountry: boolean;
+    vpnOrSpoofAttempted: boolean;
+  }) {
+    if (input.vpnOrSpoofAttempted) {
+      return {
+        allowed: false,
+        status: "POLICY_VIOLATION_BLOCKED",
+        reason: "VPN country spoofing, fake locations, or artificial engagement are strictly prohibited.",
+      };
+    }
+    return {
+      allowed: input.officiallyEligibleInCountry,
+      status: input.officiallyEligibleInCountry ? "ELIGIBLE_COUNTRY_COMPLIANT" : "INELIGIBLE_IN_COUNTRY",
+      reason: input.officiallyEligibleInCountry
+        ? `${input.platformName} officially supports ${input.countryCode.toUpperCase()} creators.`
+        : `${input.platformName} does not officially support ${input.countryCode.toUpperCase()} monetization.`,
+    };
   }
 
   async recordDailyOperationSweep(countryCode = "PK") {

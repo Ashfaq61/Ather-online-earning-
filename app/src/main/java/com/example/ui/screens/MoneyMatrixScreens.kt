@@ -172,13 +172,31 @@ fun MoneyMatrixScreen(
     onCreateContentPipelineItem: (String, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
     onAdvanceContentPipelineItem: (String, String, String?, String?, Double?) -> Unit = { _, _, _, _, _ -> },
     onPrepareAccountOnboarding: (String, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
-    onRunDailyOperationsNow: () -> Unit = {}
+    onRunDailyOperationsNow: () -> Unit = {},
+    physicalAiContracts: List<com.example.moneymatrix.data.PhysicalAiCollectionEntity> = emptyList(),
+    securityPrograms: List<com.example.moneymatrix.data.SecurityBountyProgramEntity> = emptyList(),
+    agentMarketListings: List<com.example.moneymatrix.data.AgentMarketplaceListingEntity> = emptyList(),
+    computeGpuNodes: List<com.example.moneymatrix.data.ComputeGpuNodeEntity> = emptyList(),
+    gameTestingProjects: List<com.example.moneymatrix.data.GameTestingProjectEntity> = emptyList(),
+    openSourceBounties: List<com.example.moneymatrix.data.OpenSourceBountyEntity> = emptyList(),
+    grantsAndCredits: List<com.example.moneymatrix.data.GrantAndCreditEntity> = emptyList(),
+    socialMonetizationPrograms: List<com.example.moneymatrix.data.SocialMonetizationProgramEntity> = emptyList(),
+    onRecordPhysicalAiProgress: (String, Boolean, Boolean, Double, Double, String, Double) -> Unit = { _, _, _, _, _, _, _ -> },
+    onPrepareSecurityReport: (String, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
+    onCreateAgentListing: (String, String, String, String, Double) -> Unit = { _, _, _, _, _ -> },
+    onEvaluateComputeNode: (String, String, String, String, Int, Int, Double, Double, Boolean) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onDiscoverGitHubBounties: () -> Unit = {},
+    onAdvanceOssBounty: (String, String, Boolean, Boolean, String) -> Unit = { _, _, _, _, _ -> },
+    onRegisterGrantOrCredit: (String, String, String, String, Double, String) -> Unit = { _, _, _, _, _, _ -> },
+    onEvaluateSocialCompliance: (String, Int, Int, Boolean, Int, Boolean) -> Unit = { _, _, _, _, _, _ -> }
 ) {
-    var showEmpire2026Tabs by remember { mutableStateOf(true) }
+    var selectedMode by remember { mutableIntStateOf(0) } // 0 = Empire 2026 (15), 1 = Expansion V2 (8), 2 = Core & Treasury (14)
     var selectedSectionIndex by remember { mutableIntStateOf(0) }
     var selectedEmpireTabIndex by remember { mutableIntStateOf(0) }
+    var selectedV2TabIndex by remember { mutableIntStateOf(0) }
     val currentSection = MoneyMatrixSection.entries[selectedSectionIndex]
     val currentEmpireTab = GlobalEmpireTab.entries[selectedEmpireTabIndex]
+    val currentV2Tab = ExpansionV2Tab.entries[selectedV2TabIndex]
     val countryEngine = remember { GlobalCountryEngine() }
 
     Column(
@@ -217,24 +235,32 @@ fun MoneyMatrixScreen(
             }
         }
 
-        // --- Mode Switcher: Global Empire 2026 (15 Tabs) vs Core & Payments (14 Tabs) ---
+        // --- Mode Switcher: Global Empire 2026 (15) vs Expansion V2 (8) vs Core & Payments (14) ---
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MidnightNavy)
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterChip(
-                selected = showEmpire2026Tabs,
-                onClick = { showEmpire2026Tabs = true },
+                selected = selectedMode == 0,
+                onClick = { selectedMode = 0 },
                 label = { Text("Global Empire 2026 (15)", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = SovereignViolet),
                 modifier = Modifier.testTag("mm_mode_empire_2026")
             )
             FilterChip(
-                selected = !showEmpire2026Tabs,
-                onClick = { showEmpire2026Tabs = false },
+                selected = selectedMode == 1,
+                onClick = { selectedMode = 1 },
+                label = { Text("Expansion V2 (8)", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = SovereignViolet),
+                modifier = Modifier.testTag("mm_mode_expansion_v2")
+            )
+            FilterChip(
+                selected = selectedMode == 2,
+                onClick = { selectedMode = 2 },
                 label = { Text("Core & Treasury (14)", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = SovereignViolet),
                 modifier = Modifier.testTag("mm_mode_core_14")
@@ -243,13 +269,17 @@ fun MoneyMatrixScreen(
 
         // --- Navigation Tab Row ---
         ScrollableTabRow(
-            selectedTabIndex = if (showEmpire2026Tabs) selectedEmpireTabIndex else selectedSectionIndex,
+            selectedTabIndex = when (selectedMode) {
+                0 -> selectedEmpireTabIndex
+                1 -> selectedV2TabIndex
+                else -> selectedSectionIndex
+            },
             containerColor = DeepSlate,
             contentColor = ElectricCyan,
             edgePadding = 12.dp
         ) {
-            if (showEmpire2026Tabs) {
-                GlobalEmpireTab.entries.forEachIndexed { index, tab ->
+            when (selectedMode) {
+                0 -> GlobalEmpireTab.entries.forEachIndexed { index, tab ->
                     Tab(
                         selected = selectedEmpireTabIndex == index,
                         onClick = { selectedEmpireTabIndex = index },
@@ -264,8 +294,22 @@ fun MoneyMatrixScreen(
                         }
                     )
                 }
-            } else {
-                MoneyMatrixSection.entries.forEachIndexed { index, section ->
+                1 -> ExpansionV2Tab.entries.forEachIndexed { index, tab ->
+                    Tab(
+                        selected = selectedV2TabIndex == index,
+                        onClick = { selectedV2TabIndex = index },
+                        modifier = Modifier.testTag(tab.testTag),
+                        text = {
+                            Text(
+                                text = tab.label,
+                                fontWeight = if (selectedV2TabIndex == index) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selectedV2TabIndex == index) ElectricCyan else TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    )
+                }
+                else -> MoneyMatrixSection.entries.forEachIndexed { index, section ->
                     Tab(
                         selected = selectedSectionIndex == index,
                         onClick = { selectedSectionIndex = index },
@@ -289,7 +333,7 @@ fun MoneyMatrixScreen(
                 .fillMaxSize()
                 .padding(12.dp)
         ) {
-            if (showEmpire2026Tabs) {
+            if (selectedMode == 0) {
                 when (currentEmpireTab) {
                     GlobalEmpireTab.GLOBAL_OPPORTUNITIES -> EmpireOpportunitiesTabContent(
                         title = "Global Opportunities (All Supported Countries)",
@@ -412,6 +456,41 @@ fun MoneyMatrixScreen(
                         reports = reports,
                         onRunDailyOpsNow = onRunDailyOperationsNow,
                         onGenerateReport = onGenerateReport
+                    )
+                }
+            } else if (selectedMode == 1) {
+                when (currentV2Tab) {
+                    ExpansionV2Tab.PHYSICAL_AI -> PhysicalAiCollectionTabContent(
+                        contracts = physicalAiContracts,
+                        onRecordProgress = onRecordPhysicalAiProgress
+                    )
+                    ExpansionV2Tab.CYBERSECURITY -> CybersecurityResearchTabContent(
+                        programs = securityPrograms,
+                        onPrepareReport = onPrepareSecurityReport
+                    )
+                    ExpansionV2Tab.AI_MARKETPLACE -> AiAgentMarketplaceTabContent(
+                        listings = agentMarketListings,
+                        onCreateListing = onCreateAgentListing
+                    )
+                    ExpansionV2Tab.COMPUTE_GPU -> ComputeGpuRentalTabContent(
+                        nodes = computeGpuNodes,
+                        onEvaluateNode = onEvaluateComputeNode
+                    )
+                    ExpansionV2Tab.GAME_TESTING -> GameTestingCenterTabContent(
+                        projects = gameTestingProjects
+                    )
+                    ExpansionV2Tab.OSS_BOUNTIES -> OpenSourceBountiesTabContent(
+                        bounties = openSourceBounties,
+                        onDiscoverGitHub = onDiscoverGitHubBounties,
+                        onAdvanceBounty = onAdvanceOssBounty
+                    )
+                    ExpansionV2Tab.GRANTS_CREDITS -> GrantsAndCreditsTabContent(
+                        grants = grantsAndCredits,
+                        onRegisterGrant = onRegisterGrantOrCredit
+                    )
+                    ExpansionV2Tab.SOCIAL_INTEL -> SocialRevenueIntelTabContent(
+                        programs = socialMonetizationPrograms,
+                        onEvaluateSocial = onEvaluateSocialCompliance
                     )
                 }
             } else when (currentSection) {

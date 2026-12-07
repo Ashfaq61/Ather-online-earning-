@@ -327,6 +327,10 @@ CREATE TABLE IF NOT EXISTS global_opportunities (
     confidence_level TEXT NOT NULL,
     eligibility_evidence TEXT NOT NULL,
     assigned_agent_role_id TEXT NOT NULL,
+    required_skills_summary TEXT NOT NULL DEFAULT '',
+    payment_methods_csv TEXT NOT NULL DEFAULT '',
+    min_payout_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    payment_schedule TEXT NOT NULL DEFAULT '',
     expected_revenue_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
     actual_revenue_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
     net_profit_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
@@ -401,3 +405,150 @@ CREATE TABLE IF NOT EXISTS daily_operation_runs (
     status TEXT NOT NULL,
     executed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Advanced Revenue Expansion V2 Tables
+
+CREATE TABLE IF NOT EXISTS physical_ai_contracts (
+    id TEXT PRIMARY KEY,
+    provider_name TEXT NOT NULL,
+    official_url TEXT NOT NULL,
+    domain_track TEXT NOT NULL,
+    task_title TEXT NOT NULL,
+    country_eligible_pk BOOLEAN NOT NULL DEFAULT TRUE,
+    rate_per_hour_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    submitted_footage_hours DOUBLE PRECISION NOT NULL DEFAULT 0,
+    accepted_footage_hours DOUBLE PRECISION NOT NULL DEFAULT 0,
+    quality_approval_rate DOUBLE PRECISION NOT NULL DEFAULT 0,
+    actual_settled_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    payment_rails_csv TEXT NOT NULL DEFAULT '',
+    consent_signed BOOLEAN NOT NULL DEFAULT FALSE,
+    pii_redacted BOOLEAN NOT NULL DEFAULT FALSE,
+    verification_status TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS security_bounty_programs (
+    id TEXT PRIMARY KEY,
+    platform_name TEXT NOT NULL,
+    program_type TEXT NOT NULL,
+    program_name TEXT NOT NULL,
+    official_url TEXT NOT NULL,
+    authorized_scope_domains_csv TEXT NOT NULL,
+    out_of_scope_restrictions TEXT NOT NULL,
+    min_bounty_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    verified_reward_cap_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    actual_reward_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    authorization_evidence_ref TEXT NOT NULL DEFAULT '',
+    submission_severity TEXT NOT NULL DEFAULT '',
+    submission_title TEXT NOT NULL DEFAULT '',
+    stage TEXT NOT NULL,
+    requires_human_approval BOOLEAN NOT NULL DEFAULT TRUE,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS agent_marketplace_listings (
+    id TEXT PRIMARY KEY,
+    marketplace_name TEXT NOT NULL,
+    service_category TEXT NOT NULL,
+    listing_title TEXT NOT NULL,
+    assigned_agent_role_id TEXT NOT NULL,
+    pricing_model TEXT NOT NULL,
+    price_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    marketplace_fee_pct DOUBLE PRECISION NOT NULL DEFAULT 10.0,
+    active_clients_count INTEGER NOT NULL DEFAULT 0,
+    actual_settled_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    api_connection_mode TEXT NOT NULL DEFAULT 'APPROVAL_GATED',
+    listing_status TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS compute_gpu_nodes (
+    id TEXT PRIMARY KEY,
+    marketplace_name TEXT NOT NULL,
+    official_url TEXT NOT NULL,
+    node_label TEXT NOT NULL,
+    device_class TEXT NOT NULL,
+    gpu_model TEXT NOT NULL,
+    vram_gb INTEGER NOT NULL DEFAULT 0,
+    power_draw_watts INTEGER NOT NULL DEFAULT 0,
+    electricity_rate_per_kwh_usd DOUBLE PRECISION NOT NULL DEFAULT 0,
+    gross_hourly_rate_usd DOUBLE PRECISION NOT NULL DEFAULT 0,
+    platform_fee_pct DOUBLE PRECISION NOT NULL DEFAULT 25.0,
+    estimated_uptime_pct DOUBLE PRECISION NOT NULL DEFAULT 0.75,
+    country_eligible BOOLEAN NOT NULL DEFAULT FALSE,
+    estimated_net_monthly_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    recommendation_verdict TEXT NOT NULL,
+    diagnostic_reason TEXT NOT NULL,
+    evaluated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS game_testing_projects (
+    id TEXT PRIMARY KEY,
+    platform_name TEXT NOT NULL,
+    official_url TEXT NOT NULL,
+    project_title TEXT NOT NULL,
+    target_device TEXT NOT NULL,
+    country_eligible_pk BOOLEAN NOT NULL DEFAULT TRUE,
+    nda_required BOOLEAN NOT NULL DEFAULT TRUE,
+    payout_per_test_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    actual_paid_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    estimated_duration_minutes INTEGER NOT NULL DEFAULT 15,
+    payment_method TEXT NOT NULL,
+    invitation_status TEXT NOT NULL,
+    feedback_summary TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS opensource_bounties (
+    id TEXT PRIMARY KEY,
+    source_platform TEXT NOT NULL,
+    repository_or_org TEXT NOT NULL,
+    issue_url TEXT NOT NULL,
+    title TEXT NOT NULL,
+    issue_number INTEGER NOT NULL DEFAULT 0,
+    is_issue_still_open BOOLEAN NOT NULL DEFAULT TRUE,
+    funding_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    reward_amount_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    assigned_agent_role_id TEXT NOT NULL,
+    pr_url TEXT NOT NULL DEFAULT '',
+    unit_tests_passed BOOLEAN NOT NULL DEFAULT FALSE,
+    originality_plagiarism_clean BOOLEAN NOT NULL DEFAULT FALSE,
+    stage TEXT NOT NULL,
+    requires_human_pr_approval BOOLEAN NOT NULL DEFAULT TRUE,
+    actual_paid_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS grants_and_credits (
+    id TEXT PRIMARY KEY,
+    provider_name TEXT NOT NULL,
+    program_title TEXT NOT NULL,
+    official_url TEXT NOT NULL,
+    funding_category TEXT NOT NULL,
+    award_value_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    actual_cash_received_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    counts_as_withdrawable_cash BOOLEAN NOT NULL DEFAULT FALSE,
+    country_eligible_pk BOOLEAN NOT NULL DEFAULT TRUE,
+    eligibility_criteria TEXT NOT NULL,
+    application_status TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS social_monetization_programs (
+    id TEXT PRIMARY KEY,
+    platform_name TEXT NOT NULL,
+    program_name TEXT NOT NULL,
+    monitored_country_code TEXT NOT NULL,
+    officially_eligible_in_country BOOLEAN NOT NULL DEFAULT FALSE,
+    payout_rail_for_country TEXT NOT NULL,
+    required_followers_or_subs INTEGER NOT NULL DEFAULT 0,
+    required_watch_or_views INTEGER NOT NULL DEFAULT 0,
+    current_account_followers INTEGER NOT NULL DEFAULT 0,
+    current_account_watch_or_views INTEGER NOT NULL DEFAULT 0,
+    account_compliance_status TEXT NOT NULL,
+    eligibility_summary TEXT NOT NULL,
+    official_docs_url TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+

@@ -181,6 +181,94 @@ class GlobalCategoryRegistry(
                 isEnabled = true,
                 discoveryKeywordsCsv = "stock licensing,substack newsletter,b2b research,automation consulting,agency",
                 updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_l_physical_ai",
+                groupCode = "L_PHYSICAL_AI",
+                displayName = "L. Physical AI Data Collection",
+                subcategoriesCsv = "First-person video,Household tasks,Shop/retail,Workshop mechanical,Agriculture/farming,Urdu/Punjabi transcription,Image/video annotation",
+                primaryAgentRoleId = "mm_agent_ai_services",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "nexorbit,egocentric video,robotics data,urdu transcription,punjabi speech",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_m_cybersecurity",
+                groupCode = "M_CYBERSECURITY",
+                displayName = "M. Cybersecurity Revenue",
+                subcategoriesCsv = "HackerOne,Bugcrowd,Immunefi,Authorized VDP,Paid security audits,Security testing contracts",
+                primaryAgentRoleId = "mm_agent_scam_investigator",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "hackerone,bugcrowd,immunefi,vdp,security audit",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_n_ai_marketplace",
+                groupCode = "N_AI_MARKETPLACE",
+                displayName = "N. AI Agent Marketplace",
+                subcategoriesCsv = "Research services,Document processing,Software development,Data analysis,Business automation,Support automation,API services",
+                primaryAgentRoleId = "mm_agent_freelance",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "agent marketplace,api services,document automation,b2b research",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_o_compute_gpu",
+                groupCode = "O_COMPUTE_GPU",
+                displayName = "O. Compute & GPU Rental",
+                subcategoriesCsv = "Vast.ai,Salad,CUDA workstation evaluation,Power & net profitability check",
+                primaryAgentRoleId = "mm_agent_profit_intelligence",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "vast.ai,salad gpu,cuda compute rental",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_p_game_testing",
+                groupCode = "P_GAME_TESTING",
+                displayName = "P. Game Testing",
+                subcategoriesCsv = "PlaytestCloud,GameTester,Android playtests,PC beta QA,Feedback submission",
+                primaryAgentRoleId = "mm_agent_reviews",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "playtestcloud,gametester,game qa,beta playtest",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_q_oss_bounties",
+                groupCode = "Q_OSS_BOUNTIES",
+                displayName = "Q. Open-Source Bounties",
+                subcategoriesCsv = "GitHub issue bounties,BountyHub,Algora OSS,OSS Fund,make.fun coding challenges",
+                primaryAgentRoleId = "mm_agent_freelance",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "github bounty,algora,bountyhub,make.fun,oss fund",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_r_grants_credits",
+                groupCode = "R_GRANTS_CREDITS",
+                displayName = "R. Grants & Startup Credits",
+                subcategoriesCsv = "Google for Startups,Microsoft for Startups,Cloud credits,AI research grants,OSS grants,Accelerators",
+                primaryAgentRoleId = "mm_agent_treasury",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "google startups credits,microsoft founders hub,nlnet grant,startup credits",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_s_social_intel",
+                groupCode = "S_SOCIAL_INTEL",
+                displayName = "S. Social Media Revenue Intel",
+                subcategoriesCsv = "YouTube Partner Program,Facebook Stars,Snapchat Creator,TikTok Rewards,Instagram Monetization",
+                primaryAgentRoleId = "mm_agent_content",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "youtube partner pakistan,facebook stars eligibility,tiktok rewards countries",
+                updatedAt = now
             )
         )
         return legacy + expanded2026
