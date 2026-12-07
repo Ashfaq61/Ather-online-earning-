@@ -209,25 +209,37 @@ jobs:
             exit 1
           fi
 
-          AAPT2=$(find "$ANDROID_HOME/build-tools" -name "aapt2" | sort -V | tail -n1)
+          AAPT2=$(ls $ANDROID_HOME/build-tools/*/aapt2 | sort -V | tail -n1)
           if [ -z "$AAPT2" ] || [ ! -x "$AAPT2" ]; then
             echo "::error ::aapt2 binary not found under $ANDROID_HOME/build-tools."
             exit 1
           fi
-          BADGING=$("$AAPT2" dump badging "$APK")
-          PKG_LINE=$(echo "$BADGING" | grep -E "^package:" | head -n1)
-          APK_APP_ID=$(echo "$PKG_LINE" | sed -nE "s/.*name='([^']+)'.*/\1/p")
-          VERSION_CODE=$(echo "$PKG_LINE" | sed -nE "s/.*versionCode='([^']+)'.*/\1/p")
-          VERSION_NAME=$(echo "$PKG_LINE" | sed -nE "s/.*versionName='([^']+)'.*/\1/p")
-          GRADLE_APP_ID=$(grep -E '^[[:space:]]*applicationId[[:space:]]*=' app/build.gradle.kts | head -n1 | sed -nE 's/.*"([^"]+)".*/\1/p')
+
+          APK_APP_ID=$("$AAPT2" dump packagename "$APK" 2>/dev/null | tr -d '[:space:]')
+          if [ -z "$APK_APP_ID" ]; then
+            APK_APP_ID=$("$AAPT2" dump badging "$APK" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n1 | tr -d '[:space:]')
+          fi
+
+          if [ -z "$APK_APP_ID" ] || [[ "$APK_APP_ID" != *.* ]]; then
+            echo "::error ::Extracted Debug APK applicationId is empty or does not contain a dot: '$APK_APP_ID'!"
+            exit 1
+          fi
+
+          GRADLE_APP_ID=$(grep -E '^[[:space:]]*applicationId[[:space:]]*=' app/build.gradle.kts | head -n1 | sed -nE 's/.*"([^"]+)".*/\1/p' | tr -d '[:space:]')
 
           echo "Expected applicationId (app/build.gradle.kts): $GRADLE_APP_ID"
           echo "Actual Debug APK applicationId (aapt2):         $APK_APP_ID"
-          echo "Debug APK Version: v${VERSION_NAME:-0.0} (${VERSION_CODE:-0})"
-          if [ -z "$GRADLE_APP_ID" ] || [ -z "$APK_APP_ID" ] || [ "$APK_APP_ID" != "$GRADLE_APP_ID" ]; then
+
+          if [ -z "$GRADLE_APP_ID" ] || [ "$APK_APP_ID" != "$GRADLE_APP_ID" ]; then
             echo "::error ::Debug APK applicationId ($APK_APP_ID) mismatches app/build.gradle.kts ($GRADLE_APP_ID)!"
             exit 1
           fi
+
+          BADGING=$("$AAPT2" dump badging "$APK" 2>/dev/null || true)
+          PKG_LINE=$(echo "$BADGING" | grep -E "^package:" | head -n1)
+          VERSION_CODE=$(echo "$PKG_LINE" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -n1 | tr -d '[:space:]')
+          VERSION_NAME=$(echo "$PKG_LINE" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n1 | tr -d '[:space:]')
+          echo "Debug APK Version: v${VERSION_NAME:-0.0} (${VERSION_CODE:-0})"
 
           RELEASE_INFO_PATH="app/build/outputs/apk/debug/release-info.json"
           DEBUG_INFO_PATH="app/build/outputs/apk/debug/debug-apk-info.json"
