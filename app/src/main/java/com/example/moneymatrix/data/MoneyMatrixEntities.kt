@@ -73,7 +73,7 @@ data class MoneyMatrixReviewOpportunityEntity(
     val submissionStatus: String, // DISCOVERED, ASSIGNED, OUTLINE_DRAFTED, SUBMITTED, APPROVED, PAID, REJECTED
     val reviewOutline: String = "",
     val disclosureIncentiveRequired: Boolean = true,
-    val payoutProofVerified: Boolean = true,
+    val payoutProofVerified: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
