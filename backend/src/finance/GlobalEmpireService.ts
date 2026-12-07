@@ -60,6 +60,15 @@ export class GlobalEmpireService {
       { id: "cat_q_oss_bounties", groupCode: "Q_OSS_BOUNTIES", displayName: "Q. Open-Source Bounties", subcategories: ["GitHub issue bounties", "BountyHub", "Algora OSS", "OSS Fund", "make.fun"], primaryAgentRoleId: "mm_agent_ai_services", isLegacyCanonical: false },
       { id: "cat_r_grants_credits", groupCode: "R_GRANTS_CREDITS", displayName: "R. Grants & Startup Credits", subcategories: ["Google for Startups", "Microsoft for Startups", "AI/OSS grants", "Accelerators"], primaryAgentRoleId: "mm_agent_finance_settlement", isLegacyCanonical: false },
       { id: "cat_s_social_intel", groupCode: "S_SOCIAL_INTEL", displayName: "S. Social Media Revenue Intel", subcategories: ["YouTube Partner Program", "Facebook Stars", "Snapchat Creator", "TikTok Creator Rewards", "Instagram Subscriptions"], primaryAgentRoleId: "mm_agent_content", isLegacyCanonical: false },
+      { id: "cat_t_v3_agent_marketplace", groupCode: "T_V3_AGENT_MARKETPLACE", displayName: "T. AI Agent Marketplaces", subcategories: ["Atto Marketplace", "Execution Market", "TaskMarket", "Algora", "Superteam Earn"], primaryAgentRoleId: "mm_agent_freelance", isLegacyCanonical: false },
+      { id: "cat_u_api_factory", groupCode: "U_API_FACTORY", displayName: "U. API Business Factory", subcategories: ["Urdu translation", "STT", "TTS", "Image processing", "Document extraction", "AI research", "Business automation", "Dev productivity"], primaryAgentRoleId: "mm_agent_ai_services", isLegacyCanonical: false },
+      { id: "cat_v_software_factory", groupCode: "V_SOFTWARE_FACTORY", displayName: "V. Software Product Factory", subcategories: ["Chrome extensions", "Android utilities", "WordPress plugins", "SaaS apps"], primaryAgentRoleId: "mm_agent_ai_services", isLegacyCanonical: false },
+      { id: "cat_w_local_agency", groupCode: "W_LOCAL_AGENCY", displayName: "W. Local & Intl Agency", subcategories: ["Websites", "E-Commerce", "WhatsApp Business", "CRM", "Inventory software"], primaryAgentRoleId: "mm_agent_freelance", isLegacyCanonical: false },
+      { id: "cat_x_media_licensing", groupCode: "X_MEDIA_LICENSING", displayName: "X. Data & Media Licensing", subcategories: ["Urdu audio", "Licensed photos", "Video footage", "Educational datasets"], primaryAgentRoleId: "mm_agent_digital_products", isLegacyCanonical: false },
+      { id: "cat_y_multilingual_support", groupCode: "Y_MULTILINGUAL_SUPPORT", displayName: "Y. Multilingual Support", subcategories: ["Urdu", "English", "Roman Urdu", "Chat", "Tickets"], primaryAgentRoleId: "mm_agent_compliance", isLegacyCanonical: false },
+      { id: "cat_z_sales_crm", groupCode: "Z_SALES_CRM", displayName: "Z. Business Sales & CRM", subcategories: ["Leads", "Quotes", "Approval-gated contracts", "Invoices", "Subscriptions"], primaryAgentRoleId: "mm_agent_freelance", isLegacyCanonical: false },
+      { id: "cat_aa_finance_legal", groupCode: "AA_FINANCE_LEGAL", displayName: "AA. Financial & Legal", subcategories: ["Country tax records", "P&L", "Export docs", "Compliance"], primaryAgentRoleId: "mm_agent_treasury", isLegacyCanonical: false },
+      { id: "cat_ab_opportunity_hunter", groupCode: "AB_OPPORTUNITY_HUNTER", displayName: "AB. Opportunity Hunter", subcategories: ["Official sites", "GitHub", "Hugging Face", "Marketplaces"], primaryAgentRoleId: "mm_agent_scout", isLegacyCanonical: false },
     ];
   }
 
@@ -281,5 +290,106 @@ export class GlobalEmpireService {
       );
     }
     return { id: runId, runDateLabel: dateLabel, countryCode, status: "COMPLETED" };
+  }
+
+  // --- BUSINESS EXPANSION V3 GOVERNANCE & P&L ---
+
+  evaluateCryptoToCashSettlement(input: {
+    assetSymbol: string;
+    tokenAmount: number;
+    convertedFiatUsd: number;
+    bankSettlementRef: string;
+    pkrRate?: number;
+  }) {
+    const rate = input.pkrRate ?? 278.5;
+    const settled = input.convertedFiatUsd > 0 && input.bankSettlementRef.trim().length > 0;
+    return {
+      assetSymbol: input.assetSymbol.toUpperCase(),
+      tokenAmount: input.tokenAmount,
+      riskFlag: settled ? "CONVERTED_TO_FIAT_SETTLED" : "UNCONVERTED_VOLATILITY_HOLD",
+      countsAsSettledCashIncome: settled,
+      convertedSettledPkr: settled ? Number((input.convertedFiatUsd * rate).toFixed(2)) : 0,
+    };
+  }
+
+  meterApiCustomerUsage(input: {
+    rateLimitRpm: number;
+    callsInCurrentMinute: number;
+    callsUsed: number;
+    perCallCostUsd: number;
+    isRevoked: boolean;
+  }) {
+    if (input.isRevoked) {
+      return { allowed: false, statusCode: 403, reason: "API key has been revoked." };
+    }
+    if (input.callsInCurrentMinute > input.rateLimitRpm) {
+      return { allowed: false, statusCode: 429, reason: "Rate limit (RPM) exceeded." };
+    }
+    const meteredCostUsd = Number((Math.max(0, input.callsUsed) * input.perCallCostUsd).toFixed(4));
+    return { allowed: true, statusCode: 200, meteredCostUsd };
+  }
+
+  evaluateMediaLicensingProvenance(input: {
+    assetTitle: string;
+    creatorOriginNote: string;
+    copyrightClearVerified: boolean;
+    containsNoUnauthorizedPii: boolean;
+    consentSigned: boolean;
+  }) {
+    const text = `${input.assetTitle} ${input.creatorOriginNote}`.toLowerCase();
+    const blockedTerms = ["cnic", "passport", "phone number", "home address", "pirated", "unauthorized"];
+    const hasBlockedTerm = blockedTerms.some((t) => text.includes(t));
+    if (hasBlockedTerm || !input.copyrightClearVerified || !input.containsNoUnauthorizedPii || !input.consentSigned) {
+      return { allowed: false, status: "BLOCKED_COMPLIANCE", provenanceHash: "" };
+    }
+    const hash = crypto.createHash("sha256").update(`${input.assetTitle}:${input.creatorOriginNote}`).digest("hex");
+    return { allowed: true, status: "AWAITING_APPROVAL", provenanceHash: hash };
+  }
+
+  evaluateCrmContractGate(targetStage: string, contractApprovedByHuman: boolean) {
+    const binding = ["CONTRACT_ACTIVE", "INVOICED", "SUBSCRIPTION_ACTIVE", "WON_SETTLED"];
+    if (binding.includes(targetStage.toUpperCase()) && !contractApprovedByHuman) {
+      return { allowed: false, reason: "Human CEO contract approval required before binding commitment." };
+    }
+    return { allowed: true, reason: "CRM stage permitted." };
+  }
+
+  computeV3SettledPkrPnl(
+    records: Array<{
+      recordCategory: string;
+      sourceAssetType: "FIAT_BANK_SETTLED" | "GRANT_NON_CASH" | "PROMO_CREDIT" | "CRYPTO_UNCONVERTED";
+      originalAmountUsd: number;
+      taxRatePct?: number;
+      settledPkrRate?: number;
+    }>
+  ) {
+    const rate = 278.5;
+    let settledUsd = 0;
+    let expensesUsd = 0;
+    let excludedNonCashUsd = 0;
+    let taxDueUsd = 0;
+
+    for (const r of records) {
+      const cat = r.recordCategory.toUpperCase();
+      if (cat === "BUSINESS_EXPENSE" || cat === "REFUND_ACCOUNTING") {
+        expensesUsd += r.originalAmountUsd;
+      } else if (r.sourceAssetType === "FIAT_BANK_SETTLED") {
+        settledUsd += r.originalAmountUsd;
+        taxDueUsd += r.originalAmountUsd * ((r.taxRatePct ?? 0) / 100);
+      } else {
+        excludedNonCashUsd += r.originalAmountUsd;
+      }
+    }
+
+    const netUsd = settledUsd - expensesUsd - taxDueUsd;
+    return {
+      settledUsd: Number(settledUsd.toFixed(2)),
+      settledPkr: Number((settledUsd * rate).toFixed(2)),
+      expensesUsd: Number(expensesUsd.toFixed(2)),
+      taxDueUsd: Number(taxDueUsd.toFixed(2)),
+      netProfitUsd: Number(netUsd.toFixed(2)),
+      netProfitPkr: Number((netUsd * rate).toFixed(2)),
+      excludedNonCashAndCryptoUsd: Number(excludedNonCashUsd.toFixed(2)),
+    };
   }
 }

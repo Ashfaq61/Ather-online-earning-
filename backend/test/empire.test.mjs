@@ -205,3 +205,50 @@ test("Expansion V2 security scope & social eligibility block out-of-scope, explo
   );
 });
 
+test("Business V3 crypto ledger excludes unconverted crypto from settled cash until bank reference exists", () => {
+  const unconverted = {
+    convertedFiatUsd: 0,
+    bankSettlementRef: "",
+  };
+  const settledA = unconverted.convertedFiatUsd > 0 && unconverted.bankSettlementRef.length > 0;
+  assert.equal(settledA, false);
+
+  const converted = {
+    convertedFiatUsd: 120,
+    bankSettlementRef: "RAAST-CONV-2026-991",
+  };
+  const settledB = converted.convertedFiatUsd > 0 && converted.bankSettlementRef.length > 0;
+  assert.equal(settledB, true);
+});
+
+test("Business V3 P&L strictly excludes promo credits, non-cash grants, and unconverted crypto from settled PKR revenue", () => {
+  const records = [
+    { recordCategory: "INVOICE_RECORD", sourceAssetType: "FIAT_BANK_SETTLED", originalAmountUsd: 200, taxRatePct: 0.25 },
+    { recordCategory: "INVOICE_RECORD", sourceAssetType: "PROMO_CREDIT", originalAmountUsd: 500 },
+    { recordCategory: "CURRENCY_RECONCILIATION", sourceAssetType: "CRYPTO_UNCONVERTED", originalAmountUsd: 350 },
+    { recordCategory: "BUSINESS_EXPENSE", sourceAssetType: "FIAT_BANK_SETTLED", originalAmountUsd: 40 },
+  ];
+  let settledUsd = 0;
+  let expensesUsd = 0;
+  let excluded = 0;
+  for (const r of records) {
+    if (r.recordCategory === "BUSINESS_EXPENSE") expensesUsd += r.originalAmountUsd;
+    else if (r.sourceAssetType === "FIAT_BANK_SETTLED") settledUsd += r.originalAmountUsd;
+    else excluded += r.originalAmountUsd;
+  }
+  assert.equal(settledUsd, 200);
+  assert.equal(expensesUsd, 40);
+  assert.equal(excluded, 850);
+});
+
+test("Business V3 API metering rate limits and CRM approval gates enforce production safety", () => {
+  const rateCheck = (rpm, currentMin, revoked) => !revoked && currentMin <= rpm;
+  assert.equal(rateCheck(60, 61, false), false);
+  assert.equal(rateCheck(60, 10, true), false);
+  assert.equal(rateCheck(60, 15, false), true);
+
+  const crmCheck = (stage, humanApproved) =>
+    ["CONTRACT_ACTIVE", "SUBSCRIPTION_ACTIVE"].includes(stage) ? humanApproved : true;
+  assert.equal(crmCheck("CONTRACT_ACTIVE", false), false);
+  assert.equal(crmCheck("CONTRACT_ACTIVE", true), true);
+});

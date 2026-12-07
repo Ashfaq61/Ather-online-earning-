@@ -68,7 +68,7 @@ class GlobalEarningEmpire2026Tests {
         val legacyCount = categories.count { it.isLegacyCanonical }
         val extendedCount = categories.count { !it.isLegacyCanonical }
         assertEquals(16, legacyCount)
-        assertEquals(19, extendedCount)
+        assertEquals(28, extendedCount)
         assertTrue(categories.any { it.groupCode == "A_AI_ANNOTATION" && it.subcategoriesCsv.contains("Urdu annotation") })
         assertTrue(categories.any { it.groupCode == "D_MICROTASKS" && it.subcategoriesCsv.contains("DarePK") })
         assertTrue(categories.any { it.groupCode == "I_ECOMMERCE" && it.subcategoriesCsv.contains("Daraz") })
@@ -81,7 +81,7 @@ class GlobalEarningEmpire2026Tests {
             agentRoleId = "mm_agent_reviews",
             keywordsCsv = "robotics,sensor qa"
         )
-        assertEquals(36, dao.getGlobalCategoriesOnce().size)
+        assertEquals(45, dao.getGlobalCategoriesOnce().size)
         assertTrue(custom.isEnabled)
     }
 
@@ -458,7 +458,8 @@ class GlobalEarningEmpire2026Tests {
                 AetherDatabase.MIGRATION_7_8,
                 AetherDatabase.MIGRATION_8_9,
                 AetherDatabase.MIGRATION_9_10,
-                AetherDatabase.MIGRATION_10_11
+                AetherDatabase.MIGRATION_10_11,
+                AetherDatabase.MIGRATION_11_12
             )
             .allowMainThreadQueries()
             .build()

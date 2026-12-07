@@ -188,15 +188,39 @@ fun MoneyMatrixScreen(
     onDiscoverGitHubBounties: () -> Unit = {},
     onAdvanceOssBounty: (String, String, Boolean, Boolean, String) -> Unit = { _, _, _, _, _ -> },
     onRegisterGrantOrCredit: (String, String, String, String, Double, String) -> Unit = { _, _, _, _, _, _ -> },
-    onEvaluateSocialCompliance: (String, Int, Int, Boolean, Int, Boolean) -> Unit = { _, _, _, _, _, _ -> }
+    onEvaluateSocialCompliance: (String, Int, Int, Boolean, Int, Boolean) -> Unit = { _, _, _, _, _, _ -> },
+    v3AgentMarketJobs: List<com.example.moneymatrix.data.V3AgentMarketplaceJobEntity> = emptyList(),
+    v3CryptoLedger: List<com.example.moneymatrix.data.V3CryptoLedgerEntity> = emptyList(),
+    v3ApiProducts: List<com.example.moneymatrix.data.V3ApiProductEntity> = emptyList(),
+    v3ApiCustomerKeys: List<com.example.moneymatrix.data.V3ApiCustomerKeyEntity> = emptyList(),
+    v3SoftwareProducts: List<com.example.moneymatrix.data.V3SoftwareProductEntity> = emptyList(),
+    v3AgencyProjects: List<com.example.moneymatrix.data.V3AgencyProjectEntity> = emptyList(),
+    v3MediaLicensing: List<com.example.moneymatrix.data.V3MediaLicensingAssetEntity> = emptyList(),
+    v3SupportDesks: List<com.example.moneymatrix.data.V3SupportDeskAccountEntity> = emptyList(),
+    v3CrmDeals: List<com.example.moneymatrix.data.V3CrmDealEntity> = emptyList(),
+    v3FinancialLegal: List<com.example.moneymatrix.data.V3FinancialLegalRecordEntity> = emptyList(),
+    v3OpportunityHunts: List<com.example.moneymatrix.data.V3OpportunityHuntEntity> = emptyList(),
+    onSubmitV3MarketplaceJob: (String, String, String, String, String, Double, Double, String) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onRecordV3CryptoLedger: (String, String, String, String, String, Double, Double, Double, String) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onIssueV3ApiKeyAndMeter: (String, String, String, Int, Int, String) -> Unit = { _, _, _, _, _, _ -> },
+    onRequestV3ApiGoLive: (String) -> Unit = {},
+    onAdvanceV3SoftwareRelease: (String, String, String, Boolean, String, Boolean) -> Unit = { _, _, _, _, _, _ -> },
+    onCreateV3AgencyProject: (String, String, String, Double, Double, Boolean) -> Unit = { _, _, _, _, _, _ -> },
+    onQueueV3MediaAsset: (String, String, String, String, Boolean, Boolean, Boolean, Double) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onOnboardV3SupportDesk: (String, String, Double, Boolean) -> Unit = { _, _, _, _ -> },
+    onAdvanceV3CrmDeal: (String, String, String, String, Double, Boolean) -> Unit = { _, _, _, _, _, _ -> },
+    onRecordV3FinancialLegal: (String, String, String, String, String, Double) -> Unit = { _, _, _, _, _, _ -> },
+    onRunV3OpportunityHunterAndCeoReview: () -> Unit = {}
 ) {
-    var selectedMode by remember { mutableIntStateOf(0) } // 0 = Empire 2026 (15), 1 = Expansion V2 (8), 2 = Core & Treasury (14)
+    var selectedMode by remember { mutableIntStateOf(0) } // 0 = Empire 2026 (15), 1 = Expansion V2 (8), 2 = Core & Treasury (14), 3 = Business V3 (10)
     var selectedSectionIndex by remember { mutableIntStateOf(0) }
     var selectedEmpireTabIndex by remember { mutableIntStateOf(0) }
     var selectedV2TabIndex by remember { mutableIntStateOf(0) }
+    var selectedV3TabIndex by remember { mutableIntStateOf(0) }
     val currentSection = MoneyMatrixSection.entries[selectedSectionIndex]
     val currentEmpireTab = GlobalEmpireTab.entries[selectedEmpireTabIndex]
     val currentV2Tab = ExpansionV2Tab.entries[selectedV2TabIndex]
+    val currentV3Tab = BusinessV3Tab.entries[selectedV3TabIndex]
     val countryEngine = remember { GlobalCountryEngine() }
 
     Column(
@@ -265,6 +289,13 @@ fun MoneyMatrixScreen(
                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = SovereignViolet),
                 modifier = Modifier.testTag("mm_mode_core_14")
             )
+            FilterChip(
+                selected = selectedMode == 3,
+                onClick = { selectedMode = 3 },
+                label = { Text("Business V3 (10)", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = SovereignViolet),
+                modifier = Modifier.testTag("mm_mode_business_v3")
+            )
         }
 
         // --- Navigation Tab Row ---
@@ -272,6 +303,7 @@ fun MoneyMatrixScreen(
             selectedTabIndex = when (selectedMode) {
                 0 -> selectedEmpireTabIndex
                 1 -> selectedV2TabIndex
+                3 -> selectedV3TabIndex
                 else -> selectedSectionIndex
             },
             containerColor = DeepSlate,
@@ -304,6 +336,21 @@ fun MoneyMatrixScreen(
                                 text = tab.label,
                                 fontWeight = if (selectedV2TabIndex == index) FontWeight.Bold else FontWeight.Normal,
                                 color = if (selectedV2TabIndex == index) ElectricCyan else TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    )
+                }
+                3 -> BusinessV3Tab.entries.forEachIndexed { index, tab ->
+                    Tab(
+                        selected = selectedV3TabIndex == index,
+                        onClick = { selectedV3TabIndex = index },
+                        modifier = Modifier.testTag(tab.testTag),
+                        text = {
+                            Text(
+                                text = tab.label,
+                                fontWeight = if (selectedV3TabIndex == index) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selectedV3TabIndex == index) ElectricCyan else TextSecondary,
                                 fontSize = 12.sp
                             )
                         }
@@ -491,6 +538,51 @@ fun MoneyMatrixScreen(
                     ExpansionV2Tab.SOCIAL_INTEL -> SocialRevenueIntelTabContent(
                         programs = socialMonetizationPrograms,
                         onEvaluateSocial = onEvaluateSocialCompliance
+                    )
+                }
+            } else if (selectedMode == 3) {
+                when (currentV3Tab) {
+                    BusinessV3Tab.AGENT_MARKETPLACES -> V3AgentMarketplacesTabContent(
+                        jobs = v3AgentMarketJobs,
+                        onSubmitJob = onSubmitV3MarketplaceJob
+                    )
+                    BusinessV3Tab.CRYPTO_LEDGER -> V3CryptoLedgerTabContent(
+                        entries = v3CryptoLedger,
+                        onRecordCrypto = onRecordV3CryptoLedger
+                    )
+                    BusinessV3Tab.API_FACTORY -> V3ApiBusinessFactoryTabContent(
+                        products = v3ApiProducts,
+                        keys = v3ApiCustomerKeys,
+                        onIssueKeyAndMeter = onIssueV3ApiKeyAndMeter,
+                        onRequestGoLive = onRequestV3ApiGoLive
+                    )
+                    BusinessV3Tab.SOFTWARE_FACTORY -> V3SoftwareFactoryTabContent(
+                        products = v3SoftwareProducts,
+                        onAdvanceRelease = onAdvanceV3SoftwareRelease
+                    )
+                    BusinessV3Tab.LOCAL_AGENCY -> V3LocalBusinessAgencyTabContent(
+                        projects = v3AgencyProjects,
+                        onCreateProject = onCreateV3AgencyProject
+                    )
+                    BusinessV3Tab.MEDIA_LICENSING -> V3MediaLicensingTabContent(
+                        assets = v3MediaLicensing,
+                        onQueueAsset = onQueueV3MediaAsset
+                    )
+                    BusinessV3Tab.SUPPORT_DESK -> V3MultilingualSupportTabContent(
+                        desks = v3SupportDesks,
+                        onOnboardDesk = onOnboardV3SupportDesk
+                    )
+                    BusinessV3Tab.SALES_CRM -> V3SalesCrmTabContent(
+                        deals = v3CrmDeals,
+                        onAdvanceDeal = onAdvanceV3CrmDeal
+                    )
+                    BusinessV3Tab.FINANCE_LEGAL -> V3FinanceLegalTabContent(
+                        records = v3FinancialLegal,
+                        onRecordEntry = onRecordV3FinancialLegal
+                    )
+                    BusinessV3Tab.OPPORTUNITY_HUNTER -> V3OpportunityHunterTabContent(
+                        hunts = v3OpportunityHunts,
+                        onRunHunterSweep = onRunV3OpportunityHunterAndCeoReview
                     )
                 }
             } else when (currentSection) {

@@ -140,6 +140,17 @@ fun AetherRootApp(
     val openSourceBounties by viewModel.openSourceBounties.collectAsStateWithLifecycle()
     val grantsAndCredits by viewModel.grantsAndCredits.collectAsStateWithLifecycle()
     val socialMonetizationPrograms by viewModel.socialMonetizationPrograms.collectAsStateWithLifecycle()
+    val v3AgentMarketJobs by viewModel.v3AgentMarketJobs.collectAsStateWithLifecycle()
+    val v3CryptoLedger by viewModel.v3CryptoLedger.collectAsStateWithLifecycle()
+    val v3ApiProducts by viewModel.v3ApiProducts.collectAsStateWithLifecycle()
+    val v3ApiCustomerKeys by viewModel.v3ApiCustomerKeys.collectAsStateWithLifecycle()
+    val v3SoftwareProducts by viewModel.v3SoftwareProducts.collectAsStateWithLifecycle()
+    val v3AgencyProjects by viewModel.v3AgencyProjects.collectAsStateWithLifecycle()
+    val v3MediaLicensing by viewModel.v3MediaLicensing.collectAsStateWithLifecycle()
+    val v3SupportDesks by viewModel.v3SupportDesks.collectAsStateWithLifecycle()
+    val v3CrmDeals by viewModel.v3CrmDeals.collectAsStateWithLifecycle()
+    val v3FinancialLegal by viewModel.v3FinancialLegal.collectAsStateWithLifecycle()
+    val v3OpportunityHunts by viewModel.v3OpportunityHunts.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val androidAutoState by viewModel.androidAutomationState.collectAsStateWithLifecycle()
     val paperclipOverview by viewModel.paperclipOverview.collectAsStateWithLifecycle()
@@ -414,7 +425,29 @@ fun AetherRootApp(
                             onDiscoverGitHubBounties = viewModel::discoverGitHubBountiesNow,
                             onAdvanceOssBounty = viewModel::advanceOpenSourceBounty,
                             onRegisterGrantOrCredit = viewModel::registerGrantOrCredit,
-                            onEvaluateSocialCompliance = viewModel::evaluateSocialCompliance
+                            onEvaluateSocialCompliance = viewModel::evaluateSocialCompliance,
+                            v3AgentMarketJobs = v3AgentMarketJobs,
+                            v3CryptoLedger = v3CryptoLedger,
+                            v3ApiProducts = v3ApiProducts,
+                            v3ApiCustomerKeys = v3ApiCustomerKeys,
+                            v3SoftwareProducts = v3SoftwareProducts,
+                            v3AgencyProjects = v3AgencyProjects,
+                            v3MediaLicensing = v3MediaLicensing,
+                            v3SupportDesks = v3SupportDesks,
+                            v3CrmDeals = v3CrmDeals,
+                            v3FinancialLegal = v3FinancialLegal,
+                            v3OpportunityHunts = v3OpportunityHunts,
+                            onSubmitV3MarketplaceJob = viewModel::submitV3MarketplaceJob,
+                            onRecordV3CryptoLedger = viewModel::recordV3CryptoLedger,
+                            onIssueV3ApiKeyAndMeter = viewModel::issueV3ApiKeyAndMeter,
+                            onRequestV3ApiGoLive = viewModel::requestV3ApiGoLive,
+                            onAdvanceV3SoftwareRelease = viewModel::advanceV3SoftwareRelease,
+                            onCreateV3AgencyProject = viewModel::createV3AgencyProject,
+                            onQueueV3MediaAsset = viewModel::queueV3MediaAsset,
+                            onOnboardV3SupportDesk = viewModel::onboardV3SupportDesk,
+                            onAdvanceV3CrmDeal = viewModel::advanceV3CrmDeal,
+                            onRecordV3FinancialLegal = viewModel::recordV3FinancialLegal,
+                            onRunV3OpportunityHunterAndCeoReview = viewModel::runV3OpportunityHunterAndCeoReview
                         )
                         AetherDestination.AI_CHAT -> AiChatScreen(
                             messages = chatMessages,

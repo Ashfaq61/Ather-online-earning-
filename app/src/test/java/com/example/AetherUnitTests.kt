@@ -3565,4 +3565,142 @@ internal class InMemoryAetherDao : AetherDao {
     override suspend fun upsertSocialMonetizationPrograms(programs: List<com.example.moneymatrix.data.SocialMonetizationProgramEntity>) {
         programs.forEach { upsertSocialMonetizationProgram(it) }
     }
+
+    // Business Expansion V3 (v12)
+    val v3AgentMarketJobsList = mutableListOf<com.example.moneymatrix.data.V3AgentMarketplaceJobEntity>()
+    override fun observeV3AgentMarketJobs(): Flow<List<com.example.moneymatrix.data.V3AgentMarketplaceJobEntity>> =
+        MutableStateFlow(v3AgentMarketJobsList)
+    override suspend fun getV3AgentMarketJobsOnce(): List<com.example.moneymatrix.data.V3AgentMarketplaceJobEntity> =
+        v3AgentMarketJobsList.toList()
+    override suspend fun upsertV3AgentMarketJob(job: com.example.moneymatrix.data.V3AgentMarketplaceJobEntity) {
+        v3AgentMarketJobsList.removeAll { it.id == job.id }
+        v3AgentMarketJobsList.add(job)
+    }
+    override suspend fun upsertV3AgentMarketJobs(jobs: List<com.example.moneymatrix.data.V3AgentMarketplaceJobEntity>) {
+        jobs.forEach { upsertV3AgentMarketJob(it) }
+    }
+
+    val v3CryptoLedgerList = mutableListOf<com.example.moneymatrix.data.V3CryptoLedgerEntity>()
+    override fun observeV3CryptoLedger(): Flow<List<com.example.moneymatrix.data.V3CryptoLedgerEntity>> =
+        MutableStateFlow(v3CryptoLedgerList)
+    override suspend fun getV3CryptoLedgerOnce(): List<com.example.moneymatrix.data.V3CryptoLedgerEntity> =
+        v3CryptoLedgerList.toList()
+    override suspend fun upsertV3CryptoLedgerEntry(entry: com.example.moneymatrix.data.V3CryptoLedgerEntity) {
+        v3CryptoLedgerList.removeAll { it.id == entry.id }
+        v3CryptoLedgerList.add(entry)
+    }
+
+    val v3ApiProductsList = mutableListOf<com.example.moneymatrix.data.V3ApiProductEntity>()
+    override fun observeV3ApiProducts(): Flow<List<com.example.moneymatrix.data.V3ApiProductEntity>> =
+        MutableStateFlow(v3ApiProductsList)
+    override suspend fun getV3ApiProductsOnce(): List<com.example.moneymatrix.data.V3ApiProductEntity> =
+        v3ApiProductsList.toList()
+    override suspend fun upsertV3ApiProduct(product: com.example.moneymatrix.data.V3ApiProductEntity) {
+        v3ApiProductsList.removeAll { it.id == product.id }
+        v3ApiProductsList.add(product)
+    }
+    override suspend fun upsertV3ApiProducts(products: List<com.example.moneymatrix.data.V3ApiProductEntity>) {
+        products.forEach { upsertV3ApiProduct(it) }
+    }
+
+    val v3ApiCustomerKeysList = mutableListOf<com.example.moneymatrix.data.V3ApiCustomerKeyEntity>()
+    override fun observeV3ApiCustomerKeys(): Flow<List<com.example.moneymatrix.data.V3ApiCustomerKeyEntity>> =
+        MutableStateFlow(v3ApiCustomerKeysList)
+    override suspend fun getV3ApiCustomerKeysOnce(): List<com.example.moneymatrix.data.V3ApiCustomerKeyEntity> =
+        v3ApiCustomerKeysList.toList()
+    override suspend fun upsertV3ApiCustomerKey(key: com.example.moneymatrix.data.V3ApiCustomerKeyEntity) {
+        v3ApiCustomerKeysList.removeAll { it.id == key.id }
+        v3ApiCustomerKeysList.add(key)
+    }
+
+    val v3SoftwareProductsList = mutableListOf<com.example.moneymatrix.data.V3SoftwareProductEntity>()
+    override fun observeV3SoftwareProducts(): Flow<List<com.example.moneymatrix.data.V3SoftwareProductEntity>> =
+        MutableStateFlow(v3SoftwareProductsList)
+    override suspend fun getV3SoftwareProductsOnce(): List<com.example.moneymatrix.data.V3SoftwareProductEntity> =
+        v3SoftwareProductsList.toList()
+    override suspend fun upsertV3SoftwareProduct(product: com.example.moneymatrix.data.V3SoftwareProductEntity) {
+        v3SoftwareProductsList.removeAll { it.id == product.id }
+        v3SoftwareProductsList.add(product)
+    }
+    override suspend fun upsertV3SoftwareProducts(products: List<com.example.moneymatrix.data.V3SoftwareProductEntity>) {
+        products.forEach { upsertV3SoftwareProduct(it) }
+    }
+
+    val v3AgencyProjectsList = mutableListOf<com.example.moneymatrix.data.V3AgencyProjectEntity>()
+    override fun observeV3AgencyProjects(): Flow<List<com.example.moneymatrix.data.V3AgencyProjectEntity>> =
+        MutableStateFlow(v3AgencyProjectsList)
+    override suspend fun getV3AgencyProjectsOnce(): List<com.example.moneymatrix.data.V3AgencyProjectEntity> =
+        v3AgencyProjectsList.toList()
+    override suspend fun upsertV3AgencyProject(project: com.example.moneymatrix.data.V3AgencyProjectEntity) {
+        v3AgencyProjectsList.removeAll { it.id == project.id }
+        v3AgencyProjectsList.add(project)
+    }
+    override suspend fun upsertV3AgencyProjects(projects: List<com.example.moneymatrix.data.V3AgencyProjectEntity>) {
+        projects.forEach { upsertV3AgencyProject(it) }
+    }
+
+    val v3MediaLicensingList = mutableListOf<com.example.moneymatrix.data.V3MediaLicensingAssetEntity>()
+    override fun observeV3MediaLicensing(): Flow<List<com.example.moneymatrix.data.V3MediaLicensingAssetEntity>> =
+        MutableStateFlow(v3MediaLicensingList)
+    override suspend fun getV3MediaLicensingOnce(): List<com.example.moneymatrix.data.V3MediaLicensingAssetEntity> =
+        v3MediaLicensingList.toList()
+    override suspend fun upsertV3MediaAsset(asset: com.example.moneymatrix.data.V3MediaLicensingAssetEntity) {
+        v3MediaLicensingList.removeAll { it.id == asset.id }
+        v3MediaLicensingList.add(asset)
+    }
+    override suspend fun upsertV3MediaAssets(assets: List<com.example.moneymatrix.data.V3MediaLicensingAssetEntity>) {
+        assets.forEach { upsertV3MediaAsset(it) }
+    }
+
+    val v3SupportDesksList = mutableListOf<com.example.moneymatrix.data.V3SupportDeskAccountEntity>()
+    override fun observeV3SupportDesks(): Flow<List<com.example.moneymatrix.data.V3SupportDeskAccountEntity>> =
+        MutableStateFlow(v3SupportDesksList)
+    override suspend fun getV3SupportDesksOnce(): List<com.example.moneymatrix.data.V3SupportDeskAccountEntity> =
+        v3SupportDesksList.toList()
+    override suspend fun upsertV3SupportDesk(desk: com.example.moneymatrix.data.V3SupportDeskAccountEntity) {
+        v3SupportDesksList.removeAll { it.id == desk.id }
+        v3SupportDesksList.add(desk)
+    }
+    override suspend fun upsertV3SupportDesks(desks: List<com.example.moneymatrix.data.V3SupportDeskAccountEntity>) {
+        desks.forEach { upsertV3SupportDesk(it) }
+    }
+
+    val v3CrmDealsList = mutableListOf<com.example.moneymatrix.data.V3CrmDealEntity>()
+    override fun observeV3CrmDeals(): Flow<List<com.example.moneymatrix.data.V3CrmDealEntity>> =
+        MutableStateFlow(v3CrmDealsList)
+    override suspend fun getV3CrmDealsOnce(): List<com.example.moneymatrix.data.V3CrmDealEntity> =
+        v3CrmDealsList.toList()
+    override suspend fun upsertV3CrmDeal(deal: com.example.moneymatrix.data.V3CrmDealEntity) {
+        v3CrmDealsList.removeAll { it.id == deal.id }
+        v3CrmDealsList.add(deal)
+    }
+    override suspend fun upsertV3CrmDeals(deals: List<com.example.moneymatrix.data.V3CrmDealEntity>) {
+        deals.forEach { upsertV3CrmDeal(it) }
+    }
+
+    val v3FinancialLegalList = mutableListOf<com.example.moneymatrix.data.V3FinancialLegalRecordEntity>()
+    override fun observeV3FinancialLegal(): Flow<List<com.example.moneymatrix.data.V3FinancialLegalRecordEntity>> =
+        MutableStateFlow(v3FinancialLegalList)
+    override suspend fun getV3FinancialLegalOnce(): List<com.example.moneymatrix.data.V3FinancialLegalRecordEntity> =
+        v3FinancialLegalList.toList()
+    override suspend fun upsertV3FinancialLegalRecord(record: com.example.moneymatrix.data.V3FinancialLegalRecordEntity) {
+        v3FinancialLegalList.removeAll { it.id == record.id }
+        v3FinancialLegalList.add(record)
+    }
+    override suspend fun upsertV3FinancialLegalRecords(records: List<com.example.moneymatrix.data.V3FinancialLegalRecordEntity>) {
+        records.forEach { upsertV3FinancialLegalRecord(it) }
+    }
+
+    val v3OpportunityHuntsList = mutableListOf<com.example.moneymatrix.data.V3OpportunityHuntEntity>()
+    override fun observeV3OpportunityHunts(): Flow<List<com.example.moneymatrix.data.V3OpportunityHuntEntity>> =
+        MutableStateFlow(v3OpportunityHuntsList)
+    override suspend fun getV3OpportunityHuntsOnce(): List<com.example.moneymatrix.data.V3OpportunityHuntEntity> =
+        v3OpportunityHuntsList.toList()
+    override suspend fun upsertV3OpportunityHunt(item: com.example.moneymatrix.data.V3OpportunityHuntEntity) {
+        v3OpportunityHuntsList.removeAll { it.id == item.id }
+        v3OpportunityHuntsList.add(item)
+    }
+    override suspend fun upsertV3OpportunityHunts(items: List<com.example.moneymatrix.data.V3OpportunityHuntEntity>) {
+        items.forEach { upsertV3OpportunityHunt(it) }
+    }
 }

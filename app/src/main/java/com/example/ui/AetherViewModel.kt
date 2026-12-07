@@ -153,6 +153,7 @@ class AetherViewModel constructor(
     val mmProfitRankingEngine = app.mmProfitRankingEngine
     val mmWorkExecutionEngine = app.mmWorkExecutionEngine
     val mmExpansionV2Engine = app.mmExpansionV2Engine
+    val mmExpansionV3Engine = app.mmExpansionV3Engine
 
     val dramaTasks: StateFlow<List<com.example.moneymatrix.data.MoneyMatrixDramaTaskEntity>> = dao.observeDramaTasks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
@@ -215,6 +216,39 @@ class AetherViewModel constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val socialMonetizationPrograms: StateFlow<List<com.example.moneymatrix.data.SocialMonetizationProgramEntity>> = dao.observeSocialMonetizationPrograms()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val v3AgentMarketJobs: StateFlow<List<com.example.moneymatrix.data.V3AgentMarketplaceJobEntity>> = dao.observeV3AgentMarketJobs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val v3CryptoLedger: StateFlow<List<com.example.moneymatrix.data.V3CryptoLedgerEntity>> = dao.observeV3CryptoLedger()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val v3ApiProducts: StateFlow<List<com.example.moneymatrix.data.V3ApiProductEntity>> = dao.observeV3ApiProducts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val v3ApiCustomerKeys: StateFlow<List<com.example.moneymatrix.data.V3ApiCustomerKeyEntity>> = dao.observeV3ApiCustomerKeys()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val v3SoftwareProducts: StateFlow<List<com.example.moneymatrix.data.V3SoftwareProductEntity>> = dao.observeV3SoftwareProducts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val v3AgencyProjects: StateFlow<List<com.example.moneymatrix.data.V3AgencyProjectEntity>> = dao.observeV3AgencyProjects()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val v3MediaLicensing: StateFlow<List<com.example.moneymatrix.data.V3MediaLicensingAssetEntity>> = dao.observeV3MediaLicensing()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val v3SupportDesks: StateFlow<List<com.example.moneymatrix.data.V3SupportDeskAccountEntity>> = dao.observeV3SupportDesks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val v3CrmDeals: StateFlow<List<com.example.moneymatrix.data.V3CrmDealEntity>> = dao.observeV3CrmDeals()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val v3FinancialLegal: StateFlow<List<com.example.moneymatrix.data.V3FinancialLegalRecordEntity>> = dao.observeV3FinancialLegal()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val v3OpportunityHunts: StateFlow<List<com.example.moneymatrix.data.V3OpportunityHuntEntity>> = dao.observeV3OpportunityHunts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val releaseHistory: StateFlow<List<com.example.data.local.ReleaseHistoryEntity>> = dao.observeReleaseHistory()
@@ -2920,6 +2954,253 @@ class AetherViewModel constructor(
                         onSuccess = { p -> "${p.platformName} (${p.monitoredCountryCode}): ${p.accountComplianceStatus}." },
                         onFailure = { e -> e.message ?: "Compliance violation" }
                     )
+                )
+            }
+        }
+    }
+
+    // --- BUSINESS EXPANSION V3 ACTIONS ---
+    fun submitV3MarketplaceJob(
+        marketplaceName: String,
+        officialUrl: String,
+        jobTitle: String,
+        category: String,
+        settlementAsset: String,
+        budgetUsd: Double,
+        feeUsd: Double,
+        walletRef: String
+    ) {
+        viewModelScope.launch {
+            val res = mmExpansionV3Engine.prepareAndSubmitMarketplaceJob(
+                marketplaceName = marketplaceName,
+                officialUrl = officialUrl,
+                jobTitle = jobTitle,
+                category = category,
+                assignedAgentRoleId = "mm_agent_freelance",
+                settlementAsset = settlementAsset,
+                budgetAmount = budgetUsd,
+                estimatedFeeUsd = feeUsd,
+                separateCryptoWalletRef = walletRef
+            )
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { j -> "Queued '${j.jobTitle}' (${j.marketplaceName}) for Human CEO approval." },
+                        onFailure = { e -> e.message ?: "Marketplace submission blocked" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun recordV3CryptoLedger(
+        walletLabel: String,
+        chain: String,
+        symbol: String,
+        jobId: String,
+        txHash: String,
+        tokenAmount: Double,
+        estUsd: Double,
+        convertUsd: Double,
+        bankRef: String
+    ) {
+        viewModelScope.launch {
+            val res = mmExpansionV3Engine.recordCryptoReceiptAndConvertToCash(
+                walletLabel, chain, symbol, jobId, txHash, tokenAmount, estUsd, convertUsd, bankRef
+            )
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { c -> "Crypto ledger ${c.assetSymbol}: ${c.riskFlag} (Settled Cash: ${c.countsAsSettledCashIncome})." },
+                        onFailure = { e -> e.message ?: "Crypto ledger error" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun issueV3ApiKeyAndMeter(
+        apiProductId: String,
+        customerName: String,
+        plan: String,
+        rpmLimit: Int,
+        callsUsed: Int,
+        bankPaidRef: String
+    ) {
+        viewModelScope.launch {
+            val res = mmExpansionV3Engine.issueMeteredApiKeyAndRecordUsage(
+                apiProductId, customerName, plan, rpmLimit, callsUsed, callsUsed, bankPaidRef
+            )
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { k -> "Issued ${k.keyPreviewMasked} (${k.rateLimitRpm} RPM) | Invoice ${k.invoiceStatus} ($${String.format("%.2f", k.invoiceAmountUsd)})." },
+                        onFailure = { e -> e.message ?: "API metering error" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun requestV3ApiGoLive(apiProductId: String) {
+        viewModelScope.launch {
+            val res = mmExpansionV3Engine.publishApiProductForApproval(apiProductId)
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { p -> "API '${p.apiName}' queued for CEO Go-Live approval." },
+                        onFailure = { e -> e.message ?: "Failed" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun advanceV3SoftwareRelease(
+        productId: String,
+        stage: String,
+        semver: String,
+        testsPassed: Boolean,
+        testSummary: String,
+        docsReady: Boolean
+    ) {
+        viewModelScope.launch {
+            val res = mmExpansionV3Engine.advanceSoftwareProductRelease(
+                productId, stage, semver, testsPassed, testSummary, docsReady
+            )
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { s -> "Software '${s.productName}' v${s.versionSemver} -> ${s.releaseStage}." },
+                        onFailure = { e -> e.message ?: "Software gate blocked" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun createV3AgencyProject(
+        clientName: String,
+        region: String,
+        offering: String,
+        quoteUsd: Double,
+        monthlyUsd: Double,
+        requestApproval: Boolean
+    ) {
+        viewModelScope.launch {
+            val res = mmExpansionV3Engine.createAgencyQuoteOrContract(
+                clientName, region, offering, quoteUsd, monthlyUsd, requestApproval
+            )
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { a -> "Agency ${a.quotationNumber} (${a.projectStage}) saved." },
+                        onFailure = { e -> e.message ?: "Agency blocked" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun queueV3MediaAsset(
+        title: String,
+        mediaType: String,
+        originNote: String,
+        licenseTerms: String,
+        copyrightClear: Boolean,
+        noPii: Boolean,
+        consentSigned: Boolean,
+        priceUsd: Double
+    ) {
+        viewModelScope.launch {
+            val res = mmExpansionV3Engine.validateAndQueueMediaAsset(
+                title, mediaType, originNote, licenseTerms, copyrightClear, noPii, consentSigned, priceUsd
+            )
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { m -> "Media '${m.assetTitle}' verified (Hash ${m.provenanceRecordHash.take(8)}) -> Approval queued." },
+                        onFailure = { e -> e.message ?: "Media compliance block" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun onboardV3SupportDesk(
+        clientName: String,
+        languagesCsv: String,
+        retainerUsd: Double,
+        privacyConsent: Boolean
+    ) {
+        viewModelScope.launch {
+            val res = mmExpansionV3Engine.onboardSupportDesk(
+                clientName, languagesCsv, "Chat,Email,OrderTracking,FAQ,Tickets", retainerUsd, privacyConsent, true
+            )
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { d -> "Support Desk '${d.clientBusinessName}' queued (${d.serviceStatus})." },
+                        onFailure = { e -> e.message ?: "Support privacy block" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun advanceV3CrmDeal(
+        clientName: String,
+        channel: String,
+        dealTitle: String,
+        stage: String,
+        quoteUsd: Double,
+        humanApproved: Boolean
+    ) {
+        viewModelScope.launch {
+            val res = mmExpansionV3Engine.advanceCrmDeal(
+                null, clientName, channel, dealTitle, stage, quoteUsd, humanApproved
+            )
+            _transient.update {
+                it.copy(
+                    bannerMessage = res.fold(
+                        onSuccess = { c -> "CRM '${c.clientName}' -> ${c.pipelineStage}." },
+                        onFailure = { e -> e.message ?: "CRM approval gate" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun recordV3FinancialLegal(
+        category: String,
+        countryCode: String,
+        title: String,
+        refNumber: String,
+        assetType: String,
+        amountUsd: Double
+    ) {
+        viewModelScope.launch {
+            val rec = mmExpansionV3Engine.recordFinancialLegalItem(
+                category, countryCode, title, refNumber, assetType, "USD", amountUsd
+            )
+            _transient.update {
+                it.copy(bannerMessage = "V3 Ledger '${rec.title}': ${rec.status} (Settled PKR Income: ${rec.countsAsSettledPkrIncome}).")
+            }
+        }
+    }
+
+    fun runV3OpportunityHunterAndCeoReview() {
+        viewModelScope.launch {
+            _transient.update { it.copy(isBusy = true) }
+            val hunt = mmExpansionV3Engine.runOpportunityHunterSweep(
+                vault.getSecret("github_pat_token"),
+                vault.getSecret("huggingface_api_token")
+            )
+            val ceoReview = mmCeoOrchestrator.generateAutonomousV3BusinessReview(mmExpansionV3Engine)
+            _transient.update {
+                it.copy(
+                    isBusy = false,
+                    bannerMessage = "Hunter found ${hunt.totalPersisted} opps (${hunt.officialSitesVerified} sites verified). Top V3 track: ${ceoReview.topMarginServiceTrack}."
                 )
             }
         }

@@ -65,9 +65,20 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         com.example.moneymatrix.data.GameTestingProjectEntity::class,
         com.example.moneymatrix.data.OpenSourceBountyEntity::class,
         com.example.moneymatrix.data.GrantAndCreditEntity::class,
-        com.example.moneymatrix.data.SocialMonetizationProgramEntity::class
+        com.example.moneymatrix.data.SocialMonetizationProgramEntity::class,
+        com.example.moneymatrix.data.V3AgentMarketplaceJobEntity::class,
+        com.example.moneymatrix.data.V3CryptoLedgerEntity::class,
+        com.example.moneymatrix.data.V3ApiProductEntity::class,
+        com.example.moneymatrix.data.V3ApiCustomerKeyEntity::class,
+        com.example.moneymatrix.data.V3SoftwareProductEntity::class,
+        com.example.moneymatrix.data.V3AgencyProjectEntity::class,
+        com.example.moneymatrix.data.V3MediaLicensingAssetEntity::class,
+        com.example.moneymatrix.data.V3SupportDeskAccountEntity::class,
+        com.example.moneymatrix.data.V3CrmDealEntity::class,
+        com.example.moneymatrix.data.V3FinancialLegalRecordEntity::class,
+        com.example.moneymatrix.data.V3OpportunityHuntEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class AetherDatabase : RoomDatabase() {
@@ -987,6 +998,215 @@ abstract class AetherDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_v3_agent_marketplace_jobs (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        marketplaceName TEXT NOT NULL,
+                        officialUrl TEXT NOT NULL,
+                        jobTitle TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        assignedAgentRoleId TEXT NOT NULL,
+                        settlementAsset TEXT NOT NULL,
+                        isCryptoSettlement INTEGER NOT NULL,
+                        separateCryptoWalletRef TEXT NOT NULL,
+                        budgetAmount REAL NOT NULL,
+                        estimatedFeeUsd REAL NOT NULL,
+                        riskControlStatus TEXT NOT NULL,
+                        deliverableStatus TEXT NOT NULL,
+                        convertedPkrSettled REAL NOT NULL,
+                        countsAsSettledPkrIncome INTEGER NOT NULL,
+                        verificationStatus TEXT NOT NULL,
+                        requiresHumanApproval INTEGER NOT NULL,
+                        externalRef TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_v3_crypto_ledger (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        walletLabel TEXT NOT NULL,
+                        networkChain TEXT NOT NULL,
+                        assetSymbol TEXT NOT NULL,
+                        marketplaceJobId TEXT NOT NULL,
+                        txHash TEXT NOT NULL,
+                        tokenAmount REAL NOT NULL,
+                        estimatedUsdAtReceipt REAL NOT NULL,
+                        riskFlag TEXT NOT NULL,
+                        convertedFiatUsd REAL NOT NULL,
+                        convertedSettledPkr REAL NOT NULL,
+                        countsAsSettledCashIncome INTEGER NOT NULL,
+                        bankSettlementRef TEXT NOT NULL,
+                        recordedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_v3_api_products (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        apiName TEXT NOT NULL,
+                        capabilityType TEXT NOT NULL,
+                        endpointSlug TEXT NOT NULL,
+                        pricingTierName TEXT NOT NULL,
+                        monthlySubscriptionUsd REAL NOT NULL,
+                        perCallCostUsd REAL NOT NULL,
+                        rateLimitPerMinute INTEGER NOT NULL,
+                        monthlyQuotaCalls INTEGER NOT NULL,
+                        callsMeteredThisCycle INTEGER NOT NULL,
+                        activeSubscribersCount INTEGER NOT NULL,
+                        issuedKeysCount INTEGER NOT NULL,
+                        billedRevenueUsd REAL NOT NULL,
+                        apiStatus TEXT NOT NULL,
+                        requiresHumanApproval INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_v3_api_customer_keys (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        apiProductId TEXT NOT NULL,
+                        customerName TEXT NOT NULL,
+                        keyPreviewMasked TEXT NOT NULL,
+                        subscriptionPlan TEXT NOT NULL,
+                        rateLimitRpm INTEGER NOT NULL,
+                        callsUsed INTEGER NOT NULL,
+                        invoiceAmountUsd REAL NOT NULL,
+                        invoiceStatus TEXT NOT NULL,
+                        isRevoked INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_v3_software_products (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        productName TEXT NOT NULL,
+                        productFormFactor TEXT NOT NULL,
+                        versionSemver TEXT NOT NULL,
+                        licenseModel TEXT NOT NULL,
+                        automatedTestsPassed INTEGER NOT NULL,
+                        testsPassSummary TEXT NOT NULL,
+                        documentationReady INTEGER NOT NULL,
+                        licensingKeyPolicy TEXT NOT NULL,
+                        supportTicketsOpen INTEGER NOT NULL,
+                        activeLicensesCount INTEGER NOT NULL,
+                        verifiedSalesUsd REAL NOT NULL,
+                        releaseStage TEXT NOT NULL,
+                        assignedAgentRoleId TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_v3_agency_projects (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        clientName TEXT NOT NULL,
+                        marketRegion TEXT NOT NULL,
+                        serviceOffering TEXT NOT NULL,
+                        quotationNumber TEXT NOT NULL,
+                        quotedAmountUsd REAL NOT NULL,
+                        contractSigned INTEGER NOT NULL,
+                        requiresHumanApproval INTEGER NOT NULL,
+                        maintenancePlanMonthlyUsd REAL NOT NULL,
+                        recurringActive INTEGER NOT NULL,
+                        projectStage TEXT NOT NULL,
+                        invoicedUsd REAL NOT NULL,
+                        collectedUsd REAL NOT NULL,
+                        assignedAgentRoleId TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_v3_media_licensing (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        assetTitle TEXT NOT NULL,
+                        mediaType TEXT NOT NULL,
+                        creatorOriginNote TEXT NOT NULL,
+                        licenseTerms TEXT NOT NULL,
+                        provenanceRecordHash TEXT NOT NULL,
+                        copyrightClearVerified INTEGER NOT NULL,
+                        containsNoUnauthorizedPii INTEGER NOT NULL,
+                        consentSigned INTEGER NOT NULL,
+                        pricePerLicenseUsd REAL NOT NULL,
+                        licensesSoldCount INTEGER NOT NULL,
+                        verifiedLicensingRevenueUsd REAL NOT NULL,
+                        catalogStatus TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_v3_support_desks (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        clientBusinessName TEXT NOT NULL,
+                        supportedLanguagesCsv TEXT NOT NULL,
+                        channelsCsv TEXT NOT NULL,
+                        monthlyRetainerUsd REAL NOT NULL,
+                        openTicketsCount INTEGER NOT NULL,
+                        resolvedTicketsCount INTEGER NOT NULL,
+                        csatScore REAL NOT NULL,
+                        privacyConsentVerified INTEGER NOT NULL,
+                        piiAccessScopedOnly INTEGER NOT NULL,
+                        serviceStatus TEXT NOT NULL,
+                        settledRetainerUsd REAL NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_v3_crm_deals (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        clientName TEXT NOT NULL,
+                        contactChannel TEXT NOT NULL,
+                        dealTitle TEXT NOT NULL,
+                        pipelineStage TEXT NOT NULL,
+                        quotationUsd REAL NOT NULL,
+                        invoiceNumber TEXT NOT NULL,
+                        contractApprovedByHuman INTEGER NOT NULL,
+                        bindingAgreementGate INTEGER NOT NULL,
+                        followUpDueAt INTEGER NOT NULL,
+                        subscriptionRecurring INTEGER NOT NULL,
+                        refundOrDisputeAmountUsd REAL NOT NULL,
+                        notes TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_v3_financial_legal (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        recordCategory TEXT NOT NULL,
+                        countryCode TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        referenceNumber TEXT NOT NULL,
+                        sourceAssetType TEXT NOT NULL,
+                        originalCurrency TEXT NOT NULL,
+                        originalAmount REAL NOT NULL,
+                        settledPkrAmount REAL NOT NULL,
+                        countsAsSettledPkrIncome INTEGER NOT NULL,
+                        taxRatePct REAL NOT NULL,
+                        taxDueUsd REAL NOT NULL,
+                        complianceDueAt INTEGER NOT NULL,
+                        status TEXT NOT NULL,
+                        notes TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS mm_v3_opportunity_hunts (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        opportunityType TEXT NOT NULL,
+                        platformOrSource TEXT NOT NULL,
+                        sourceUrl TEXT NOT NULL,
+                        hunterChannel TEXT NOT NULL,
+                        countryEligibility TEXT NOT NULL,
+                        paymentEvidence TEXT NOT NULL,
+                        integrationStatus TEXT NOT NULL,
+                        verifiedAuthentic INTEGER NOT NULL,
+                        estimatedMarginUsd REAL NOT NULL,
+                        assignedAgentRoleId TEXT NOT NULL,
+                        discoveredAt INTEGER NOT NULL
+                    )"""
+                )
+            }
+        }
+
         fun getInstance(context: Context): AetherDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -1004,7 +1224,8 @@ abstract class AetherDatabase : RoomDatabase() {
                         MIGRATION_7_8,
                         MIGRATION_8_9,
                         MIGRATION_9_10,
-                        MIGRATION_10_11
+                        MIGRATION_10_11,
+                        MIGRATION_11_12
                     )
                     .build()
                     .also { INSTANCE = it }

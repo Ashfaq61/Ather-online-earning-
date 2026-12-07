@@ -552,3 +552,170 @@ CREATE TABLE IF NOT EXISTS social_monetization_programs (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Business Expansion V3 Tables (Autonomous Global Digital Company)
+
+CREATE TABLE IF NOT EXISTS v3_agent_marketplace_jobs (
+    id TEXT PRIMARY KEY,
+    marketplace_name TEXT NOT NULL,
+    official_url TEXT NOT NULL,
+    job_title TEXT NOT NULL,
+    category TEXT NOT NULL,
+    assigned_agent_role_id TEXT NOT NULL,
+    settlement_asset TEXT NOT NULL DEFAULT 'USD_FIAT',
+    is_crypto_settlement BOOLEAN NOT NULL DEFAULT FALSE,
+    separate_crypto_wallet_ref TEXT NOT NULL DEFAULT '',
+    budget_amount NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    estimated_fee_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    risk_control_status TEXT NOT NULL,
+    deliverable_status TEXT NOT NULL,
+    converted_pkr_settled NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    counts_as_settled_pkr_income BOOLEAN NOT NULL DEFAULT FALSE,
+    requires_human_approval BOOLEAN NOT NULL DEFAULT TRUE,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS v3_crypto_ledger (
+    id TEXT PRIMARY KEY,
+    wallet_label TEXT NOT NULL,
+    network_chain TEXT NOT NULL,
+    asset_symbol TEXT NOT NULL,
+    marketplace_job_id TEXT NOT NULL,
+    tx_hash TEXT NOT NULL,
+    token_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+    estimated_usd_at_receipt NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    risk_flag TEXT NOT NULL,
+    converted_fiat_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    converted_settled_pkr NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    counts_as_settled_cash_income BOOLEAN NOT NULL DEFAULT FALSE,
+    bank_settlement_ref TEXT NOT NULL DEFAULT '',
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS v3_api_products (
+    id TEXT PRIMARY KEY,
+    api_name TEXT NOT NULL,
+    capability_type TEXT NOT NULL,
+    endpoint_slug TEXT NOT NULL,
+    pricing_tier_name TEXT NOT NULL,
+    monthly_subscription_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    per_call_cost_usd NUMERIC(12, 6) NOT NULL DEFAULT 0,
+    rate_limit_per_minute INTEGER NOT NULL DEFAULT 60,
+    monthly_quota_calls INTEGER NOT NULL DEFAULT 50000,
+    calls_metered_this_cycle INTEGER NOT NULL DEFAULT 0,
+    billed_revenue_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    api_status TEXT NOT NULL DEFAULT 'DRAFT',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS v3_api_customer_keys (
+    id TEXT PRIMARY KEY,
+    api_product_id TEXT NOT NULL REFERENCES v3_api_products(id),
+    customer_name TEXT NOT NULL,
+    key_preview_masked TEXT NOT NULL,
+    subscription_plan TEXT NOT NULL,
+    rate_limit_rpm INTEGER NOT NULL DEFAULT 60,
+    calls_used INTEGER NOT NULL DEFAULT 0,
+    invoice_amount_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    invoice_status TEXT NOT NULL DEFAULT 'OPEN',
+    is_revoked BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS v3_software_products (
+    id TEXT PRIMARY KEY,
+    product_name TEXT NOT NULL,
+    product_form_factor TEXT NOT NULL,
+    version_semver TEXT NOT NULL DEFAULT '1.0.0',
+    automated_tests_passed BOOLEAN NOT NULL DEFAULT FALSE,
+    documentation_ready BOOLEAN NOT NULL DEFAULT FALSE,
+    active_licenses_count INTEGER NOT NULL DEFAULT 0,
+    verified_sales_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    release_stage TEXT NOT NULL DEFAULT 'BUILDING',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS v3_agency_projects (
+    id TEXT PRIMARY KEY,
+    client_name TEXT NOT NULL,
+    market_region TEXT NOT NULL DEFAULT 'PK',
+    service_offering TEXT NOT NULL,
+    quotation_number TEXT NOT NULL,
+    quoted_amount_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    contract_signed BOOLEAN NOT NULL DEFAULT FALSE,
+    maintenance_plan_monthly_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    project_stage TEXT NOT NULL DEFAULT 'QUOTED',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS v3_media_licensing (
+    id TEXT PRIMARY KEY,
+    asset_title TEXT NOT NULL,
+    media_type TEXT NOT NULL,
+    creator_origin_note TEXT NOT NULL,
+    license_terms TEXT NOT NULL,
+    provenance_record_hash TEXT NOT NULL,
+    copyright_clear_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    contains_no_unauthorized_pii BOOLEAN NOT NULL DEFAULT FALSE,
+    consent_signed BOOLEAN NOT NULL DEFAULT FALSE,
+    price_per_license_usd NUMERIC(12, 2) NOT NULL DEFAULT 15,
+    catalog_status TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS v3_support_desks (
+    id TEXT PRIMARY KEY,
+    client_business_name TEXT NOT NULL,
+    supported_languages_csv TEXT NOT NULL,
+    channels_csv TEXT NOT NULL,
+    monthly_retainer_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    privacy_consent_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    pii_access_scoped_only BOOLEAN NOT NULL DEFAULT TRUE,
+    service_status TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS v3_crm_deals (
+    id TEXT PRIMARY KEY,
+    client_name TEXT NOT NULL,
+    contact_channel TEXT NOT NULL,
+    deal_title TEXT NOT NULL,
+    pipeline_stage TEXT NOT NULL DEFAULT 'LEAD',
+    quotation_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    invoice_number TEXT NOT NULL DEFAULT '',
+    contract_approved_by_human BOOLEAN NOT NULL DEFAULT FALSE,
+    refund_or_dispute_amount_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS v3_financial_legal (
+    id TEXT PRIMARY KEY,
+    record_category TEXT NOT NULL,
+    country_code TEXT NOT NULL DEFAULT 'PK',
+    title TEXT NOT NULL,
+    reference_number TEXT NOT NULL,
+    source_asset_type TEXT NOT NULL,
+    original_currency TEXT NOT NULL DEFAULT 'USD',
+    original_amount NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    settled_pkr_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    counts_as_settled_pkr_income BOOLEAN NOT NULL DEFAULT FALSE,
+    tax_rate_pct DOUBLE PRECISION NOT NULL DEFAULT 0,
+    tax_due_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    status TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS v3_opportunity_hunts (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    opportunity_type TEXT NOT NULL,
+    platform_or_source TEXT NOT NULL,
+    source_url TEXT NOT NULL,
+    hunter_channel TEXT NOT NULL,
+    country_eligibility TEXT NOT NULL,
+    payment_evidence TEXT NOT NULL,
+    integration_status TEXT NOT NULL,
+    verified_authentic BOOLEAN NOT NULL DEFAULT FALSE,
+    estimated_margin_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    discovered_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+

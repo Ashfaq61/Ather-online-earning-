@@ -269,6 +269,105 @@ class GlobalCategoryRegistry(
                 isEnabled = true,
                 discoveryKeywordsCsv = "youtube partner pakistan,facebook stars eligibility,tiktok rewards countries",
                 updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_t_v3_agent_marketplace",
+                groupCode = "T_V3_AGENT_MARKETPLACE",
+                displayName = "T. AI Agent Marketplaces & Crypto Controls",
+                subcategoriesCsv = "Atto Marketplace,Execution Market,TaskMarket,Algora,Superteam Earn,Segregated Crypto Wallet",
+                primaryAgentRoleId = "mm_agent_freelance",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "atto marketplace,execution market,taskmarket,algora,superteam earn",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_u_api_factory",
+                groupCode = "U_API_FACTORY",
+                displayName = "U. API Business Factory",
+                subcategoriesCsv = "Urdu translation API,Speech-to-text,Text-to-speech,Image processing,Document extraction,AI research,Business automation,Dev productivity",
+                primaryAgentRoleId = "mm_agent_ai_services",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "urdu translation api,stt api,tts api,document extraction api,metered rest api",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_v_software_factory",
+                groupCode = "V_SOFTWARE_FACTORY",
+                displayName = "V. Software Product Factory",
+                subcategoriesCsv = "Chrome extensions,Android utilities,Productivity tools,AI plugins,Business management software,WordPress plugins,SaaS apps",
+                primaryAgentRoleId = "mm_agent_ai_services",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "chrome extension,android utility,wordpress plugin,micro saas,semver",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_w_local_agency",
+                groupCode = "W_LOCAL_AGENCY",
+                displayName = "W. Local & Intl Business Agency",
+                subcategoriesCsv = "Websites,E-commerce stores,WhatsApp Business,Appointment systems,Inventory software,CRM,AI support,Digital marketing",
+                primaryAgentRoleId = "mm_agent_freelance",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "pakistan web agency,whatsapp business integration,ecommerce store,inventory crm",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_x_media_licensing",
+                groupCode = "X_MEDIA_LICENSING",
+                displayName = "X. Data & Media Licensing",
+                subcategoriesCsv = "Original Urdu audio,Licensed photos,Video footage,Educational datasets,Graphics,Templates,Research guides",
+                primaryAgentRoleId = "mm_agent_digital_products",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "media licensing,urdu audio licensing,educational dataset,royalty free provenance",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_y_multilingual_support",
+                groupCode = "Y_MULTILINGUAL_SUPPORT",
+                displayName = "Y. Multilingual Support Business",
+                subcategoriesCsv = "Urdu support,English support,Roman Urdu support,Chat,Email,Order tracking,FAQ automation,Tickets",
+                primaryAgentRoleId = "mm_agent_compliance",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "urdu customer support,roman urdu support,omnichannel ticketing",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_z_sales_crm",
+                groupCode = "Z_SALES_CRM",
+                displayName = "Z. Business Sales & CRM",
+                subcategoriesCsv = "Lead discovery,Sales pipeline,Quotations,Approval-gated contracts,Invoices,Subscriptions,Refunds & disputes",
+                primaryAgentRoleId = "mm_agent_freelance",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "b2b sales pipeline,crm quotations,subscription invoicing,contract approval",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_aa_finance_legal",
+                groupCode = "AA_FINANCE_LEGAL",
+                displayName = "AA. Financial, Tax & Legal",
+                subcategoriesCsv = "Country tax records,Business expenses,P&L calculation,Export docs,Currency reconciliation,Compliance reminders",
+                primaryAgentRoleId = "mm_agent_treasury",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "pakistan fbr it export,pseb prc,p&l reconciliation,compliance reminder",
+                updatedAt = now
+            ),
+            GlobalCategoryEntity(
+                id = "cat_ab_opportunity_hunter",
+                groupCode = "AB_OPPORTUNITY_HUNTER",
+                displayName = "AB. Permanent Opportunity Hunter",
+                subcategoriesCsv = "Official websites,Agent marketplaces,GitHub API,Hugging Face API,Software markets,Local contracts",
+                primaryAgentRoleId = "mm_agent_scout",
+                isLegacyCanonical = false,
+                isEnabled = true,
+                discoveryKeywordsCsv = "opportunity hunter,github search,huggingface search,verified payment evidence",
+                updatedAt = now
             )
         )
         return legacy + expanded2026

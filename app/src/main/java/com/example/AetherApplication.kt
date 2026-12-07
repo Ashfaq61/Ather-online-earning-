@@ -82,6 +82,12 @@ class AetherApplication : Application() {
             researchClient = researchClient
         )
     }
+    val mmExpansionV3Engine by lazy {
+        com.example.moneymatrix.engine.BusinessExpansionV3Engine(
+            dao = database.dao(),
+            researchClient = researchClient
+        )
+    }
     val backupManager by lazy {
         BackupRecoveryManager(
             dao = database.dao(),

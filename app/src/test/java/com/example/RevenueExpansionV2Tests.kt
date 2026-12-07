@@ -314,7 +314,7 @@ class RevenueExpansionV2Tests {
         val registry = GlobalCategoryRegistry(dao)
         registry.seedCategoriesIfMissing()
         assertEquals(16, dao.getGlobalCategoriesOnce().count { it.isLegacyCanonical })
-        assertEquals(19, dao.getGlobalCategoriesOnce().count { !it.isLegacyCanonical })
+        assertEquals(28, dao.getGlobalCategoriesOnce().count { !it.isLegacyCanonical })
         val orchestrator = MoneyMatrixCeoOrchestrator(dao, GlobalCountryEngine(), ProfitIntelligenceEngine(dao, GlobalCountryEngine()))
         assertEquals(15, orchestrator.specialistWorkforce.size)
         assertEquals(15, orchestrator.advancedCapabilityMapping.size)
@@ -407,7 +407,8 @@ class RevenueExpansionV2Tests {
                 AetherDatabase.MIGRATION_7_8,
                 AetherDatabase.MIGRATION_8_9,
                 AetherDatabase.MIGRATION_9_10,
-                AetherDatabase.MIGRATION_10_11
+                AetherDatabase.MIGRATION_10_11,
+                AetherDatabase.MIGRATION_11_12
             )
             .allowMainThreadQueries()
             .build()

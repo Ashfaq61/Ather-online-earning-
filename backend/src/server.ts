@@ -474,6 +474,53 @@ app.post("/api/empire/v2/physical-ai-check", requireAuth, (req, res) => {
   res.status(check.allowed ? 200 : 403).json(check);
 });
 
+// --- BUSINESS EXPANSION V3 ENDPOINTS ---
+
+app.post("/api/empire/v3/crypto-settlement-check", requireAuth, (req, res) => {
+  const check = globalEmpire.evaluateCryptoToCashSettlement({
+    assetSymbol: String(req.body?.assetSymbol || "USDC"),
+    tokenAmount: Number(req.body?.tokenAmount || 0),
+    convertedFiatUsd: Number(req.body?.convertedFiatUsd || 0),
+    bankSettlementRef: String(req.body?.bankSettlementRef || ""),
+  });
+  res.json(check);
+});
+
+app.post("/api/empire/v3/api-factory/meter", requireAuth, (req, res) => {
+  const result = globalEmpire.meterApiCustomerUsage({
+    rateLimitRpm: Number(req.body?.rateLimitRpm || 60),
+    callsInCurrentMinute: Number(req.body?.callsInCurrentMinute || 0),
+    callsUsed: Number(req.body?.callsUsed || 0),
+    perCallCostUsd: Number(req.body?.perCallCostUsd || 0.002),
+    isRevoked: Boolean(req.body?.isRevoked ?? false),
+  });
+  res.status(result.statusCode).json(result);
+});
+
+app.post("/api/empire/v3/media-licensing/validate", requireAuth, (req, res) => {
+  const check = globalEmpire.evaluateMediaLicensingProvenance({
+    assetTitle: String(req.body?.assetTitle || ""),
+    creatorOriginNote: String(req.body?.creatorOriginNote || ""),
+    copyrightClearVerified: Boolean(req.body?.copyrightClearVerified ?? false),
+    containsNoUnauthorizedPii: Boolean(req.body?.containsNoUnauthorizedPii ?? false),
+    consentSigned: Boolean(req.body?.consentSigned ?? false),
+  });
+  res.status(check.allowed ? 200 : 403).json(check);
+});
+
+app.post("/api/empire/v3/crm/contract-gate", requireAuth, (req, res) => {
+  const check = globalEmpire.evaluateCrmContractGate(
+    String(req.body?.targetStage || "LEAD"),
+    Boolean(req.body?.contractApprovedByHuman ?? false)
+  );
+  res.status(check.allowed ? 200 : 403).json(check);
+});
+
+app.post("/api/empire/v3/finance/pnl", requireAuth, (req, res) => {
+  const records = Array.isArray(req.body?.records) ? req.body.records : [];
+  res.json(globalEmpire.computeV3SettledPkrPnl(records));
+});
+
 app.post("/api/emergency-stop", requireAuth, async (req, res) => {
   emergencyStopActive = Boolean(req.body?.active ?? true);
   let pausedTasks = 0;

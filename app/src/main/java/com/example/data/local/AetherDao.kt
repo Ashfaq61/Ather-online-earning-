@@ -688,4 +688,131 @@ interface AetherDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSocialMonetizationPrograms(programs: List<com.example.moneymatrix.data.SocialMonetizationProgramEntity>)
+
+    // --- BUSINESS EXPANSION V3: AUTONOMOUS GLOBAL DIGITAL COMPANY ---
+    @Query("SELECT * FROM mm_v3_agent_marketplace_jobs ORDER BY updatedAt DESC")
+    fun observeV3AgentMarketJobs(): Flow<List<com.example.moneymatrix.data.V3AgentMarketplaceJobEntity>>
+
+    @Query("SELECT * FROM mm_v3_agent_marketplace_jobs ORDER BY updatedAt DESC")
+    suspend fun getV3AgentMarketJobsOnce(): List<com.example.moneymatrix.data.V3AgentMarketplaceJobEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3AgentMarketJob(job: com.example.moneymatrix.data.V3AgentMarketplaceJobEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3AgentMarketJobs(jobs: List<com.example.moneymatrix.data.V3AgentMarketplaceJobEntity>)
+
+    @Query("SELECT * FROM mm_v3_crypto_ledger ORDER BY recordedAt DESC")
+    fun observeV3CryptoLedger(): Flow<List<com.example.moneymatrix.data.V3CryptoLedgerEntity>>
+
+    @Query("SELECT * FROM mm_v3_crypto_ledger ORDER BY recordedAt DESC")
+    suspend fun getV3CryptoLedgerOnce(): List<com.example.moneymatrix.data.V3CryptoLedgerEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3CryptoLedgerEntry(entry: com.example.moneymatrix.data.V3CryptoLedgerEntity)
+
+    @Query("SELECT * FROM mm_v3_api_products ORDER BY updatedAt DESC")
+    fun observeV3ApiProducts(): Flow<List<com.example.moneymatrix.data.V3ApiProductEntity>>
+
+    @Query("SELECT * FROM mm_v3_api_products ORDER BY updatedAt DESC")
+    suspend fun getV3ApiProductsOnce(): List<com.example.moneymatrix.data.V3ApiProductEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3ApiProduct(product: com.example.moneymatrix.data.V3ApiProductEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3ApiProducts(products: List<com.example.moneymatrix.data.V3ApiProductEntity>)
+
+    @Query("SELECT * FROM mm_v3_api_customer_keys ORDER BY createdAt DESC")
+    fun observeV3ApiCustomerKeys(): Flow<List<com.example.moneymatrix.data.V3ApiCustomerKeyEntity>>
+
+    @Query("SELECT * FROM mm_v3_api_customer_keys ORDER BY createdAt DESC")
+    suspend fun getV3ApiCustomerKeysOnce(): List<com.example.moneymatrix.data.V3ApiCustomerKeyEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3ApiCustomerKey(key: com.example.moneymatrix.data.V3ApiCustomerKeyEntity)
+
+    @Query("SELECT * FROM mm_v3_software_products ORDER BY updatedAt DESC")
+    fun observeV3SoftwareProducts(): Flow<List<com.example.moneymatrix.data.V3SoftwareProductEntity>>
+
+    @Query("SELECT * FROM mm_v3_software_products ORDER BY updatedAt DESC")
+    suspend fun getV3SoftwareProductsOnce(): List<com.example.moneymatrix.data.V3SoftwareProductEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3SoftwareProduct(product: com.example.moneymatrix.data.V3SoftwareProductEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3SoftwareProducts(products: List<com.example.moneymatrix.data.V3SoftwareProductEntity>)
+
+    @Query("SELECT * FROM mm_v3_agency_projects ORDER BY updatedAt DESC")
+    fun observeV3AgencyProjects(): Flow<List<com.example.moneymatrix.data.V3AgencyProjectEntity>>
+
+    @Query("SELECT * FROM mm_v3_agency_projects ORDER BY updatedAt DESC")
+    suspend fun getV3AgencyProjectsOnce(): List<com.example.moneymatrix.data.V3AgencyProjectEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3AgencyProject(project: com.example.moneymatrix.data.V3AgencyProjectEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3AgencyProjects(projects: List<com.example.moneymatrix.data.V3AgencyProjectEntity>)
+
+    @Query("SELECT * FROM mm_v3_media_licensing ORDER BY updatedAt DESC")
+    fun observeV3MediaLicensing(): Flow<List<com.example.moneymatrix.data.V3MediaLicensingAssetEntity>>
+
+    @Query("SELECT * FROM mm_v3_media_licensing ORDER BY updatedAt DESC")
+    suspend fun getV3MediaLicensingOnce(): List<com.example.moneymatrix.data.V3MediaLicensingAssetEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3MediaAsset(asset: com.example.moneymatrix.data.V3MediaLicensingAssetEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3MediaAssets(assets: List<com.example.moneymatrix.data.V3MediaLicensingAssetEntity>)
+
+    @Query("SELECT * FROM mm_v3_support_desks ORDER BY updatedAt DESC")
+    fun observeV3SupportDesks(): Flow<List<com.example.moneymatrix.data.V3SupportDeskAccountEntity>>
+
+    @Query("SELECT * FROM mm_v3_support_desks ORDER BY updatedAt DESC")
+    suspend fun getV3SupportDesksOnce(): List<com.example.moneymatrix.data.V3SupportDeskAccountEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3SupportDesk(desk: com.example.moneymatrix.data.V3SupportDeskAccountEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3SupportDesks(desks: List<com.example.moneymatrix.data.V3SupportDeskAccountEntity>)
+
+    @Query("SELECT * FROM mm_v3_crm_deals ORDER BY updatedAt DESC")
+    fun observeV3CrmDeals(): Flow<List<com.example.moneymatrix.data.V3CrmDealEntity>>
+
+    @Query("SELECT * FROM mm_v3_crm_deals ORDER BY updatedAt DESC")
+    suspend fun getV3CrmDealsOnce(): List<com.example.moneymatrix.data.V3CrmDealEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3CrmDeal(deal: com.example.moneymatrix.data.V3CrmDealEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3CrmDeals(deals: List<com.example.moneymatrix.data.V3CrmDealEntity>)
+
+    @Query("SELECT * FROM mm_v3_financial_legal ORDER BY createdAt DESC")
+    fun observeV3FinancialLegal(): Flow<List<com.example.moneymatrix.data.V3FinancialLegalRecordEntity>>
+
+    @Query("SELECT * FROM mm_v3_financial_legal ORDER BY createdAt DESC")
+    suspend fun getV3FinancialLegalOnce(): List<com.example.moneymatrix.data.V3FinancialLegalRecordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3FinancialLegalRecord(record: com.example.moneymatrix.data.V3FinancialLegalRecordEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3FinancialLegalRecords(records: List<com.example.moneymatrix.data.V3FinancialLegalRecordEntity>)
+
+    @Query("SELECT * FROM mm_v3_opportunity_hunts ORDER BY discoveredAt DESC")
+    fun observeV3OpportunityHunts(): Flow<List<com.example.moneymatrix.data.V3OpportunityHuntEntity>>
+
+    @Query("SELECT * FROM mm_v3_opportunity_hunts ORDER BY discoveredAt DESC")
+    suspend fun getV3OpportunityHuntsOnce(): List<com.example.moneymatrix.data.V3OpportunityHuntEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3OpportunityHunt(item: com.example.moneymatrix.data.V3OpportunityHuntEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertV3OpportunityHunts(items: List<com.example.moneymatrix.data.V3OpportunityHuntEntity>)
 }

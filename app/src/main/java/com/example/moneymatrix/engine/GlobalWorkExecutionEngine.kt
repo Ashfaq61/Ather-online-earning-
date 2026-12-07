@@ -289,9 +289,12 @@ class GlobalWorkExecutionEngine(
         discoveryEngine.seedGlobalBaselineCatalogIfEmpty(selectedCountry)
         val expansionV2 = RevenueExpansionV2Engine(dao, researchClient)
         expansionV2.seedExpansionV2IfEmpty(selectedCountry)
+        val expansionV3 = BusinessExpansionV3Engine(dao, researchClient)
+        expansionV3.seedExpansionV3IfEmpty(selectedCountry)
 
         val sweep = if (runLiveNetwork) {
             runCatching { expansionV2.discoverLiveGitHubBounties() }
+            runCatching { expansionV3.runOpportunityHunterSweep() }
             discoveryEngine.runLiveDiscoverySweep(selectedCountryCode = selectedCountry)
         } else {
             GlobalEarningDiscoveryEngine.DiscoverySweepSummary(0, 0, 0, 0)

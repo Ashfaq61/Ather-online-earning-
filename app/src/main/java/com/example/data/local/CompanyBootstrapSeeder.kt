@@ -77,6 +77,8 @@ object CompanyBootstrapSeeder {
             .seedGlobalBaselineCatalogIfEmpty("PK")
         com.example.moneymatrix.engine.RevenueExpansionV2Engine(dao, researchClient)
             .seedExpansionV2IfEmpty("PK")
+        com.example.moneymatrix.engine.BusinessExpansionV3Engine(dao, researchClient)
+            .seedExpansionV3IfEmpty("PK")
         com.example.moneymatrix.engine.ProfitabilityRankingEngine(dao).recalculateAndPersistRankings("PK")
     }
 

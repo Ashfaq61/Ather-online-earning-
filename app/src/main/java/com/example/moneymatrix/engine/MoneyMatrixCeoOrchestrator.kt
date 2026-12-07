@@ -125,17 +125,17 @@ class MoneyMatrixCeoOrchestrator(
      * 15 Specialist AI Agents without replacing or duplicating them.
      */
     val advancedCapabilityMapping: Map<String, String> = mapOf(
-        "mm_agent_scout" to "Opportunity Research Agent + Market Intelligence + Grants/OSS Discovery",
+        "mm_agent_scout" to "Opportunity Hunter (GitHub/HF/Official) + Market Intelligence + Grants/OSS Discovery",
         "mm_agent_scam_investigator" to "Platform Verification Agent (14-pt Audit) + Ethical Security Scope Center",
-        "mm_agent_freelance" to "Freelance Agent + Client Management + Agent Marketplace + Open-Source Bounties",
-        "mm_agent_ai_services" to "AI Data Work + Physical AI Data Collection + Software Business Agent",
+        "mm_agent_freelance" to "Freelance + AI Agent Marketplaces (Atto/Algora/Superteam) + Local Agency + Sales CRM",
+        "mm_agent_ai_services" to "AI Data Work + Physical AI + API Business Factory + Software Product Factory",
         "mm_agent_affiliate" to "Affiliate Agent & B2B SaaS Partner Distribution",
         "mm_agent_content" to "Content Business + Social Media Country Revenue Intelligence",
-        "mm_agent_digital_products" to "Digital Product Factory & IP Licensing Agent",
-        "mm_agent_reviews" to "App & Game Testing Specialist + Quality Assurance Agent",
-        "mm_agent_compliance" to "Country Eligibility + Account Management + Consent/PII Compliance",
-        "mm_agent_treasury" to "Payment Intelligence + Ledger Reconciliation + Cash Grant vs Credit Audit",
-        "mm_agent_profit_intelligence" to "Revenue Optimization + Compute/GPU Net Profitability Evaluator",
+        "mm_agent_digital_products" to "Digital Product Factory & Data/Media Licensing Provenance Agent",
+        "mm_agent_reviews" to "App & Game Testing Specialist + TaskMarket Evaluation Agent",
+        "mm_agent_compliance" to "Country Eligibility + Multilingual Support Desk Privacy + Consent/PII Compliance",
+        "mm_agent_treasury" to "Payment Intelligence + Crypto Wallet Segregation + P&L/Tax/Legal Compliance",
+        "mm_agent_profit_intelligence" to "Revenue Optimization + V3 Service Margin vs Cost Evaluator + GPU Profitability",
         "mm_agent_microtasks" to "Microtasks & DarePK Execution Specialist",
         "mm_agent_surveys" to "Paid Research & Qualification Specialist",
         "mm_agent_ads" to "Authorized Ad & Offerwall Monitor",
@@ -238,5 +238,64 @@ class MoneyMatrixCeoOrchestrator(
             )
         )
         return report
+    }
+
+    /**
+     * Module 9: Autonomous Business CEO Evaluation for Business Expansion V3.
+     * Evaluates P&L margins vs expenses, crypto volatility holds, pending human approvals,
+     * and recommends highest-margin B2B/API/Agency tracks.
+     */
+    suspend fun generateAutonomousV3BusinessReview(
+        v3Engine: BusinessExpansionV3Engine
+    ): BusinessExpansionV3Engine.V3PnlSummary {
+        val fin = dao.getV3FinancialLegalOnce()
+        val crypto = dao.getV3CryptoLedgerOnce()
+        val apis = dao.getV3ApiProductsOnce()
+        val sw = dao.getV3SoftwareProductsOnce()
+        val agency = dao.getV3AgencyProjectsOnce()
+        val media = dao.getV3MediaLicensingOnce()
+        val support = dao.getV3SupportDesksOnce()
+
+        val summary = v3Engine.computeExpansionV3PnlSummary(
+            financialRecords = fin,
+            cryptoLedger = crypto,
+            apiProducts = apis,
+            softwareProducts = sw,
+            agencyProjects = agency,
+            mediaAssets = media,
+            supportDesks = support
+        )
+
+        val now = System.currentTimeMillis()
+        val report = MoneyMatrixReportEntity(
+            id = "mm_rep_v3_${UUID.randomUUID().toString().take(8)}",
+            reportType = "V3_AUTONOMOUS_CEO_REVIEW",
+            title = "V3 Digital Company CEO Strategy & P&L Review",
+            periodStart = now - (24L * 3600L * 1000L),
+            periodEnd = now,
+            totalGrossUsd = summary.settledUsdEquivalent,
+            totalNetUsd = summary.netProfitUsd,
+            totalPkr = summary.netProfitPkr,
+            hoursSpent = 1.0,
+            hourlyAverageUsd = summary.netProfitUsd,
+            tasksCompletedCount = dao.getV3AgentMarketJobsOnce().size + apis.size + sw.size + agency.size,
+            topPerformingPlatformsCsv = "${summary.topMarginServiceTrack},Algora,Atto Marketplace",
+            scamsDetectedCount = 0,
+            executiveSummary = "V3 Top Margin Track: ${summary.topMarginServiceTrack}. Settled PKR Revenue: Rs. ${String.format("%.0f", summary.settledPkrRevenue)} " +
+                "(Excluded unconverted crypto=$${String.format("%.2f", summary.unconvertedCryptoHoldUsd)}, non-cash grants/promo=$${String.format("%.2f", summary.excludedGrantsAndPromoUsd)}). " +
+                "Expenses=$${String.format("%.2f", summary.operatingExpensesUsd)}, Tax Due=$${String.format("%.2f", summary.estimatedTaxDueUsd)}."
+        )
+        dao.insertMoneyMatrixReport(report)
+        dao.insertAuditLog(
+            AuditLogEntity(
+                id = UUID.randomUUID().toString(),
+                actor = "MoneyMatrixCeoOrchestrator",
+                action = "V3_AUTONOMOUS_BUSINESS_REVIEW",
+                target = summary.topMarginServiceTrack,
+                policyResult = "ALLOWED",
+                details = report.executiveSummary
+            )
+        )
+        return summary
     }
 }
