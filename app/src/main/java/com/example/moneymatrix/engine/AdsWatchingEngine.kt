@@ -153,14 +153,17 @@ class AdsWatchingEngine(
         val newStatus = if (newCompletedCount >= task.dailyLimitCount) {
             "LIMIT_REACHED"
         } else {
-            "COMPLETED"
+            "PENDING_APPROVAL"
         }
 
+        // A completed view is not proof that the advertiser credited a reward.
+        // Keep the task pending until a real platform statement or receipt is reconciled.
+        val activityAt = System.currentTimeMillis()
         val updated = task.copy(
             dailyCompletedCount = newCompletedCount,
             status = newStatus,
-            lastCreditedAt = System.currentTimeMillis(),
-            updatedAt = System.currentTimeMillis()
+            lastCreditedAt = activityAt, // legacy field also anchors the daily activity reset
+            updatedAt = activityAt
         )
         dao.upsertAdTask(updated)
 
