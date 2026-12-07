@@ -281,6 +281,8 @@ jobs:
           echo "apk_rel_path=$APK" >> "$GITHUB_OUTPUT"
           echo "debug_info_path=$DEBUG_INFO_PATH" >> "$GITHUB_OUTPUT"
           echo "release_info_path=$RELEASE_INFO_PATH" >> "$GITHUB_OUTPUT"
+          echo "apk_sha1=$ACT_SHA1" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=$ACT_SHA256" >> "$GITHUB_OUTPUT"
           echo "verification_passed=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload Debug APK (Separate From Release Signing)
@@ -304,13 +306,16 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          PERMANENT_SHA1: "6F:65:A2:5D:D5:77:B0:6D:FC:9E:03:34:2E:62:0E:6F:D1:AA:9E:27"
-          PERMANENT_SHA256: "0B:47:98:C7:EE:67:D5:86:42:E0:55:66:90:A9:3E:EE:1B:D2:C0:9A:DA:A5:4E:82:AD:65:B7:45:24:E0:FA:76"
+          EXPECTED_SHA1: ${{ steps.keystore_meta.outputs.expected_sha1 }}
+          EXPECTED_SHA256: ${{ steps.keystore_meta.outputs.expected_sha256 }}
+          DEBUG_APK_SHA1: ${{ steps.verify_apk.outputs.apk_sha1 }}
+          DEBUG_APK_SHA256: ${{ steps.verify_apk.outputs.apk_sha256 }}
         run: |
           MOD="${{ steps.detect.outputs.module }}"
           RAW_KS_B64="${RELEASE_KEYSTORE_BASE64:-$KEYSTORE_BASE64}"
           EFFECTIVE_STORE_PASS="${STORE_PASSWORD:-$KEYSTORE_PASSWORD}"
           EFFECTIVE_KEY_PASS="${KEY_PASSWORD:-$EFFECTIVE_STORE_PASS}"
+          EFFECTIVE_KEY_ALIAS="${RELEASE_KEY_ALIAS:-$KEY_ALIAS}"
 
           MISSING=""
           if [ -z "$RAW_KS_B64" ]; then MISSING="${MISSING} RELEASE_KEYSTORE_BASE64/KEYSTORE_BASE64"; fi
@@ -318,9 +323,36 @@ jobs:
           if [ -z "$EFFECTIVE_KEY_PASS" ]; then MISSING="${MISSING} KEY_PASSWORD"; fi
 
           if [ -n "$MISSING" ]; then
-            echo "::error ::CRITICAL: Missing permanent release signing secret(s):$MISSING. Cannot sign Release APK without regenerating keystore."
+            echo "::error ::CRITICAL: Missing permanent release signing secret(s):$MISSING. Cannot sign Release APK without keystore secrets."
             echo "has_release=false" >> "$GITHUB_OUTPUT"
             exit 1
+          fi
+
+          EXPECTED_SHA1_NORM=$(echo "$EXPECTED_SHA1" | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')
+          EXPECTED_SHA256_NORM=$(echo "$EXPECTED_SHA256" | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')
+          DEBUG_APK_SHA1_NORM=$(echo "$DEBUG_APK_SHA1" | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')
+          DEBUG_APK_SHA256_NORM=$(echo "$DEBUG_APK_SHA256" | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')
+
+          if [ -z "$EXPECTED_SHA1_NORM" ] || [ -z "$EXPECTED_SHA256_NORM" ]; then
+            echo "::error ::CRITICAL: Missing expected keystore fingerprints from keystore_meta step."
+            exit 1
+          fi
+
+          if [ -n "$DEBUG_APK_SHA1_NORM" ] && [ "$DEBUG_APK_SHA1_NORM" != "$EXPECTED_SHA1_NORM" ]; then
+            echo "::error ::CRITICAL: Debug APK SHA-1 ($DEBUG_APK_SHA1_NORM) mismatches expected keystore SHA-1 ($EXPECTED_SHA1_NORM)!"
+            exit 1
+          fi
+
+          if [ -n "$DEBUG_APK_SHA256_NORM" ] && [ "$DEBUG_APK_SHA256_NORM" != "$EXPECTED_SHA256_NORM" ]; then
+            echo "::error ::CRITICAL: Debug APK SHA-256 ($DEBUG_APK_SHA256_NORM) mismatches expected keystore SHA-256 ($EXPECTED_SHA256_NORM)!"
+            exit 1
+          fi
+
+          echo "Expected Permanent Signing SHA-1:   $EXPECTED_SHA1_NORM"
+          echo "Expected Permanent Signing SHA-256: $EXPECTED_SHA256_NORM"
+          if [ -n "$DEBUG_APK_SHA1_NORM" ]; then
+            echo "Verified Debug APK SHA-1:           $DEBUG_APK_SHA1_NORM"
+            echo "Verified Debug APK SHA-256:         $DEBUG_APK_SHA256_NORM"
           fi
 
           echo "Restoring permanent release keystore to runner temp directory..."
@@ -332,22 +364,20 @@ jobs:
             exit 1
           fi
 
-          EXPECTED_SHA1_NORM=$(echo "$PERMANENT_SHA1" | tr -d ':' | tr '[:lower:]' '[:upper:]')
-          EXPECTED_SHA256_NORM=$(echo "$PERMANENT_SHA256" | tr -d ':' | tr '[:lower:]' '[:upper:]')
-
           ALL_KEYTOOL_OUT=$(keytool -list -v -keystore "$KEYSTORE_FILE" -storepass "$EFFECTIVE_STORE_PASS" 2>&1) || {
             rm -f "$KEYSTORE_FILE"
             echo "::error ::Failed to open restored release keystore with keytool (check STORE_PASSWORD/KEYSTORE_PASSWORD)."
             exit 1
           }
 
-          export ALL_KEYTOOL_OUT EXPECTED_SHA1_NORM EXPECTED_SHA256_NORM
+          export ALL_KEYTOOL_OUT EXPECTED_SHA1_NORM EXPECTED_SHA256_NORM EFFECTIVE_KEY_ALIAS
           MATCHED_ALIAS=$(python3 - <<'PY'
           import os, re, sys
 
           text = os.environ["ALL_KEYTOOL_OUT"]
           exp_sha1 = os.environ["EXPECTED_SHA1_NORM"]
           exp_sha256 = os.environ["EXPECTED_SHA256_NORM"]
+          target_alias = os.environ.get("EFFECTIVE_KEY_ALIAS", "").strip()
 
           entries = []
           current = None
@@ -375,25 +405,43 @@ jobs:
           for e in entries:
               print(f"Found keystore alias='{e['alias']}' Owner='{e['owner']}' SHA1='{e['sha1']}' SHA256='{e['sha256']}'", file=sys.stderr)
 
+          # Guard against default Android debug keystore
+          for e in entries:
+              if "CN=Android Debug" in (e.get("owner") or "") or (e.get("alias") or "").lower() == "androiddebugkey":
+                  print("CRITICAL: Detected Android debug keystore (CN=Android Debug or androiddebugkey). Default debug keystores cannot be used for permanent release signing!", file=sys.stderr)
+                  sys.exit(3)
+
           matched = [e for e in entries if e["sha1"] == exp_sha1 and e["sha256"] == exp_sha256]
           if not matched:
               sys.exit(2)
-          print(matched[0]["alias"])
+
+          selected_alias = None
+          if target_alias:
+              for m in matched:
+                  if m["alias"].lower() == target_alias.lower():
+                      selected_alias = m["alias"]
+                      break
+          if not selected_alias:
+              selected_alias = matched[0]["alias"]
+
+          print(selected_alias)
           PY
           ) || {
             RC=$?
             rm -f "$KEYSTORE_FILE"
-            if [ "$RC" -eq 2 ]; then
-              echo "::error ::CRITICAL: Restored keystore does NOT contain permanent release identity ($PERMANENT_SHA1 / $PERMANENT_SHA256) — do NOT substitute Android debug keystore! Aborting release build."
+            if [ "$RC" -eq 3 ]; then
+              echo "::error ::CRITICAL: Keystore is the default Android debug keystore (CN=Android Debug or androiddebugkey)! Aborting release build."
+            elif [ "$RC" -eq 2 ]; then
+              echo "::error ::CRITICAL: Restored keystore does NOT contain expected permanent release identity (SHA-1: $EXPECTED_SHA1_NORM / SHA-256: $EXPECTED_SHA256_NORM)! Aborting release build."
             else
-              echo "::error ::CRITICAL: Unable to verify keystore entries against permanent identity ($PERMANENT_SHA1)."
+              echo "::error ::CRITICAL: Unable to verify keystore entries against permanent identity (SHA-1: $EXPECTED_SHA1_NORM)."
             fi
             exit 1
           }
 
           if [ -z "$MATCHED_ALIAS" ]; then
             rm -f "$KEYSTORE_FILE"
-            echo "::error ::CRITICAL: Could not resolve permanent release alias matching SHA-1 $PERMANENT_SHA1."
+            echo "::error ::CRITICAL: Could not resolve permanent release alias matching SHA-1 $EXPECTED_SHA1_NORM."
             exit 1
           fi
           echo "Pre-build keystore verification PASSED (alias='$MATCHED_ALIAS', SHA-1=$EXPECTED_SHA1_NORM, SHA-256=$EXPECTED_SHA256_NORM)."
@@ -415,47 +463,79 @@ jobs:
             exit 1
           fi
 
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n1)
+          APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n1)
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" 2>/dev/null | sort -V | tail -n1)
+          fi
           if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
             echo "::error ::apksigner binary not found under $ANDROID_HOME/build-tools."
             exit 1
           fi
           SIG_OUTPUT=$("$APKSIGNER" verify --verbose --print-certs "$REL_APK")
-          echo "$SIG_OUTPUT" | grep -E "Verified using|Signer #1 certificate DN|Signer #1 certificate SHA-1|Signer #1 certificate SHA-256" || true
-          APK_SHA1=$(echo "$SIG_OUTPUT" | grep -i "Signer #1 certificate SHA-1 digest:" | head -n1 | awk '{print $NF}' | tr -d ':' | tr '[:lower:]' '[:upper:]')
-          APK_SHA256=$(echo "$SIG_OUTPUT" | grep -i "Signer #1 certificate SHA-256 digest:" | head -n1 | awk '{print $NF}' | tr -d ':' | tr '[:lower:]' '[:upper:]')
-          APK_SHA1_COLON=$(echo "$APK_SHA1" | sed -E 's/(..)/\1:/g; s/:$//')
-          APK_SHA256_COLON=$(echo "$APK_SHA256" | sed -E 's/(..)/\1:/g; s/:$//')
+          echo "$SIG_OUTPUT" | grep -E "Verified using|certificate SHA-1 digest|certificate SHA-256 digest" || true
+
+          if ! echo "$SIG_OUTPUT" | grep -q "Verified using"; then
+            echo "::error ::Release APK signature verification failed: not verified by apksigner!"
+            exit 1
+          fi
+
+          ACT_REL_SHA1=$(echo "$SIG_OUTPUT" | grep -m1 "certificate SHA-1 digest" | awk '{print $NF}' | tr -d ':' | tr a-z A-Z)
+          ACT_REL_SHA256=$(echo "$SIG_OUTPUT" | grep -m1 "certificate SHA-256 digest" | awk '{print $NF}' | tr -d ':' | tr a-z A-Z)
+          ACT_REL_SHA1_COLON=$(echo "$ACT_REL_SHA1" | sed -E 's/(..)/\1:/g; s/:$//')
+          ACT_REL_SHA256_COLON=$(echo "$ACT_REL_SHA256" | sed -E 's/(..)/\1:/g; s/:$//')
 
           echo "Expected Permanent Release SHA-1:   $EXPECTED_SHA1_NORM"
-          echo "Actual Release APK SHA-1:           $APK_SHA1"
+          echo "Actual Release APK SHA-1:           $ACT_REL_SHA1"
           echo "Expected Permanent Release SHA-256: $EXPECTED_SHA256_NORM"
-          echo "Actual Release APK SHA-256:         $APK_SHA256"
+          echo "Actual Release APK SHA-256:         $ACT_REL_SHA256"
 
-          if [ -z "$APK_SHA1" ] || [ -z "$APK_SHA256" ]; then
+          if [ -z "$ACT_REL_SHA1" ] || [ -z "$ACT_REL_SHA256" ]; then
             echo "::error ::CRITICAL: Release APK is unsigned or unreadable by apksigner! Upload blocked."
             exit 1
           fi
-          if [ "$APK_SHA1" != "$EXPECTED_SHA1_NORM" ] || [ "$APK_SHA256" != "$EXPECTED_SHA256_NORM" ]; then
-            echo "::error ::CRITICAL: Built Release APK SHA-1/SHA-256 ($APK_SHA1 / $APK_SHA256) does NOT match permanent locked identity! Publishing blocked."
+          if [ "$ACT_REL_SHA1" != "$EXPECTED_SHA1_NORM" ] || [ "$ACT_REL_SHA256" != "$EXPECTED_SHA256_NORM" ]; then
+            echo "::error ::CRITICAL: Built Release APK SHA-1/SHA-256 ($ACT_REL_SHA1 / $ACT_REL_SHA256) does NOT match expected permanent identity ($EXPECTED_SHA1_NORM / $EXPECTED_SHA256_NORM)! Publishing blocked."
             exit 1
           fi
 
-          AAPT2=$(find "$ANDROID_HOME/build-tools" -name "aapt2" | sort -V | tail -n1)
-          BADGING=$("$AAPT2" dump badging "$REL_APK")
-          PKG_LINE=$(echo "$BADGING" | grep -E "^package:" | head -n1)
-          APK_APP_ID=$(echo "$PKG_LINE" | sed -nE "s/.*name='([^']+)'.*/\1/p")
-          VERSION_CODE=$(echo "$PKG_LINE" | sed -nE "s/.*versionCode='([^']+)'.*/\1/p")
-          VERSION_NAME=$(echo "$PKG_LINE" | sed -nE "s/.*versionName='([^']+)'.*/\1/p")
-          GRADLE_APP_ID=$(grep -E '^[[:space:]]*applicationId[[:space:]]*=' app/build.gradle.kts | head -n1 | sed -nE 's/.*"([^"]+)".*/\1/p')
+          AAPT2=$(ls $ANDROID_HOME/build-tools/*/aapt2 2>/dev/null | sort -V | tail -n1)
+          if [ -z "$AAPT2" ] || [ ! -x "$AAPT2" ]; then
+            AAPT2=$(find "$ANDROID_HOME/build-tools" -name "aapt2" 2>/dev/null | sort -V | tail -n1)
+          fi
+          if [ -z "$AAPT2" ] || [ ! -x "$AAPT2" ]; then
+            echo "::error ::aapt2 binary not found under $ANDROID_HOME/build-tools."
+            exit 1
+          fi
+
+          APK_APP_ID=$("$AAPT2" dump packagename "$REL_APK" 2>/dev/null | tr -d '[:space:]')
+          if [ -z "$APK_APP_ID" ]; then
+            APK_APP_ID=$("$AAPT2" dump badging "$REL_APK" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n1 | tr -d '[:space:]')
+          fi
+
+          if [ -z "$APK_APP_ID" ] || [[ "$APK_APP_ID" != *.* ]]; then
+            echo "::error ::Extracted Release APK applicationId is empty or does not contain a dot: '$APK_APP_ID'!"
+            exit 1
+          fi
+
+          GRADLE_APP_ID=$(grep -E '^[[:space:]]*applicationId[[:space:]]*=' app/build.gradle.kts | head -n1 | sed -nE 's/.*"([^"]+)".*/\1/p' | tr -d '[:space:]')
+
+          echo "Expected applicationId (app/build.gradle.kts): $GRADLE_APP_ID"
+          echo "Actual Release APK applicationId (aapt2):       $APK_APP_ID"
+
           if [ -z "$GRADLE_APP_ID" ] || [ "$APK_APP_ID" != "$GRADLE_APP_ID" ]; then
             echo "::error ::CRITICAL: Release APK package ID ($APK_APP_ID) mismatches app/build.gradle.kts ($GRADLE_APP_ID)!"
             exit 1
           fi
 
+          BADGING=$("$AAPT2" dump badging "$REL_APK" 2>/dev/null || true)
+          PKG_LINE=$(echo "$BADGING" | grep -E "^package:" | head -n1)
+          VERSION_CODE=$(echo "$PKG_LINE" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -n1 | tr -d '[:space:]')
+          VERSION_NAME=$(echo "$PKG_LINE" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n1 | tr -d '[:space:]')
+
           RELEASE_INFO_PATH="${MOD}/build/outputs/apk/release/release-info.json"
           GENERATED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          export APK_APP_ID VERSION_NAME VERSION_CODE APK_SHA1 APK_SHA256 APK_SHA1_COLON APK_SHA256_COLON GENERATED_AT
+          export APK_APP_ID VERSION_NAME VERSION_CODE
+          export ACT_REL_SHA1 ACT_REL_SHA256 ACT_REL_SHA1_COLON ACT_REL_SHA256_COLON GENERATED_AT
           export GIT_COMMIT_SHA="${{ github.sha }}"
           export WORKFLOW_NAME="${{ github.workflow }}"
           export RUN_ID="${{ github.run_id }}"
@@ -468,10 +548,10 @@ jobs:
               "versionName": os.environ.get("VERSION_NAME") or "0.0",
               "versionCode": int(os.environ.get("VERSION_CODE") or "0"),
               "commitSha": os.environ["GIT_COMMIT_SHA"],
-              "sha1": os.environ["APK_SHA1"],
-              "sha256": os.environ["APK_SHA256"],
-              "sha1Colon": os.environ["APK_SHA1_COLON"],
-              "sha256Colon": os.environ["APK_SHA256_COLON"],
+              "sha1": os.environ["ACT_REL_SHA1"],
+              "sha256": os.environ["ACT_REL_SHA256"],
+              "sha1Colon": os.environ["ACT_REL_SHA1_COLON"],
+              "sha256Colon": os.environ["ACT_REL_SHA256_COLON"],
               "isPermanentReleaseIdentity": True,
               "buildResult": "VERIFIED_SUCCESS",
               "verified": True,
