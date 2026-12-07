@@ -166,7 +166,7 @@ jobs:
           MOD="${{ steps.detect.outputs.module }}"
           ./gradlew clean :${MOD}:assembleDebug --no-daemon
 
-      - name: Verify Generated Debug APK & Signing Certificate (apksigner)
+      - name: Verify Debug APK & Signing Certificate (apksigner)
         id: verify_apk
         working-directory: ${{ steps.detect.outputs.android_root }}
         run: |
@@ -181,41 +181,51 @@ jobs:
           fi
           ls -l "$APK"
 
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n1)
+          APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -n1)
           if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
             echo "::error ::apksigner binary not found under $ANDROID_HOME/build-tools."
             exit 1
           fi
 
-          # Use apksigner (supports APK Signature Scheme v2/v3 used when minSdk >= 24; keytool -jarfile only reads v1 JAR certs)
-          SIG_OUT=$("$APKSIGNER" verify --verbose --print-certs "$APK")
-          echo "$SIG_OUT" | grep -E "Verified using|Signer #1 certificate DN|Signer #1 certificate SHA-1|Signer #1 certificate SHA-256" || true
-          APK_SHA1=$(echo "$SIG_OUT" | grep -i "Signer #1 certificate SHA-1 digest:" | head -n1 | awk '{print $NF}' | tr -d ':' | tr '[:lower:]' '[:upper:]')
-          APK_SHA256=$(echo "$SIG_OUT" | grep -i "Signer #1 certificate SHA-256 digest:" | head -n1 | awk '{print $NF}' | tr -d ':' | tr '[:lower:]' '[:upper:]')
-          APK_SHA1_COLON=$(echo "$APK_SHA1" | sed -E 's/(..)/\1:/g; s/:$//')
-          APK_SHA256_COLON=$(echo "$APK_SHA256" | sed -E 's/(..)/\1:/g; s/:$//')
+          OUT=$("$APKSIGNER" verify --verbose --print-certs "$APK")
+          echo "$OUT" | grep -E "Verified using|certificate SHA-1 digest|certificate SHA-256 digest" || true
+
+          if ! echo "$OUT" | grep -q "Verified using"; then
+            echo "::error ::APK signature verification failed: not verified by apksigner!"
+            exit 1
+          fi
+
+          ACT_SHA1=$(echo "$OUT" | grep -m1 "certificate SHA-1 digest" | awk '{print $NF}' | tr -d ':' | tr a-z A-Z)
+          ACT_SHA256=$(echo "$OUT" | grep -m1 "certificate SHA-256 digest" | awk '{print $NF}' | tr -d ':' | tr a-z A-Z)
+          ACT_SHA1_COLON=$(echo "$ACT_SHA1" | sed -E 's/(..)/\1:/g; s/:$//')
+          ACT_SHA256_COLON=$(echo "$ACT_SHA256" | sed -E 's/(..)/\1:/g; s/:$//')
 
           EXPECTED_SHA1="${{ steps.keystore_meta.outputs.expected_sha1 }}"
           EXPECTED_SHA256="${{ steps.keystore_meta.outputs.expected_sha256 }}"
+
           echo "Expected Debug Keystore SHA-1:   $EXPECTED_SHA1"
-          echo "Actual Debug APK SHA-1:          $APK_SHA1"
+          echo "Actual Debug APK SHA-1:          $ACT_SHA1"
           echo "Expected Debug Keystore SHA-256: $EXPECTED_SHA256"
-          echo "Actual Debug APK SHA-256:        $APK_SHA256"
+          echo "Actual Debug APK SHA-256:        $ACT_SHA256"
 
           if [ -z "$EXPECTED_SHA1" ] || [ -z "$EXPECTED_SHA256" ]; then
-            echo "::error ::Expected debug keystore fingerprints missing."
+            echo "::error ::Signing env or expected keystore fingerprints missing."
             exit 1
           fi
-          if [ -z "$APK_SHA1" ] || [ -z "$APK_SHA256" ]; then
-            echo "::error ::Debug APK is unsigned or certificate could not be verified via apksigner."
+          if [ -z "$ACT_SHA1" ]; then
+            echo "::error ::Actual Debug APK SHA-1 value is empty or could not be extracted."
             exit 1
           fi
-          if [ "$APK_SHA1" != "$EXPECTED_SHA1" ]; then
-            echo "::error ::Debug APK SHA-1 ($APK_SHA1) does not match configured debug keystore SHA-1 ($EXPECTED_SHA1)!"
+          if [ -z "$ACT_SHA256" ]; then
+            echo "::error ::Actual Debug APK SHA-256 value is empty or could not be extracted."
             exit 1
           fi
-          if [ "$APK_SHA256" != "$EXPECTED_SHA256" ]; then
-            echo "::error ::Debug APK SHA-256 ($APK_SHA256) does not match configured debug keystore SHA-256 ($EXPECTED_SHA256)!"
+          if [ "$ACT_SHA1" != "$EXPECTED_SHA1" ]; then
+            echo "::error ::Debug APK SHA-1 ($ACT_SHA1) does not match expected keystore SHA-1 ($EXPECTED_SHA1)!"
+            exit 1
+          fi
+          if [ "$ACT_SHA256" != "$EXPECTED_SHA256" ]; then
+            echo "::error ::Debug APK SHA-256 ($ACT_SHA256) does not match expected keystore SHA-256 ($EXPECTED_SHA256)!"
             exit 1
           fi
 
@@ -239,13 +249,14 @@ jobs:
             exit 1
           fi
 
+          RELEASE_INFO_PATH="app/build/outputs/apk/debug/release-info.json"
           DEBUG_INFO_PATH="app/build/outputs/apk/debug/debug-apk-info.json"
           GENERATED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          export APK_APP_ID VERSION_NAME VERSION_CODE APK_SHA1 APK_SHA256 APK_SHA1_COLON APK_SHA256_COLON GENERATED_AT
+          export APK_APP_ID VERSION_NAME VERSION_CODE ACT_SHA1 ACT_SHA256 ACT_SHA1_COLON ACT_SHA256_COLON GENERATED_AT
           export GIT_COMMIT_SHA="${{ github.sha }}"
           export WORKFLOW_NAME="${{ github.workflow }}"
           export RUN_ID="${{ github.run_id }}"
-          export DEBUG_INFO_PATH
+          export DEBUG_INFO_PATH RELEASE_INFO_PATH
           python3 - <<'PY'
           import json, os
           perm_sha1 = "6F65A25DD577B06DFC9E03342E620E6FD1AA9E27"
@@ -255,24 +266,29 @@ jobs:
               "versionName": os.environ.get("VERSION_NAME") or "0.0",
               "versionCode": int(os.environ.get("VERSION_CODE") or "0"),
               "commitSha": os.environ["GIT_COMMIT_SHA"],
-              "sha1": os.environ["APK_SHA1"],
-              "sha256": os.environ["APK_SHA256"],
-              "sha1Colon": os.environ["APK_SHA1_COLON"],
-              "sha256Colon": os.environ["APK_SHA256_COLON"],
-              "isPermanentReleaseIdentity": os.environ["APK_SHA1"] == perm_sha1,
+              "sha1": os.environ["ACT_SHA1"],
+              "sha256": os.environ["ACT_SHA256"],
+              "sha1Colon": os.environ["ACT_SHA1_COLON"],
+              "sha256Colon": os.environ["ACT_SHA256_COLON"],
+              "isPermanentReleaseIdentity": os.environ["ACT_SHA1"] == perm_sha1,
               "buildResult": "DEBUG_VERIFIED_SUCCESS",
               "verified": True,
               "workflowName": os.environ["WORKFLOW_NAME"],
               "runId": int(os.environ["RUN_ID"]),
               "generatedAt": os.environ["GENERATED_AT"],
           }
-          with open(os.environ["DEBUG_INFO_PATH"], "w", encoding="utf-8") as f:
-              json.dump(data, f, indent=2)
-              f.write("\n")
+          for target in [os.environ["DEBUG_INFO_PATH"], os.environ["RELEASE_INFO_PATH"], "release-info.json"]:
+              try:
+                  with open(target, "w", encoding="utf-8") as f:
+                      json.dump(data, f, indent=2)
+                      f.write("\n")
+              except Exception:
+                  pass
           PY
-          cat "$DEBUG_INFO_PATH"
+          cat "$RELEASE_INFO_PATH"
           echo "apk_rel_path=$APK" >> "$GITHUB_OUTPUT"
           echo "debug_info_path=$DEBUG_INFO_PATH" >> "$GITHUB_OUTPUT"
+          echo "release_info_path=$RELEASE_INFO_PATH" >> "$GITHUB_OUTPUT"
           echo "verification_passed=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload Debug APK Artifact (Separate From Release Signing)
