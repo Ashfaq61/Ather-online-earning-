@@ -57,6 +57,10 @@ import com.example.data.local.PaymentAccountEntity
 import com.example.data.local.EarningRecordEntity
 import com.example.data.local.WithdrawalRequestEntity
 import com.example.data.local.PaymentReceiptEntity
+import com.example.data.local.ReconciliationRecordEntity
+import com.example.data.local.PaymentProviderConfigEntity
+import com.example.data.local.FinancialAlertEntity
+import com.example.data.local.DoubleEntryLedgerEntity
 import com.example.data.local.ReleaseHistoryEntity
 import com.example.data.local.TrustedSigningIdentityEntity
 import com.example.data.local.ToolVersionHistoryEntity
@@ -3134,6 +3138,19 @@ internal class InMemoryAetherDao : AetherDao {
         paymentAccountsList.removeAll { it.id == account.id }
         paymentAccountsList.add(account)
     }
+    override suspend fun clearDefaultPaymentAccounts() {
+        for (i in paymentAccountsList.indices) {
+            paymentAccountsList[i] = paymentAccountsList[i].copy(isDefault = false)
+        }
+    }
+    override suspend fun setDefaultPaymentAccount(id: String, updatedAt: Long) {
+        for (i in paymentAccountsList.indices) {
+            paymentAccountsList[i] = paymentAccountsList[i].copy(
+                isDefault = (paymentAccountsList[i].id == id),
+                updatedAt = updatedAt
+            )
+        }
+    }
     override suspend fun deletePaymentAccount(id: String) { paymentAccountsList.removeAll { it.id == id } }
 
     override fun observeEarningRecords(): Flow<List<EarningRecordEntity>> = MutableStateFlow(earningRecordsList)
@@ -3312,4 +3329,55 @@ internal class InMemoryAetherDao : AetherDao {
         mmReportsList.add(report)
     }
     override suspend fun deleteMoneyMatrixReport(id: String) { mmReportsList.removeAll { it.id == id } }
+
+    // Real Payment Empire In-Memory Collections (v9)
+    val reconciliationRecordsList = mutableListOf<ReconciliationRecordEntity>()
+    override fun observeReconciliationRecords(): Flow<List<ReconciliationRecordEntity>> = MutableStateFlow(reconciliationRecordsList)
+    override suspend fun getReconciliationRecordsOnce(): List<ReconciliationRecordEntity> = reconciliationRecordsList.toList()
+    override suspend fun upsertReconciliationRecord(record: ReconciliationRecordEntity) {
+        reconciliationRecordsList.removeAll { it.id == record.id }
+        reconciliationRecordsList.add(record)
+    }
+    override suspend fun upsertReconciliationRecords(records: List<ReconciliationRecordEntity>) {
+        records.forEach { upsertReconciliationRecord(it) }
+    }
+
+    val providerConfigsList = mutableListOf<PaymentProviderConfigEntity>()
+    override fun observePaymentProviderConfigs(): Flow<List<PaymentProviderConfigEntity>> = MutableStateFlow(providerConfigsList)
+    override suspend fun getPaymentProviderConfigsOnce(): List<PaymentProviderConfigEntity> = providerConfigsList.toList()
+    override suspend fun upsertPaymentProviderConfig(config: PaymentProviderConfigEntity) {
+        providerConfigsList.removeAll { it.providerKey == config.providerKey }
+        providerConfigsList.add(config)
+    }
+    override suspend fun upsertPaymentProviderConfigs(configs: List<PaymentProviderConfigEntity>) {
+        configs.forEach { upsertPaymentProviderConfig(it) }
+    }
+
+    val financialAlertsList = mutableListOf<FinancialAlertEntity>()
+    override fun observeFinancialAlerts(): Flow<List<FinancialAlertEntity>> = MutableStateFlow(financialAlertsList)
+    override suspend fun getFinancialAlertsOnce(): List<FinancialAlertEntity> = financialAlertsList.toList()
+    override suspend fun upsertFinancialAlert(alert: FinancialAlertEntity) {
+        financialAlertsList.removeAll { it.id == alert.id }
+        financialAlertsList.add(alert)
+    }
+    override suspend fun markFinancialAlertRead(id: String) {
+        val idx = financialAlertsList.indexOfFirst { it.id == id }
+        if (idx != -1) {
+            financialAlertsList[idx] = financialAlertsList[idx].copy(isRead = true)
+        }
+    }
+    override suspend fun markAllFinancialAlertsRead() {
+        for (i in financialAlertsList.indices) {
+            financialAlertsList[i] = financialAlertsList[i].copy(isRead = true)
+        }
+    }
+
+    val doubleEntryLedgerList = mutableListOf<DoubleEntryLedgerEntity>()
+    override fun observeDoubleEntryLedger(): Flow<List<DoubleEntryLedgerEntity>> = MutableStateFlow(doubleEntryLedgerList)
+    override suspend fun getDoubleEntryLedgerOnce(): List<DoubleEntryLedgerEntity> = doubleEntryLedgerList.toList()
+    override suspend fun insertDoubleEntryLedger(entry: DoubleEntryLedgerEntity) {
+        if (doubleEntryLedgerList.none { it.id == entry.id }) {
+            doubleEntryLedgerList.add(entry)
+        }
+    }
 }

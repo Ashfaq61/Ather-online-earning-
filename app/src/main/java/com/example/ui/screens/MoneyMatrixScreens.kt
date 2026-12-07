@@ -121,7 +121,39 @@ fun MoneyMatrixScreen(
     onRequestKycApproval: (String, String, String) -> Unit,
     onRequestWithdrawalApproval: (String, Double, String, String) -> Unit,
     onGenerateReport: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    paymentAccounts: List<com.example.data.local.PaymentAccountEntity> = emptyList(),
+    earningRecords: List<com.example.data.local.EarningRecordEntity> = emptyList(),
+    withdrawalRequests: List<com.example.data.local.WithdrawalRequestEntity> = emptyList(),
+    paymentReceipts: List<com.example.data.local.PaymentReceiptEntity> = emptyList(),
+    reconciliationRecords: List<com.example.data.local.ReconciliationRecordEntity> = emptyList(),
+    providerConfigs: List<com.example.data.local.PaymentProviderConfigEntity> = emptyList(),
+    financialAlerts: List<com.example.data.local.FinancialAlertEntity> = emptyList(),
+    doubleEntryLedger: List<com.example.data.local.DoubleEntryLedgerEntity> = emptyList(),
+    auditReport: com.example.finance.FinancialAuditReport? = null,
+    lastProviderDiagnostic: com.example.finance.ProviderDiagnosticResult? = null,
+    csvExportPreview: String? = null,
+    pdfExportPath: String? = null,
+    onAddPaymentAccount: (String, String, String, String, String, String, String, String, Boolean) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onEditPaymentAccount: (String, String, String, String, String, String) -> Unit = { _, _, _, _, _, _ -> },
+    onVerifyPaymentAccount: (String, Boolean, String) -> Unit = { _, _, _ -> },
+    onDeletePaymentAccount: (String) -> Unit = {},
+    onSetDefaultPaymentAccount: (String) -> Unit = {},
+    onRecordRealEarning: (String, String, String, String, Double, Double, String, String, String, String, String, String, String) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
+    onUpdateEarningStatus: (String, String, String) -> Unit = { _, _, _ -> },
+    onUploadReceipt: (String?, String?, String, String, String, String, Double, String) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onStageWithdrawal: (String, com.example.data.local.PaymentAccountEntity, Double) -> Unit = { _, _, _ -> },
+    onUpdateWithdrawalStatus: (String, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
+    onExecuteWithdrawalViaProvider: (String) -> Unit = {},
+    onRunAudit: () -> Unit = {},
+    onRunAutonomousSweep: () -> Unit = {},
+    onSaveProviderConfig: (String, String, String, String, String, Boolean, Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
+    onRunProviderDiagnostics: (String) -> Unit = {},
+    onExportCsv: () -> Unit = {},
+    onExportPdf: (String) -> Unit = {},
+    onMarkAlertRead: (String) -> Unit = {},
+    onMarkAllAlertsRead: () -> Unit = {},
+    onAskFinanceAgent: () -> Unit = {}
 ) {
     var selectedSectionIndex by remember { mutableIntStateOf(0) }
     val currentSection = MoneyMatrixSection.entries[selectedSectionIndex]
@@ -237,10 +269,40 @@ fun MoneyMatrixScreen(
                     onRegisterAccount = onRegisterAccount,
                     onRequestKyc = onRequestKycApproval
                 )
-                MoneyMatrixSection.PAYMENTS -> PaymentTreasurySection(
-                    accounts = accounts,
-                    onRequestWithdrawal = onRequestWithdrawalApproval,
-                    countryEngine = countryEngine
+                MoneyMatrixSection.PAYMENTS -> MoneyMatrixPaymentEmpirePanel(
+                    paymentAccounts = paymentAccounts,
+                    earningRecords = earningRecords,
+                    withdrawalRequests = withdrawalRequests,
+                    paymentReceipts = paymentReceipts,
+                    reconciliationRecords = reconciliationRecords,
+                    providerConfigs = providerConfigs,
+                    financialAlerts = financialAlerts,
+                    doubleEntryLedger = doubleEntryLedger,
+                    specialists = specialists,
+                    auditReport = auditReport,
+                    lastProviderDiagnostic = lastProviderDiagnostic,
+                    csvExportPreview = csvExportPreview,
+                    pdfExportPath = pdfExportPath,
+                    onAddPaymentAccount = onAddPaymentAccount,
+                    onEditPaymentAccount = onEditPaymentAccount,
+                    onVerifyPaymentAccount = onVerifyPaymentAccount,
+                    onDeletePaymentAccount = onDeletePaymentAccount,
+                    onSetDefaultPaymentAccount = onSetDefaultPaymentAccount,
+                    onRecordEarning = onRecordRealEarning,
+                    onUpdateEarningStatus = onUpdateEarningStatus,
+                    onUploadReceipt = onUploadReceipt,
+                    onStageWithdrawal = onStageWithdrawal,
+                    onUpdateWithdrawalStatus = onUpdateWithdrawalStatus,
+                    onExecuteWithdrawalViaProvider = onExecuteWithdrawalViaProvider,
+                    onRunAudit = onRunAudit,
+                    onRunAutonomousSweep = onRunAutonomousSweep,
+                    onSaveProviderConfig = onSaveProviderConfig,
+                    onRunProviderDiagnostics = onRunProviderDiagnostics,
+                    onExportCsv = onExportCsv,
+                    onExportPdf = onExportPdf,
+                    onMarkAlertRead = onMarkAlertRead,
+                    onMarkAllAlertsRead = onMarkAllAlertsRead,
+                    onAskFinanceAgent = onAskFinanceAgent
                 )
                 MoneyMatrixSection.PROFIT -> ProfitAnalyticsSection(
                     reports = reports,
@@ -950,84 +1012,6 @@ private fun AccountVaultSection(
                         ) {
                             Text("Save in Keystore", color = ObsidianBlack)
                         }
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ==========================================
-// 10. PAYMENT & TREASURY SECTION
-// ==========================================
-@Composable
-private fun PaymentTreasurySection(
-    accounts: List<MoneyMatrixAccountEntity>,
-    onRequestWithdrawal: (String, Double, String, String) -> Unit,
-    countryEngine: GlobalCountryEngine
-) {
-    var selectedAccId by remember { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
-    var amountText by remember { mutableStateOf("15.00") }
-    var selectedMethod by remember { mutableStateOf("JazzCash") }
-    var destDetails by remember { mutableStateOf("0300-1234567") }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().testTag("mm_payments_column"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
-                Column(Modifier.padding(12.dp)) {
-                    Text("Payment Corridors & Treasury Operations", color = ElectricCyan, fontWeight = FontWeight.Bold)
-                    Text("Supports JazzCash, Easypaisa, Raast Pakistani IBAN, Payoneer, and PayPal. Financial transactions require human CEO approval.", color = TextSecondary, fontSize = 11.sp)
-                }
-            }
-        }
-
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = DeepSlate),
-                border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(BorderGlow)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("Request Payout Approval (درخواست رقم واپسی)", color = ElectricCyan, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { amountText = it },
-                        label = { Text("Amount (USD)") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    val pkrEquiv = countryEngine.convertToPkr(amountText.toDoubleOrNull() ?: 0.0, "USD")
-                    Text("Equivalent: Rs. ${String.format("%.0f", pkrEquiv)} PKR", color = EmeraldVerified, fontSize = 12.sp)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = selectedMethod,
-                        onValueChange = { selectedMethod = it },
-                        label = { Text("Payout Method (JazzCash / Easypaisa / Raast / Payoneer)") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = destDetails,
-                        onValueChange = { destDetails = it },
-                        label = { Text("Destination Wallet / IBAN / Email") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Button(
-                        onClick = {
-                            val amt = amountText.toDoubleOrNull() ?: 10.0
-                            val accId = selectedAccId.ifBlank { accounts.firstOrNull()?.id ?: "mm_acc_default" }
-                            onRequestWithdrawal(accId, amt, selectedMethod, destDetails)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldVerified),
-                        modifier = Modifier.fillMaxWidth().testTag("submit_withdrawal_req_btn")
-                    ) {
-                        Icon(Icons.Filled.AttachMoney, contentDescription = null, tint = ObsidianBlack)
-                        Spacer(Modifier.width(4.dp))
-                        Text("Enqueue Payout Request for Human Approval", color = ObsidianBlack, fontWeight = FontWeight.Bold)
                     }
                 }
             }

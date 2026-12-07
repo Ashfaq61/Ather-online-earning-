@@ -80,6 +80,12 @@ class MoneyMatrixSyncWorker(
             ceoOrchestrator.generateExecutiveReport("DAILY")
         }
 
+        // Run autonomous financial verification, reconciliation & double-entry sweep
+        runCatching {
+            com.example.finance.CeoFinancialAuditor(dao, vault)
+                .runAutonomousFinancialSweep(context = applicationContext)
+        }
+
         dao.insertAuditLog(
             AuditLogEntity(
                 id = UUID.randomUUID().toString(),
@@ -87,7 +93,7 @@ class MoneyMatrixSyncWorker(
                 action = "BACKGROUND_SYNC_CYCLE_COMPLETED",
                 target = "MoneyMatrixEngine",
                 policyResult = "ALLOWED",
-                details = "Executed automated Money Matrix cycle: checked ${adTasks.size} ad tasks, refreshed risk monitoring, validated daily counters."
+                details = "Executed automated Money Matrix cycle: checked ${adTasks.size} ad tasks, refreshed risk monitoring, validated daily counters, ran financial reconciliation sweep."
             )
         )
 

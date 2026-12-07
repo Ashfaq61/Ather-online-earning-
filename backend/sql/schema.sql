@@ -203,3 +203,100 @@ CREATE TABLE IF NOT EXISTS paperclip_heartbeats (
     summary TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Real Payment Empire Server-Side Ledger & Reconciliation Schema
+
+CREATE TABLE IF NOT EXISTS payment_accounts (
+    id TEXT PRIMARY KEY,
+    provider_type TEXT NOT NULL,
+    account_label TEXT NOT NULL,
+    encrypted_account_number TEXT NOT NULL,
+    masked_identifier TEXT NOT NULL,
+    bank_or_provider_name TEXT NOT NULL,
+    currency TEXT NOT NULL DEFAULT 'USD',
+    is_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    is_default BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS earning_records (
+    id TEXT PRIMARY KEY,
+    platform_name TEXT NOT NULL,
+    payer_name TEXT NOT NULL DEFAULT '',
+    earning_category TEXT NOT NULL DEFAULT '',
+    responsible_agent_id TEXT NOT NULL DEFAULT '',
+    task_id TEXT NOT NULL DEFAULT '',
+    transaction_id TEXT NOT NULL UNIQUE,
+    gross_amount NUMERIC(12, 2) NOT NULL CHECK (gross_amount >= 0),
+    platform_fees NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (platform_fees >= 0),
+    net_amount NUMERIC(12, 2) NOT NULL CHECK (net_amount >= 0),
+    currency TEXT NOT NULL DEFAULT 'USD',
+    exchange_rate_to_pkr NUMERIC(12, 4) NOT NULL DEFAULT 278.50,
+    status TEXT NOT NULL,
+    settlement_status TEXT NOT NULL DEFAULT 'PENDING',
+    evidence_ref TEXT NOT NULL DEFAULT '',
+    idempotency_key TEXT UNIQUE,
+    verified_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS withdrawal_requests (
+    id TEXT PRIMARY KEY,
+    platform_name TEXT NOT NULL,
+    receiving_account_id TEXT NOT NULL REFERENCES payment_accounts(id),
+    receiving_provider TEXT NOT NULL,
+    gross_amount_usd NUMERIC(12, 2) NOT NULL CHECK (gross_amount_usd > 0),
+    fee_amount_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    tax_amount_usd NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    net_amount_usd NUMERIC(12, 2) NOT NULL CHECK (net_amount_usd >= 0),
+    net_amount_pkr NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    status TEXT NOT NULL,
+    request_reference TEXT NOT NULL UNIQUE,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    provider_transaction_id TEXT DEFAULT '',
+    receipt_ref TEXT DEFAULT '',
+    failure_reason TEXT DEFAULT '',
+    approved_by TEXT DEFAULT '',
+    requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    confirmed_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS reconciliation_records (
+    id TEXT PRIMARY KEY,
+    item_type TEXT NOT NULL,
+    reference_id TEXT NOT NULL,
+    platform_or_provider TEXT NOT NULL,
+    external_reference TEXT NOT NULL,
+    reported_amount NUMERIC(12, 2) NOT NULL,
+    actual_received_amount NUMERIC(12, 2) NOT NULL,
+    discrepancy_amount NUMERIC(12, 2) NOT NULL,
+    reconciliation_status TEXT NOT NULL,
+    discrepancy_reason TEXT NOT NULL DEFAULT '',
+    audited_by_agent TEXT NOT NULL,
+    reconciled_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS double_entry_ledger (
+    id TEXT PRIMARY KEY,
+    transaction_ref TEXT NOT NULL,
+    debit_account TEXT NOT NULL,
+    credit_account TEXT NOT NULL,
+    amount NUMERIC(12, 2) NOT NULL CHECK (amount >= 0),
+    currency TEXT NOT NULL DEFAULT 'USD',
+    description TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS financial_alerts (
+    id TEXT PRIMARY KEY,
+    alert_type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    related_entity_id TEXT DEFAULT '',
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+

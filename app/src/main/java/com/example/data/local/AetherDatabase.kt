@@ -46,9 +46,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         com.example.moneymatrix.data.MoneyMatrixReviewOpportunityEntity::class,
         com.example.moneymatrix.data.MoneyMatrixGlobalPlatformEntity::class,
         com.example.moneymatrix.data.MoneyMatrixAccountEntity::class,
-        com.example.moneymatrix.data.MoneyMatrixReportEntity::class
+        com.example.moneymatrix.data.MoneyMatrixReportEntity::class,
+        ReconciliationRecordEntity::class,
+        PaymentProviderConfigEntity::class,
+        FinancialAlertEntity::class,
+        DoubleEntryLedgerEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class AetherDatabase : RoomDatabase() {
@@ -543,6 +547,88 @@ abstract class AetherDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE payment_accounts ADD COLUMN isDefault INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE payment_accounts ADD COLUMN accountHolderName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE payment_accounts ADD COLUMN raastId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE payment_accounts ADD COLUMN iban TEXT NOT NULL DEFAULT ''")
+
+                db.execSQL("ALTER TABLE earning_records ADD COLUMN payerName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE earning_records ADD COLUMN earningCategory TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE earning_records ADD COLUMN responsibleAgentId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE earning_records ADD COLUMN settlementStatus TEXT NOT NULL DEFAULT 'PENDING'")
+                db.execSQL("ALTER TABLE earning_records ADD COLUMN verificationDate INTEGER")
+                db.execSQL("ALTER TABLE earning_records ADD COLUMN idempotencyKey TEXT NOT NULL DEFAULT ''")
+
+                db.execSQL("ALTER TABLE withdrawal_requests ADD COLUMN taxAmountUsd REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE withdrawal_requests ADD COLUMN idempotencyKey TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE withdrawal_requests ADD COLUMN approvedBy TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE withdrawal_requests ADD COLUMN approvalNotes TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE withdrawal_requests ADD COLUMN providerTransactionId TEXT NOT NULL DEFAULT ''")
+
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS reconciliation_records (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        itemType TEXT NOT NULL,
+                        referenceId TEXT NOT NULL,
+                        platformOrProvider TEXT NOT NULL,
+                        externalReference TEXT NOT NULL,
+                        reportedAmount REAL NOT NULL,
+                        actualReceivedAmount REAL NOT NULL,
+                        discrepancyAmount REAL NOT NULL,
+                        currency TEXT NOT NULL,
+                        reconciliationStatus TEXT NOT NULL,
+                        discrepancyReason TEXT NOT NULL,
+                        evidenceRef TEXT NOT NULL,
+                        auditedByAgent TEXT NOT NULL,
+                        reconciledAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS payment_provider_configs (
+                        providerKey TEXT NOT NULL PRIMARY KEY,
+                        displayName TEXT NOT NULL,
+                        isEnabled INTEGER NOT NULL,
+                        isSandboxMode INTEGER NOT NULL,
+                        merchantIdOrEmail TEXT NOT NULL,
+                        apiKeyOrPasswordAlias TEXT NOT NULL,
+                        webhookSecretAlias TEXT NOT NULL,
+                        endpointUrl TEXT NOT NULL,
+                        connectionStatus TEXT NOT NULL,
+                        onboardingRequirements TEXT NOT NULL,
+                        lastDiagnosticsNote TEXT NOT NULL,
+                        lastTestedAt INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS financial_alerts (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        alertType TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        message TEXT NOT NULL,
+                        severity TEXT NOT NULL,
+                        relatedEntityId TEXT NOT NULL,
+                        isRead INTEGER NOT NULL,
+                        timestamp INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS double_entry_ledger (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        transactionRef TEXT NOT NULL,
+                        debitAccount TEXT NOT NULL,
+                        creditAccount TEXT NOT NULL,
+                        amount REAL NOT NULL,
+                        currency TEXT NOT NULL,
+                        description TEXT NOT NULL,
+                        sourceId TEXT NOT NULL,
+                        timestamp INTEGER NOT NULL
+                    )"""
+                )
+            }
+        }
+
         fun getInstance(context: Context): AetherDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -550,7 +636,16 @@ abstract class AetherDatabase : RoomDatabase() {
                     AetherDatabase::class.java,
                     "aether_ai_empire.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                        MIGRATION_7_8,
+                        MIGRATION_8_9
+                    )
                     .build()
                     .also { INSTANCE = it }
             }

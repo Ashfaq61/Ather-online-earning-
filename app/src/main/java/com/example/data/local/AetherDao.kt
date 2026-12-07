@@ -240,6 +240,12 @@ interface AetherDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPaymentAccount(account: PaymentAccountEntity)
 
+    @Query("UPDATE payment_accounts SET isDefault = 0")
+    suspend fun clearDefaultPaymentAccounts()
+
+    @Query("UPDATE payment_accounts SET isDefault = CASE WHEN id = :id THEN 1 ELSE 0 END, updatedAt = :updatedAt")
+    suspend fun setDefaultPaymentAccount(id: String, updatedAt: Long = System.currentTimeMillis())
+
     @Query("DELETE FROM payment_accounts WHERE id = :id")
     suspend fun deletePaymentAccount(id: String)
 
@@ -460,4 +466,56 @@ interface AetherDao {
 
     @Query("DELETE FROM mm_reports WHERE id = :id")
     suspend fun deleteMoneyMatrixReport(id: String)
+
+    // --- REAL PAYMENT EMPIRE: RECONCILIATION RECORDS ---
+    @Query("SELECT * FROM reconciliation_records ORDER BY reconciledAt DESC")
+    fun observeReconciliationRecords(): Flow<List<ReconciliationRecordEntity>>
+
+    @Query("SELECT * FROM reconciliation_records ORDER BY reconciledAt DESC")
+    suspend fun getReconciliationRecordsOnce(): List<ReconciliationRecordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertReconciliationRecord(record: ReconciliationRecordEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertReconciliationRecords(records: List<ReconciliationRecordEntity>)
+
+    // --- REAL PAYMENT EMPIRE: PROVIDER CONFIGS ---
+    @Query("SELECT * FROM payment_provider_configs ORDER BY displayName ASC")
+    fun observePaymentProviderConfigs(): Flow<List<PaymentProviderConfigEntity>>
+
+    @Query("SELECT * FROM payment_provider_configs ORDER BY displayName ASC")
+    suspend fun getPaymentProviderConfigsOnce(): List<PaymentProviderConfigEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPaymentProviderConfig(config: PaymentProviderConfigEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPaymentProviderConfigs(configs: List<PaymentProviderConfigEntity>)
+
+    // --- REAL PAYMENT EMPIRE: FINANCIAL ALERTS ---
+    @Query("SELECT * FROM financial_alerts ORDER BY timestamp DESC LIMIT 150")
+    fun observeFinancialAlerts(): Flow<List<FinancialAlertEntity>>
+
+    @Query("SELECT * FROM financial_alerts ORDER BY timestamp DESC")
+    suspend fun getFinancialAlertsOnce(): List<FinancialAlertEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFinancialAlert(alert: FinancialAlertEntity)
+
+    @Query("UPDATE financial_alerts SET isRead = 1 WHERE id = :id")
+    suspend fun markFinancialAlertRead(id: String)
+
+    @Query("UPDATE financial_alerts SET isRead = 1")
+    suspend fun markAllFinancialAlertsRead()
+
+    // --- REAL PAYMENT EMPIRE: IMMUTABLE DOUBLE-ENTRY LEDGER ---
+    @Query("SELECT * FROM double_entry_ledger ORDER BY timestamp DESC LIMIT 300")
+    fun observeDoubleEntryLedger(): Flow<List<DoubleEntryLedgerEntity>>
+
+    @Query("SELECT * FROM double_entry_ledger ORDER BY timestamp DESC")
+    suspend fun getDoubleEntryLedgerOnce(): List<DoubleEntryLedgerEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDoubleEntryLedger(entry: DoubleEntryLedgerEntity)
 }

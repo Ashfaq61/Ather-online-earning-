@@ -93,6 +93,10 @@ fun AetherRootApp(
     val earningRecords by viewModel.earningRecords.collectAsStateWithLifecycle()
     val withdrawalRequests by viewModel.withdrawalRequests.collectAsStateWithLifecycle()
     val paymentReceipts by viewModel.paymentReceipts.collectAsStateWithLifecycle()
+    val reconciliationRecords by viewModel.reconciliationRecords.collectAsStateWithLifecycle()
+    val paymentProviderConfigs by viewModel.paymentProviderConfigs.collectAsStateWithLifecycle()
+    val financialAlerts by viewModel.financialAlerts.collectAsStateWithLifecycle()
+    val doubleEntryLedger by viewModel.doubleEntryLedger.collectAsStateWithLifecycle()
     val memoryEntries by viewModel.memoryEntries.collectAsStateWithLifecycle()
     val approvals by viewModel.approvals.collectAsStateWithLifecycle()
     val auditLogs by viewModel.auditLogs.collectAsStateWithLifecycle()
@@ -314,7 +318,47 @@ fun AetherRootApp(
                             onRegisterAccount = viewModel::registerMoneyMatrixAccount,
                             onRequestKycApproval = viewModel::requestKycVerificationApproval,
                             onRequestWithdrawalApproval = viewModel::requestWithdrawalApproval,
-                            onGenerateReport = viewModel::generateMoneyMatrixCeoReport
+                            onGenerateReport = viewModel::generateMoneyMatrixCeoReport,
+                            paymentAccounts = paymentAccounts,
+                            earningRecords = earningRecords,
+                            withdrawalRequests = withdrawalRequests,
+                            paymentReceipts = paymentReceipts,
+                            reconciliationRecords = reconciliationRecords,
+                            providerConfigs = paymentProviderConfigs,
+                            financialAlerts = financialAlerts,
+                            doubleEntryLedger = doubleEntryLedger,
+                            auditReport = transient.financialAuditReport,
+                            lastProviderDiagnostic = transient.lastProviderDiagnostic,
+                            csvExportPreview = transient.financialCsvExport,
+                            pdfExportPath = transient.financialPdfExportPath,
+                            onAddPaymentAccount = { p, l, num, bank, cur, holder, raast, iban, def ->
+                                viewModel.addPaymentAccount(p, l, num, bank, cur, holder, raast, iban, def)
+                            },
+                            onEditPaymentAccount = { id, l, bank, holder, raast, iban ->
+                                viewModel.editPaymentAccount(id, l, bank, holder, raast, iban)
+                            },
+                            onVerifyPaymentAccount = viewModel::verifyPaymentAccount,
+                            onDeletePaymentAccount = viewModel::deletePaymentAccount,
+                            onSetDefaultPaymentAccount = viewModel::setDefaultPaymentAccount,
+                            onRecordRealEarning = { plat, acc, task, tx, gross, fees, cur, st, ref, ev, payer, cat, agent ->
+                                viewModel.recordEarningLedgerEntry(plat, acc, task, tx, gross, fees, cur, st, ref, ev, payer, cat, agent)
+                            },
+                            onUpdateEarningStatus = viewModel::updateEarningStatus,
+                            onUploadReceipt = viewModel::uploadReceipt,
+                            onStageWithdrawal = viewModel::stageWithdrawalRequest,
+                            onUpdateWithdrawalStatus = { wId, st, txId, rRef, fReason ->
+                                viewModel.updateWithdrawalLifecycleStatus(wId, st, txId, rRef, fReason)
+                            },
+                            onExecuteWithdrawalViaProvider = viewModel::executeWithdrawalViaProvider,
+                            onRunAudit = viewModel::runFinancialAudit,
+                            onRunAutonomousSweep = viewModel::runAutonomousFinancialSweep,
+                            onSaveProviderConfig = viewModel::savePaymentProviderConfig,
+                            onRunProviderDiagnostics = viewModel::runProviderConnectionDiagnostics,
+                            onExportCsv = { viewModel.exportFinancialCsv() },
+                            onExportPdf = { filter -> viewModel.exportFinancialPdf(filter) },
+                            onMarkAlertRead = viewModel::markFinancialAlertRead,
+                            onMarkAllAlertsRead = viewModel::markAllFinancialAlertsRead,
+                            onAskFinanceAgent = { currentDestination = AetherDestination.AI_CHAT }
                         )
                         AetherDestination.AI_CHAT -> AiChatScreen(
                             messages = chatMessages,
@@ -395,10 +439,14 @@ fun AetherRootApp(
                             withdrawalRequests = withdrawalRequests,
                             paymentReceipts = paymentReceipts,
                             auditReport = transient.financialAuditReport,
-                            onAddAccount = viewModel::addPaymentAccount,
+                            onAddAccount = { p, l, n, b, c ->
+                                viewModel.addPaymentAccount(p, l, n, b, c)
+                            },
                             onVerifyAccount = viewModel::verifyPaymentAccount,
                             onDeleteAccount = viewModel::deletePaymentAccount,
-                            onRecordEarning = viewModel::recordEarningLedgerEntry,
+                            onRecordEarning = { plat, acc, task, tx, gross, fees, cur, st, ref, ev ->
+                                viewModel.recordEarningLedgerEntry(plat, acc, task, tx, gross, fees, cur, st, ref, ev)
+                            },
                             onUpdateEarningStatus = viewModel::updateEarningStatus,
                             onRequestWithdrawal = viewModel::stageWithdrawalRequest,
                             onUploadReceipt = viewModel::uploadReceipt,
@@ -406,7 +454,9 @@ fun AetherRootApp(
                             onExportCsv = viewModel::exportFinancialCsv,
                             payoneerMode = payoneerMode,
                             language = settings.languagePreference,
-                            onUpdateWithdrawalStatus = viewModel::updateWithdrawalLifecycleStatus
+                            onUpdateWithdrawalStatus = { wId, st ->
+                                viewModel.updateWithdrawalLifecycleStatus(wId, st)
+                            }
                         )
                         AetherDestination.COMPANY_MEMORY -> CompanyMemoryScreen(
                             memoryEntries = memoryEntries,

@@ -317,7 +317,7 @@ data class CycleRunEntity(
 @Entity(tableName = "payment_accounts")
 data class PaymentAccountEntity(
     @PrimaryKey val id: String,
-    val providerType: String, // PAYONEER, PAKISTAN_BANK, WISE, PAYPAL, OTHER
+    val providerType: String, // JAZZCASH, EASYPAISA, RAAST, PAKISTAN_BANK, PAYONEER, WISE, PAYPAL, OTHER
     val accountLabel: String,
     val encryptedAccountNumber: String,
     val maskedIdentifier: String,
@@ -325,6 +325,10 @@ data class PaymentAccountEntity(
     val currency: String = "USD",
     val isVerified: Boolean = false,
     val verificationNotes: String = "",
+    val isDefault: Boolean = false,
+    val accountHolderName: String = "",
+    val raastId: String = "",
+    val iban: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -348,6 +352,12 @@ data class EarningRecordEntity(
     val paymentReference: String = "",
     val receiptOrEvidence: String = "",
     val verificationStatus: String = "UNVERIFIED", // UNVERIFIED, PENDING_REVIEW, VERIFIED, MISMATCH_FLAGGED
+    val payerName: String = "",
+    val earningCategory: String = "",
+    val responsibleAgentId: String = "",
+    val settlementStatus: String = "PENDING", // PENDING, VERIFIED, SETTLED, WITHDRAWN, DISPUTED, REVERSED
+    val verificationDate: Long? = null,
+    val idempotencyKey: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -364,12 +374,17 @@ data class WithdrawalRequestEntity(
     val netAmountUsd: Double,
     val exchangeRateToPkr: Double = 278.50,
     val netAmountPkr: Double,
-    val status: String, // REQUESTED, PROCESSING, APPROVED, PAID, FAILED, REJECTED, REVERSED
+    val status: String, // REQUESTED, UNDER_REVIEW, APPROVED, PROCESSING, COMPLETED, PAID, FAILED, REJECTED, CANCELLED, REVERSED
     val requestReference: String,
     val processingTimeEst: String = "1-3 Business Days",
     val minRequirementUsd: Double = 10.0,
     val receiptRef: String = "",
     val failureReason: String = "",
+    val taxAmountUsd: Double = 0.0,
+    val idempotencyKey: String = "",
+    val approvedBy: String = "",
+    val approvalNotes: String = "",
+    val providerTransactionId: String = "",
     val requestedAt: Long = System.currentTimeMillis(),
     val confirmedAt: Long? = null,
     val updatedAt: Long = System.currentTimeMillis()
@@ -390,6 +405,65 @@ data class PaymentReceiptEntity(
     val currency: String = "USD",
     val notes: String = "",
     val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "reconciliation_records")
+data class ReconciliationRecordEntity(
+    @PrimaryKey val id: String,
+    val itemType: String, // EARNING, WITHDRAWAL, BANK_DEPOSIT, PLATFORM_STATEMENT
+    val referenceId: String,
+    val platformOrProvider: String,
+    val externalReference: String,
+    val reportedAmount: Double,
+    val actualReceivedAmount: Double,
+    val discrepancyAmount: Double,
+    val currency: String = "USD",
+    val reconciliationStatus: String, // MATCHED, PARTIALLY_MATCHED, MISSING, DUPLICATE, DISPUTED, REQUIRES_REVIEW, SETTLED
+    val discrepancyReason: String = "",
+    val evidenceRef: String = "",
+    val auditedByAgent: String = "mm_agent_profit_intelligence",
+    val reconciledAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "payment_provider_configs")
+data class PaymentProviderConfigEntity(
+    @PrimaryKey val providerKey: String, // JAZZCASH, EASYPAISA, RAAST, PAYONEER, PAKISTAN_BANK
+    val displayName: String,
+    val isEnabled: Boolean = false,
+    val isSandboxMode: Boolean = true,
+    val merchantIdOrEmail: String = "",
+    val apiKeyOrPasswordAlias: String = "",
+    val webhookSecretAlias: String = "",
+    val endpointUrl: String = "",
+    val connectionStatus: String = "UNCONFIGURED", // UNCONFIGURED, CONFIG_SAVED, SANDBOX_READY, LIVE_VERIFIED, ERROR
+    val onboardingRequirements: String = "",
+    val lastDiagnosticsNote: String = "",
+    val lastTestedAt: Long = 0L
+)
+
+@Entity(tableName = "financial_alerts")
+data class FinancialAlertEntity(
+    @PrimaryKey val id: String,
+    val alertType: String, // NEW_PAYMENT_DETECTED, PAYMENT_VERIFIED, PAYMENT_SETTLED, PAYMENT_MISSING, DISCREPANCY_FLAGGED, WITHDRAWAL_REQUESTED, WITHDRAWAL_APPROVED, WITHDRAWAL_PROCESSING, WITHDRAWAL_COMPLETED, WITHDRAWAL_FAILED, SUSPICIOUS_ACTIVITY, PROVIDER_ERROR
+    val title: String,
+    val message: String,
+    val severity: String, // INFO, SUCCESS, WARNING, CRITICAL
+    val relatedEntityId: String = "",
+    val isRead: Boolean = false,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "double_entry_ledger")
+data class DoubleEntryLedgerEntity(
+    @PrimaryKey val id: String,
+    val transactionRef: String,
+    val debitAccount: String, // ASSETS:WITHDRAWABLE_CASH, ASSETS:RESERVED_WITHDRAWALS, EXPENSES:PLATFORM_FEES
+    val creditAccount: String, // REVENUE:ADS_WATCHING, LIABILITIES:PAYOUT_PAYABLE
+    val amount: Double,
+    val currency: String = "USD",
+    val description: String,
+    val sourceId: String,
+    val timestamp: Long = System.currentTimeMillis()
 )
 
 // --- AUTONOMOUS CEO, SELF-HEALING, RESEARCH & GITHUB CI/CD ENTITIES (DB v5) ---

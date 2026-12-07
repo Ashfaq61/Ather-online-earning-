@@ -18,6 +18,7 @@ import {
 import { PaperclipClient } from "./paperclip/PaperclipClient.js";
 import { PaperclipBridgeService } from "./paperclip/PaperclipBridgeService.js";
 import { PaperclipAdapterType, PaperclipIssue } from "./paperclip/types.js";
+import { PaymentEmpireService } from "./finance/PaymentEmpireService.js";
 
 dotenv.config();
 
@@ -39,6 +40,7 @@ const paperclipClient = new PaperclipClient(
   process.env.PAPERCLIP_API_TOKEN || ""
 );
 const paperclipBridge = new PaperclipBridgeService(pool, paperclipClient);
+const paymentEmpire = new PaymentEmpireService(pool);
 
 const startedAt = Date.now();
 let workerActive = false;
@@ -308,6 +310,73 @@ app.post("/api/sandbox/run", requireAuth, async (req, res) => {
   } finally {
     await fs.rm(sandboxDir, { recursive: true, force: true });
   }
+});
+
+// --- REAL PAYMENT EMPIRE ADAPTERS, DIAGNOSTICS & WEBHOOK VERIFICATION ---
+
+app.get("/api/finance/providers", requireAuth, (req, res) => {
+  const sandboxMode = req.query.sandbox !== "false";
+  const providers = ["JAZZCASH", "EASYPAISA", "RAAST", "PAYONEER", "PAKISTAN_BANK"].map((p) =>
+    paymentEmpire.getProviderDiagnostics(p, sandboxMode)
+  );
+  res.json({ sandboxMode, providers });
+});
+
+app.post("/api/finance/providers/:provider/diagnostics", requireAuth, (req, res) => {
+  const sandboxMode = Boolean(req.body?.sandboxMode ?? true);
+  const diag = paymentEmpire.getProviderDiagnostics(String(req.params.provider), sandboxMode);
+  res.json(diag);
+});
+
+app.post("/api/finance/providers/:provider/payout", requireAuth, async (req, res) => {
+  if (emergencyStopActive) {
+    res.status(423).json({ error: "Emergency stop is active. Financial payouts are frozen." });
+    return;
+  }
+  const withdrawalId = String(req.body?.withdrawalId || "");
+  const idempotencyKey = String(
+    req.header("idempotency-key") || req.body?.idempotencyKey || ""
+  );
+  const amountUsd = Number(req.body?.amountUsd || 0);
+  const amountPkr = Number(req.body?.amountPkr || 0);
+  const maskedDestination = String(req.body?.maskedDestination || "");
+  const sandboxMode = Boolean(req.body?.sandboxMode ?? true);
+
+  const result = await paymentEmpire.executeWithdrawalPayout(String(req.params.provider), {
+    withdrawalId,
+    idempotencyKey,
+    amountUsd,
+    amountPkr,
+    maskedDestination,
+    sandboxMode,
+  });
+  res.status(result.status === "FAILED" ? 400 : 200).json(result);
+});
+
+app.post("/api/finance/webhooks/:provider", async (req, res) => {
+  const provider = String(req.params.provider || "");
+  const sig = String(
+    req.header("x-webhook-signature") || req.header("x-signature") || ""
+  );
+  const rawBody = JSON.stringify(req.body || {});
+  const verification = paymentEmpire.verifyWebhookSignature(provider, rawBody, sig);
+  if (!verification.verified) {
+    res.status(401).json({ verified: false, error: verification.reason });
+    return;
+  }
+  if (pool) {
+    await pool.query(
+      `INSERT INTO audit_logs (id, actor, action, target, policy_result, details)
+       VALUES ($1, $2, 'PAYMENT_WEBHOOK_VERIFIED', $3, 'ALLOWED', $4)`,
+      [
+        crypto.randomUUID(),
+        `Webhook:${provider.toUpperCase()}`,
+        String(req.body?.transactionId || req.body?.withdrawalId || "webhook"),
+        `Signature verified (${verification.reason})`,
+      ]
+    );
+  }
+  res.json({ verified: true, provider: provider.toUpperCase(), reason: verification.reason });
 });
 
 app.post("/api/emergency-stop", requireAuth, async (req, res) => {
