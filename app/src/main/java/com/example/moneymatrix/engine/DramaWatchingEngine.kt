@@ -198,13 +198,25 @@ class DramaWatchingEngine(
     /**
      * Confirms reward credit when verified by platform statement or receipt.
      */
-    suspend fun confirmRewardCredit(taskId: String): MoneyMatrixDramaTaskEntity? {
+    suspend fun confirmRewardCredit(
+        taskId: String,
+        receiptReference: String
+    ): MoneyMatrixDramaTaskEntity? {
         val task = dao.getDramaTaskByIdOnce(taskId) ?: return null
-        if (task.status != "WATCHED_AWAITING_CREDIT") {
+        val evidenceReference = receiptReference.trim()
+        if (task.status != "WATCHED_AWAITING_CREDIT" ||
+            evidenceReference.isBlank() ||
+            evidenceReference.length > 240
+        ) {
             return null
         }
+
+        // This method is an explicit human-confirmed receipt action, not an automatic
+        // inference from watch completion. Keep the supplied receipt/reference in the
+        // existing evidence field so the user can audit why the task was credited.
         val credited = task.copy(
             status = "CREDITED",
+            payoutEvidenceNote = "User-confirmed platform receipt/reference: $evidenceReference",
             updatedAt = System.currentTimeMillis()
         )
         dao.upsertDramaTask(credited)
@@ -215,8 +227,8 @@ class DramaWatchingEngine(
                 actor = "DramaWatchingAgent",
                 action = "DRAMA_REWARD_CREDITED",
                 target = task.dramaTitle,
-                policyResult = "ALLOWED",
-                details = "Credited ${credited.rewardAmount} ${credited.rewardCurrency} from ${credited.platformName}."
+                policyResult = "USER_CONFIRMED",
+                details = "User confirmed receipt/reference '$evidenceReference' for ${credited.rewardAmount} ${credited.rewardCurrency} from ${credited.platformName}."
             )
         )
         return credited
