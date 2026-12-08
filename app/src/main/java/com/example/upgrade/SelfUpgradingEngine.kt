@@ -60,7 +60,7 @@ object SelfUpgradingEngine {
     const val EXPECTED_APPLICATION_ID = "com.aistudio.aetherai.qxrmvk"
     const val EXPECTED_SIGNING_SHA1 = "27:AF:74:06:C4:4C:A5:22:A7:C1:FB:7C:C2:DD:B7:CD:B0:93:2F:50"
     const val EXPECTED_SIGNING_SHA256 = "CC:BE:2B:FA:33:4C:48:F0:EC:64:C0:11:0C:96:3E:A7:3A:73:D4:79:DA:10:24:32:DC:F4:A5:60:93:E2:B4:63"
-    const val KEYSTORE_ALIAS = "aura"
+    const val KEYSTORE_ALIAS = "managed securely by CI"
 
     fun verifySigningIdentity(sha1: String, sha256: String): Boolean {
         val sha1Match = sha1.trim().equals(EXPECTED_SIGNING_SHA1, ignoreCase = true)
@@ -300,8 +300,8 @@ object SelfUpgradingEngine {
     }
 
     fun getUpdateStatusReport(language: CeoLanguage = CeoLanguage.URDU): String = when (language) {
-        CeoLanguage.URDU -> "Self-Upgrading Engine فعال ہے۔ Package ID: $EXPECTED_APPLICATION_ID | Permanent Alias: $KEYSTORE_ALIAS | SHA-1 اور SHA-256 لاک ہیں۔"
-        CeoLanguage.ROMAN_URDU -> "Self-Upgrading Engine active. Package ID: $EXPECTED_APPLICATION_ID. Permanent Keystore Alias: $KEYSTORE_ALIAS. SHA-1 aur SHA-256 locked hain."
+        CeoLanguage.URDU -> "Self-Upgrading Engine فعال ہے۔ Package ID: $EXPECTED_APPLICATION_ID | Keystore alias: $KEYSTORE_ALIAS | SHA-1 اور SHA-256 لاک ہیں۔"
+        CeoLanguage.ROMAN_URDU -> "Self-Upgrading Engine active. Package ID: $EXPECTED_APPLICATION_ID. Keystore alias: $KEYSTORE_ALIAS. SHA-1 aur SHA-256 locked hain."
         CeoLanguage.ENGLISH -> "Self-Upgrading Engine active. Package ID: $EXPECTED_APPLICATION_ID. Permanent Keystore Alias: $KEYSTORE_ALIAS. SHA-1 and SHA-256 identities locked."
     }
 
