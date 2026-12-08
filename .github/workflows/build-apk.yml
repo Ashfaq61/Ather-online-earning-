@@ -308,7 +308,7 @@ jobs:
           export DEBUG_INFO_PATH RELEASE_INFO_PATH
           python3 - <<'PY'
           import json, os
-          perm_sha1 = "6F65A25DD577B06DFC9E03342E620E6FD1AA9E27"
+          perm_sha1 = "27AF7406C44CA522A7C1FB7CC2DDB7CDB0932F50"
           data = {
               "applicationId": os.environ["APK_APP_ID"],
               "buildType": "debug",
@@ -319,7 +319,7 @@ jobs:
               "sha256": os.environ["ACT_SHA256"],
               "sha1Colon": os.environ["ACT_SHA1_COLON"],
               "sha256Colon": os.environ["ACT_SHA256_COLON"],
-              "isPermanentReleaseIdentity": os.environ["ACT_SHA1"] == perm_sha1,
+              "isPermanentReleaseIdentity": os.environ["ACT_SHA1"] == perm_sha1 and os.environ["ACT_SHA256"] == "CCBE2BFA334C48F0EC64C0110C963EA73A73D479DA102432DCF4A56093E2B463",
               "buildResult": "DEBUG_VERIFIED_SUCCESS",
               "verified": True,
               "workflowName": os.environ["WORKFLOW_NAME"],
