@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateProductInput, validateMarketingDraft } from "../dist/business/BusinessOperations.js";
+import { validateProductInput, validateMarketingDraft } from "../src/business/BusinessOperations.ts";
 
 test("product drafts require useful descriptions, safe checkout URLs and bounded prices", () => {
   assert.equal(validateProductInput({title:"Starter pack",description:"A".repeat(40),priceCents:700,currency:"USD",checkoutUrl:"https://gumroad.com/l/test"}).ok,true);
