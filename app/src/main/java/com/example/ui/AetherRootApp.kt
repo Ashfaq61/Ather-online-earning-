@@ -478,6 +478,10 @@ fun AetherRootApp(
                         AetherDestination.AUTONOMOUS_TASKS -> AutonomousTasksScreen(
                             tasks = tasks,
                             isBusy = transient.isBusy,
+                            cloudTasks = transient.cloudTasks,
+                            cloudTasksLoading = transient.cloudTasksLoading,
+                            cloudTasksError = transient.cloudTasksError,
+                            onRefreshCloudTasks = viewModel::refreshCloudTasks,
                             onExecuteTask = viewModel::executeTask,
                             onRecoverTask = viewModel::recoverTask,
                             onCreateTask = viewModel::createManualTask
