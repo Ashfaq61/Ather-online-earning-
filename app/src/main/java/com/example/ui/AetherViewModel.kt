@@ -769,6 +769,7 @@ class AetherViewModel constructor(
 
     private companion object {
         const val DEFAULT_AUTONOMOUS_REPOSITORY = "Ashfaq61/Ather-online-earning-"
+        const val CLOUD_ADMIN_TOKEN_ALIAS = "aether_cloud_admin_token"
     }
 
     fun sendChatMessage(prompt: String) {
@@ -2002,9 +2003,6 @@ class AetherViewModel constructor(
         }
     }
 
-    private companion object {
-        const val CLOUD_ADMIN_TOKEN_ALIAS = "aether_cloud_admin_token"
-    }
 
     fun saveCloudBackendUrl(url: String) {
         viewModelScope.launch {
