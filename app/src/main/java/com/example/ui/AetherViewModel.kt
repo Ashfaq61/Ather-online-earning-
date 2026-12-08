@@ -41,6 +41,7 @@ import com.example.data.local.TaskEntity
 import com.example.data.local.ToolRegistryEntity
 import com.example.data.local.TraceSpanEntity
 import com.example.data.network.CloudStatusResponse
+import com.example.data.network.CloudTaskDto
 import com.example.data.network.DiscoveredRepository
 import com.example.data.preferences.AetherSettings
 import com.example.orchestrator.ConsultationSessionResult
@@ -73,6 +74,9 @@ data class AetherUiTransientState(
     val discoveredRepos: List<DiscoveredRepository> = emptyList(),
     val isResearchLoading: Boolean = false,
     val researchError: String? = null,
+    val cloudTasks: List<CloudTaskDto> = emptyList(),
+    val cloudTasksLoading: Boolean = false,
+    val cloudTasksError: String? = null,
     val cloudStatus: CloudStatusResponse = CloudStatusResponse(
         reachable = false,
         serviceName = "Not Configured",
@@ -2000,6 +2004,7 @@ class AetherViewModel constructor(
                 onSuccess = { "Cloud test task accepted: ${it.take(180)}" },
                 onFailure = { "Cloud test task failed: ${it.message ?: "unknown error"}" }
             )) }
+            if (result.isSuccess) refreshCloudTasks()
         }
     }
 
@@ -2008,6 +2013,20 @@ class AetherViewModel constructor(
         viewModelScope.launch {
             settingsStore.updateCloudBackendUrl(url)
             checkCloudBackend()
+        }
+    }
+
+    fun refreshCloudTasks() {
+        viewModelScope.launch {
+            _transient.update { it.copy(cloudTasksLoading = true, cloudTasksError = null) }
+            val token = vault.getSecret(CLOUD_ADMIN_TOKEN_ALIAS).orEmpty()
+            val result = cloudClient.fetchCloudTasks(settings.value.cloudBackendUrl, token)
+            _transient.update { current ->
+                result.fold(
+                    onSuccess = { current.copy(cloudTasks = it, cloudTasksLoading = false, cloudTasksError = null) },
+                    onFailure = { current.copy(cloudTasksLoading = false, cloudTasksError = it.message ?: "Cloud task refresh failed") }
+                )
+            }
         }
     }
 
