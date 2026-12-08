@@ -698,11 +698,11 @@ private fun MoneyMatrixOverviewSection(
     countryEngine: GlobalCountryEngine
 ) {
     val latestReport = reports.firstOrNull()
-    val totalGrossUsd = latestReport?.totalGrossUsd ?: 42.50
-    val totalNetUsd = latestReport?.totalNetUsd ?: 39.80
+    val totalGrossUsd = latestReport?.totalGrossUsd ?: 0.0
+    val totalNetUsd = latestReport?.totalNetUsd ?: 0.0
     val totalNetPkr = countryEngine.convertToPkr(totalNetUsd, "USD")
-    val totalHours = latestReport?.hoursSpent ?: 2.4
-    val hourlyUsd = latestReport?.hourlyAverageUsd ?: (totalNetUsd / totalHours)
+    val totalHours = latestReport?.hoursSpent ?: 0.0
+    val hourlyUsd = latestReport?.hourlyAverageUsd ?: if (totalHours > 0.0) totalNetUsd / totalHours else 0.0
     val hourlyPkr = countryEngine.convertToPkr(hourlyUsd, "USD")
 
     LazyColumn(
@@ -732,7 +732,7 @@ private fun MoneyMatrixOverviewSection(
                     }
                     HorizontalDivider(Modifier.padding(vertical = 12.dp), color = BorderGlow)
                     Text(
-                        text = latestReport?.executiveSummary ?: "All 15 departments operational. Zero VPN policy enforced. Real payout corridors verified.",
+                        text = latestReport?.executiveSummary ?: "No verified earning records yet. Earnings and payout totals will appear only after real platform work is completed and verified.",
                         color = TextPrimary,
                         fontSize = 12.sp,
                         lineHeight = 18.sp
