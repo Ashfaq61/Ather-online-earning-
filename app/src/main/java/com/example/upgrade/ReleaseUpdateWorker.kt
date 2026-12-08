@@ -12,6 +12,7 @@ import androidx.work.WorkerParameters
 import com.example.AetherApplication
 import com.example.data.local.ApprovalRequestEntity
 import com.example.finance.FinancialNotificationHelper
+import com.example.github.GitHubAutonomousClient
 import com.example.github.GitHubCallStatus
 import com.example.data.preferences.AppSettingsDataStore
 import com.example.data.local.AetherDatabase
