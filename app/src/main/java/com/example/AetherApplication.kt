@@ -141,6 +141,7 @@ class AetherApplication : Application() {
                 com.example.moneymatrix.worker.MoneyMatrixSyncWorker.schedule(this@AetherApplication)
                 com.example.automation.android.AetherSyncWorker.schedule(this@AetherApplication)
                 com.example.research.DailyResearchWorker.schedule(this@AetherApplication)
+                com.example.upgrade.ReleaseUpdateWorker.schedule(this@AetherApplication)
                 val cur = settingsStore.settingsFlow.first()
                 paperclipCoordinator.hydrateFromDaoAgents(
                     budgetMonthlyCents = cur.paperclipBudgetMonthlyCents,
