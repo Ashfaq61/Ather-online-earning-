@@ -108,6 +108,24 @@ fun BrowserAutomationScreen(
                         }
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                Text("Freelance Marketplace Workbench — same embedded browser, no marketplace API keys", style = MaterialTheme.typography.titleSmall, color = ElectricCyan)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { onAddTab("Upwork — Find Work", "https://www.upwork.com/nx/find-work/") },
+                        modifier = Modifier.testTag("open_upwork_workbench")
+                    ) { Text("Open Upwork Jobs") }
+                    OutlinedButton(
+                        onClick = { onAddTab("Fiverr — Seller Home", "https://www.fiverr.com/") },
+                        modifier = Modifier.testTag("open_fiverr_workbench")
+                    ) { Text("Open Fiverr Seller") }
+                }
+                Text(
+                    "AETHER can research jobs, inspect requirements, draft tailored proposals, prepare gigs and routine buyer replies here. Sign in and complete OTP/CAPTCHA yourself. Proposal submission needs your explicit authorization; contracts, refunds, payouts and security changes always need your approval.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
