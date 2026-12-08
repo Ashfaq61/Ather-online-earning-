@@ -13,6 +13,7 @@ import com.example.AetherApplication
 import com.example.data.local.AetherDatabase
 import com.example.data.preferences.AppSettingsDataStore
 import com.example.finance.FinancialNotificationHelper
+import com.example.github.GitHubAutonomousClient
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
@@ -37,8 +38,12 @@ class DailyResearchWorker(
         return try {
             val engine = app?.marketResearchEngine
                 ?: MarketResearchEngine(dao, com.example.data.network.OpenSourceResearchClient())
+            // Reuse the GitHub PAT only from the encrypted Android Keystore vault.
+            // If it is not configured, public unauthenticated discovery still runs.
+            val githubToken = app?.vault?.getSecret(GitHubAutonomousClient.GITHUB_PAT_ALIAS)
             val opportunities = engine.researchAllCoreDomains(
-                pakistanFocus = settings.pakistanFocusEnabled
+                pakistanFocus = settings.pakistanFocusEnabled,
+                githubToken = githubToken
             )
             val evidenceCount = opportunities.count { it.epistemicTag == "VERIFIED_FACT" }
             val unknownCount = opportunities.count { it.epistemicTag == "UNKNOWN" }
@@ -48,7 +53,7 @@ class DailyResearchWorker(
                 context = applicationContext,
                 alertType = "DAILY_OPEN_SOURCE_RESEARCH",
                 title = "AETHER daily research completed",
-                message = "GitHub/Hugging Face scan completed: ${opportunities.size} domain reports, $evidenceCount with live evidence, $unknownCount needing verification. Candidates are saved for review; no code was auto-installed.",
+                message = "Daily scan completed: ${opportunities.size} research reports (including freelance marketplace API/MCP options), $evidenceCount with live evidence, $unknownCount needing verification. Encrypted GitHub token used if configured. Candidates saved for review; no code was auto-installed.",
                 severity = if (unknownCount > 0) "INFO" else "INFO"
             )
             Result.success()
