@@ -103,12 +103,25 @@ fun BrowserAutomationScreen(
                         )
                     }
                     item {
-                        OutlinedButton(onClick = { onAddTab("GitHub", "https://github.com/trending") }) {
+                        OutlinedButton(onClick = { onAddTab("GitHub", "https://github.com/Ashfaq61") }) {
                             Text("+ Tab")
                         }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+                Text("GitHub Account & Repository — same embedded browser", style = MaterialTheme.typography.titleSmall, color = ElectricCyan)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { onAddTab("GitHub Account", "https://github.com/Ashfaq61") },
+                        modifier = Modifier.testTag("open_github_account")
+                    ) { Text("Open GitHub Account") }
+                    OutlinedButton(
+                        onClick = { onAddTab("AETHER Repository", "https://github.com/Ashfaq61/Ather-online-earning-") },
+                        modifier = Modifier.testTag("open_aether_github_repo")
+                    ) { Text("Open AETHER Repo") }
+                }
+                Spacer(Modifier.height(6.dp))
                 Text("Freelance Marketplace Workbench — same embedded browser, no marketplace API keys", style = MaterialTheme.typography.titleSmall, color = ElectricCyan)
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
