@@ -1135,8 +1135,8 @@ class AetherUnitTests {
     }
 
     @Test
-    fun `market research engine covers 15 domains and populates 12 verified opportunity fields`() = runTest(testDispatcher) {
-        assertEquals(15, ResearchDomain.entries.size)
+    fun `market research engine covers 16 domains and populates 12 verified opportunity fields`() = runTest(testDispatcher) {
+        assertEquals(16, ResearchDomain.entries.size)
         val dao = InMemoryAetherDao()
         CompanyBootstrapSeeder.seedOrMigrate(dao)
         val mockClient = OkHttpClient.Builder()
@@ -2484,11 +2484,11 @@ class AetherUnitTests {
                         )
                         path.endsWith("/actions/runs/700/artifacts") -> buildJsonResponse(
                             req, 200,
-                            """{"artifacts":[{"id":1,"name":"aether-ai-debug-apk","archive_download_url":"https://api.github.com/artifacts/700.zip","expired":false}]}"""
+                            """{"artifacts":[{"id":1,"name":"aether-ai-release-info","archive_download_url":"https://api.github.com/artifacts/700.zip","expired":false}]}"""
                         )
                         path.endsWith("/actions/runs/702/artifacts") -> buildJsonResponse(
                             req, 200,
-                            """{"artifacts":[{"id":2,"name":"aether-ai-debug-apk","archive_download_url":"https://api.github.com/artifacts/702.zip","expired":false}]}"""
+                            """{"artifacts":[{"id":2,"name":"aether-ai-release-info","archive_download_url":"https://api.github.com/artifacts/702.zip","expired":false}]}"""
                         )
                         path.endsWith("/artifacts/700.zip") -> Response.Builder()
                             .request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
