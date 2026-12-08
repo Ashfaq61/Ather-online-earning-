@@ -261,11 +261,11 @@ class GlobalEarningDiscoveryEngine(
                 acceptsPakistan = acceptsPk,
                 discoveryDate = now,
                 verificationDate = now,
-                confidenceLevel = PlatformVerificationEngine.CONF_VERIFIED_OFFICIAL,
-                eligibilityEvidence = "Official ToS & country directory reviewed. Supported rails: ${payMethods.joinToString(", ")}.",
+                confidenceLevel = PlatformVerificationEngine.CONF_UNVERIFIED,
+                eligibilityEvidence = "Candidate platform only. Country eligibility, current task availability, terms, and payout rails require live official verification before use.",
                 assignedAgentRoleId = agent,
                 workMode = workMode,
-                expectedRevenueUsd = estRev,
+                expectedRevenueUsd = 0.0, // No projected income is treated as verified earning.
                 actualRevenueUsd = 0.0,
                 platformFeePercent = feePct,
                 estimatedHours = hours,
@@ -288,7 +288,7 @@ class GlobalEarningDiscoveryEngine(
                 selectedCountryCode = selectedCountry,
                 isGenuineEntity = true,
                 acceptsSelectedCountry = selectedCountry == "GLOBAL" || selectedCountry in countries || (selectedCountry == "PK" && acceptsPk),
-                registrationOpen = true,
+                registrationOpen = false,
                 availableWork = availableWork,
                 requiredSkills = skills,
                 actualPaymentMethods = payMethods,
@@ -303,8 +303,8 @@ class GlobalEarningDiscoveryEngine(
                 supportedCountries = countries,
                 supportedCurrencies = currencies,
                 taxDocumentation = taxDocs,
-                hasVerifiedOfficialUrl = true,
-                hasOfficialDocsAndTos = true
+                hasVerifiedOfficialUrl = false,
+                hasOfficialDocsAndTos = false
             )
             return opp to check
         }
@@ -313,8 +313,8 @@ class GlobalEarningDiscoveryEngine(
             mk(
                 "opp_outlier_ai", "AI Response Ranking, Urdu & STEM Evaluation",
                 "Outlier AI (Scale)", "https://outlier.ai", "AI_CONTRIBUTOR",
-                "A_AI_ANNOTATION", "Urdu annotation,STEM annotation,AI model evaluation", "PK",
-                listOf("PK", "US", "UK", "CA", "AU", "EU", "ASIA", "AF"), true,
+                "A_AI_ANNOTATION", "Urdu annotation,STEM annotation,AI model evaluation", "OTHER",
+                listOf("US", "UK", "CA", "AU", "EU"), false,
                 "mm_agent_ai_services", "MANUAL_WORKFLOW",
                 "RLHF ranking, Urdu linguistics, math/code STEM grading, authorized red-teaming",
                 "English/Urdu fluency, Python/STEM reasoning",
