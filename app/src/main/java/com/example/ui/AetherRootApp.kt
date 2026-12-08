@@ -478,6 +478,10 @@ fun AetherRootApp(
                         AetherDestination.AUTONOMOUS_TASKS -> AutonomousTasksScreen(
                             tasks = tasks,
                             isBusy = transient.isBusy,
+                            cloudTasks = transient.cloudTasks,
+                            cloudTasksLoading = transient.cloudTasksLoading,
+                            cloudTasksError = transient.cloudTasksError,
+                            onRefreshCloudTasks = viewModel::refreshCloudTasks,
                             onExecuteTask = viewModel::executeTask,
                             onRecoverTask = viewModel::recoverTask,
                             onCreateTask = viewModel::createManualTask
@@ -604,6 +608,9 @@ fun AetherRootApp(
                             paperclipStatus = transient.paperclipStatus,
                             getMaskedKey = viewModel::getMaskedKeyPreview,
                             getMaskedPaperclipToken = viewModel::getPaperclipTokenPreview,
+                            getMaskedCloudAdminToken = viewModel::getCloudAdminTokenPreview,
+                            onSaveCloudAdminToken = viewModel::saveCloudAdminToken,
+                            onCreateCloudTestObjective = viewModel::createCloudTestObjective,
                             analyzeOllamaUrl = viewModel::analyzeOllamaUrl,
                             onSaveSlot = viewModel::saveApiSlot,
                             onDeleteSlot = viewModel::deleteApiSlot,

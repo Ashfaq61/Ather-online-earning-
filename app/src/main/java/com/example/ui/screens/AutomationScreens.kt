@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -139,6 +140,36 @@ fun BrowserAutomationScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
+                Spacer(Modifier.height(12.dp))
+                Text("Social Media Accounts — X and LinkedIn excluded", style = MaterialTheme.typography.titleSmall, color = ElectricCyan)
+                Spacer(Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        OutlinedButton(onClick = { onAddTab("Facebook Account", "https://www.facebook.com/") }, modifier = Modifier.testTag("open_facebook_login")) {
+                            Text("Facebook")
+                        }
+                    }
+                    item {
+                        OutlinedButton(onClick = { onAddTab("Instagram Account", "https://www.instagram.com/") }, modifier = Modifier.testTag("open_instagram_login")) {
+                            Text("Instagram")
+                        }
+                    }
+                    item {
+                        OutlinedButton(onClick = { onAddTab("TikTok Account", "https://www.tiktok.com/login") }, modifier = Modifier.testTag("open_tiktok_login")) {
+                            Text("TikTok")
+                        }
+                    }
+                    item {
+                        OutlinedButton(onClick = { onAddTab("YouTube Studio", "https://studio.youtube.com/") }, modifier = Modifier.testTag("open_youtube_login")) {
+                            Text("YouTube")
+                        }
+                    }
+                }
+                Text(
+                    "Sign in on each platform yourself. Session cookies are retained by the embedded browser where the platform permits it. Google may require its official sign-in flow instead of embedded WebView; OTP/CAPTCHA and security checks remain yours.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
@@ -175,10 +206,13 @@ fun BrowserAutomationScreen(
                         WebView(ctx).apply {
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
+                            CookieManager.getInstance().setAcceptCookie(true)
+                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                             webViewClient = object : WebViewClient() {
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     super.onPageFinished(view, url)
                                     if (view != null) {
+                                        CookieManager.getInstance().flush()
                                         BrowserAgentController.inspectDom(view) { snap ->
                                             snapshot = snap
                                             verificationBanner = "Verified page load: ${snap.title} (${snap.interactiveElements.size} interactive nodes)"

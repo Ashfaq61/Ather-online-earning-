@@ -569,6 +569,34 @@ app.post("/api/ceo/objectives", requireAuth, async (req, res) => {
   res.status(201).json({ taskId, status: "QUEUED", databasePersisted: Boolean(pool) });
 });
 
+// Authenticated cloud queue view used by the Android Tasks screen.
+app.get("/api/ceo/objectives", requireAuth, async (req, res) => {
+  if (!pool) {
+    res.status(503).json({ error: "Task database is unavailable." });
+    return;
+  }
+  const requestedLimit = Number.parseInt(String(req.query.limit || "50"), 10);
+  const limit = Number.isFinite(requestedLimit) ? Math.max(1, Math.min(requestedLimit, 100)) : 50;
+  const taskId = String(req.query.taskId || "").trim();
+  try {
+    const result = taskId
+      ? await pool.query(
+          `SELECT id, title, description, department, status, priority, verification_evidence, error_message, created_at, updated_at
+           FROM tasks WHERE id = $1::uuid LIMIT 1`,
+          [taskId]
+        )
+      : await pool.query(
+          `SELECT id, title, description, department, status, priority, verification_evidence, error_message, created_at, updated_at
+           FROM tasks ORDER BY created_at DESC LIMIT $1`,
+          [limit]
+        );
+    res.json({ tasks: result.rows, count: result.rowCount ?? result.rows.length });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unable to read cloud tasks.";
+    res.status(400).json({ error: message });
+  }
+});
+
 app.post("/api/browser/inspect", requireAuth, async (req, res) => {
   const targetUrl = String(req.body?.url || "");
   let parsed: URL;
@@ -627,7 +655,7 @@ async function processOneQueuedTask() {
   const scan = scanPromptInjection(taskText);
   const compliance = evaluateCompliance(taskText);
   if (!scan.safe || !compliance.allowed) {
-    await pool.query("UPDATE tasks SET status = 'PAUSED', updated_at = NOW() WHERE id = $1", [task.id]);
+    await pool.query("UPDATE tasks SET status = 'PAUSED', error_message = $2, updated_at = NOW() WHERE id = $1", [task.id, !compliance.allowed ? compliance.reason : "Prompt-injection risk detected"]);
     await pool.query(
       "INSERT INTO audit_logs (id, actor, action, target, policy_result, details) VALUES ($1, 'CloudWorker', 'TASK_BLOCKED_POLICY', $2, 'DENIED', $3)",
       [crypto.randomUUID(), String(task.id), !compliance.allowed ? compliance.reason : "Prompt-injection risk detected"]
@@ -664,11 +692,11 @@ async function processOneQueuedTask() {
       "INSERT INTO audit_logs (id, actor, action, target, policy_result, details) VALUES ($1, 'CloudWorker', 'TASK_RESULT', $2, 'ALLOWED', $3)",
       [crypto.randomUUID(), String(task.id), redactSecrets(result).slice(0, 12000)]
     );
-    await pool.query("UPDATE tasks SET status = 'DONE', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'", [task.id]);
+    await pool.query("UPDATE tasks SET status = 'DONE', verification_evidence = $2, error_message = '', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'", [task.id, redactSecrets(result).slice(0, 12000)]);
     return { processed: true, taskId: task.id, status: "DONE" };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown worker error";
-    await pool.query("UPDATE tasks SET status = 'FAILED', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'", [task.id]);
+    await pool.query("UPDATE tasks SET status = 'FAILED', error_message = $2, updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'", [task.id, redactSecrets(message).slice(0, 500)]);
     await pool.query(
       "INSERT INTO audit_logs (id, actor, action, target, policy_result, details) VALUES ($1, 'CloudWorker', 'TASK_FAILED', $2, 'DENIED', $3)",
       [crypto.randomUUID(), String(task.id), redactSecrets(message).slice(0, 500)]

@@ -29,6 +29,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +44,7 @@ import com.example.data.local.AgentMessageEntity
 import com.example.data.local.PlatformEntity
 import com.example.data.local.ResearchCitationEntity
 import com.example.data.local.TaskEntity
+import com.example.data.network.CloudTaskDto
 import com.example.paperclip.PaperclipAdapterType
 import com.example.paperclip.PaperclipOverview
 import com.example.protocol.McpToolDescriptor
@@ -471,11 +473,16 @@ fun EarningPlatformsScreen(
 fun AutonomousTasksScreen(
     tasks: List<TaskEntity>,
     isBusy: Boolean,
+    cloudTasks: List<CloudTaskDto>,
+    cloudTasksLoading: Boolean,
+    cloudTasksError: String?,
+    onRefreshCloudTasks: () -> Unit,
     onExecuteTask: (TaskEntity) -> Unit,
     onRecoverTask: (TaskEntity) -> Unit,
     onCreateTask: (String, String, String, Boolean) -> Unit
 ) {
     var showCreate by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { onRefreshCloudTasks() }
 
     Scaffold(
         containerColor = ObsidianBlack,
@@ -505,6 +512,41 @@ fun AutonomousTasksScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
+                }
+            }
+            item {
+                AetherPanelCard(borderColor = ElectricCyan) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("Railway Cloud Tasks", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                        OutlinedButton(onClick = onRefreshCloudTasks, enabled = !cloudTasksLoading, modifier = Modifier.testTag("refresh_cloud_tasks")) {
+                            Icon(Icons.Filled.Refresh, contentDescription = null)
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (cloudTasksLoading) "Loading…" else "Refresh")
+                        }
+                    }
+                    Text("Tasks submitted to the Railway backend and their live server status.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    if (cloudTasksError != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Text("Cloud task error: $cloudTasksError", style = MaterialTheme.typography.bodySmall, color = AmberWarning)
+                    }
+                    if (cloudTasks.isEmpty() && !cloudTasksLoading && cloudTasksError == null) {
+                        Spacer(Modifier.height(6.dp))
+                        Text("No cloud tasks returned. Configure the backend URL and Cloud Admin Token, then refresh.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    }
+                    cloudTasks.forEach { cloudTask ->
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(cloudTask.title, style = MaterialTheme.typography.titleSmall)
+                                Text("${cloudTask.department} • P${cloudTask.priority}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                            }
+                            StatusPill(cloudTask.status, statusColor(cloudTask.status))
+                        }
+                        Text(cloudTask.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        if (cloudTask.verificationEvidence.isNotBlank()) Text("Result: ${cloudTask.verificationEvidence}", style = MaterialTheme.typography.bodySmall, color = EmeraldVerified)
+                        if (cloudTask.errorMessage.isNotBlank()) Text("Diagnostic: ${cloudTask.errorMessage}", style = MaterialTheme.typography.bodySmall, color = AmberWarning)
+                        Text("ID: ${cloudTask.id}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                    }
                 }
             }
             if (tasks.isEmpty()) {
