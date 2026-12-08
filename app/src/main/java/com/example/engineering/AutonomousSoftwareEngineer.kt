@@ -28,7 +28,7 @@ data class SoftwareEngineeringResult(
  *
  * It plans against the real repository, reads current source before editing,
  * asks the configured AI provider for bounded file changes, commits only to a
- * dedicated ceo/* branch, and opens a PR. It never writes to main/master or
+ * dedicated ceo-prefixed branch, and opens a PR. It never writes to main/master or
  * merges its own work. CI runs on the PR and human review remains the release gate.
  */
 class AutonomousSoftwareEngineer(
@@ -79,6 +79,13 @@ class AutonomousSoftwareEngineer(
         val summary = plan.optString("summary", "AETHER feature implementation").take(180)
         val files = plan.optJSONArray("files") ?: JSONArray()
         if (files.length() !in 1..4) return result(false, "PLAN_OUT_OF_BOUNDS", "The plan must contain between 1 and 4 files.")
+
+        for (index in 0 until files.length()) {
+            val plannedPath = files.optJSONObject(index)?.optString("path").orEmpty().trim()
+            if (!isAllowedSourcePath(plannedPath)) {
+                return result(false, "PATH_POLICY_BLOCKED", "AI proposed a protected or unsupported path: $plannedPath. No repository changes were made.")
+            }
+        }
 
         val branch = github.normalizeCeoBranchName(cleanRequest)
         val branchResult = github.createBranch(ownerRepo, branch, baseBranch)
