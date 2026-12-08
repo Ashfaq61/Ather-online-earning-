@@ -67,7 +67,7 @@ class CloudBackendClient {
         }
     }
 
-    suspend fun dispatchObjective(baseUrl: String, title: String, directive: String): Result<String> =
+    suspend fun dispatchObjective(baseUrl: String, adminToken: String, title: String, directive: String): Result<String> =
         withContext(Dispatchers.IO) {
             if (baseUrl.isBlank()) {
                 return@withContext Result.failure(IllegalStateException("Cloud backend URL is not configured."))
@@ -79,8 +79,12 @@ class CloudBackendClient {
                     put("directive", directive)
                 }.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
 
+                if (adminToken.isBlank()) {
+                    return@withContext Result.failure(IllegalStateException("Cloud admin token is not configured."))
+                }
                 val req = Request.Builder()
                     .url("$normalized/api/ceo/objectives")
+                    .header("Authorization", "Bearer $adminToken")
                     .post(body)
                     .build()
                 client.newCall(req).execute().use { res ->
