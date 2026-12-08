@@ -110,3 +110,43 @@ AETHER must continuously discover promising product opportunities, create origin
 5. A test purchase or trusted sandbox/seller event confirms correct paid status and delivery; duplicate events do not duplicate delivery.
 6. Dashboard reports actual clicks/orders/revenue only where the source provides them.
 7. A failed QA, missing checkout, suspected infringement, or uncertain payment leaves the product unpublished and records the reason.
+
+
+## Upwork and Fiverr Freelance Operations
+
+AETHER must support a dedicated freelance-business workflow for Upwork and Fiverr, using only the existing AETHER built-in browser described above. Do not launch Chrome, create a second browser, or add a separate Android companion app for this feature.
+
+### Account onboarding and profile setup
+- Guide the owner through signing in or creating accounts manually inside AETHER's embedded browser. The owner must personally complete passwords, email/phone verification, OTP, MFA, identity/KYC checks, and any CAPTCHA.
+- Never invent identity, employment history, qualifications, certifications, portfolio results, client references, location, or work samples. Build profiles and portfolio entries only from facts and materials the owner has supplied or explicitly verified.
+- Prepare profile headlines, bios, skills, service descriptions, portfolio copy, gig titles, package tiers, FAQs, and original thumbnails for owner review before first publication or any material profile change.
+- Do not store passwords, OTPs, recovery codes, identity documents, or session cookies in prompts, logs, or the business database. Keep login sessions only in the browser's normal protected storage.
+
+### Upwork job discovery and proposals
+- Discover jobs matching owner-approved skills, service scope, minimum budget, preferred countries/time zones, and workload limits. Respect Upwork search, rate, and automation rules.
+- Rank opportunities using relevance, client/job credibility signals available on-page, budget, scope clarity, competition signals, deadline, and estimated delivery effort. Record the source URL and observation time; do not fabricate client history or success probabilities.
+- Draft a genuinely personalized proposal for each selected job, referencing its actual requirements and explaining a truthful, relevant approach. Do not mass-submit generic proposals, scrape private data, spam clients, or misrepresent the owner's availability or experience.
+- The owner must approve the initial profile and proposal boundaries once. AETHER may submit routine, individually tailored proposals autonomously only within the explicitly enabled limits (daily cap, minimum budget, approved categories, and maximum workload). Pause for owner approval when a job requires unusual commitments, off-platform contact/payment, paid tests, sensitive data, or unclear terms.
+- Track saved jobs, proposals, replies, interviews, active contracts, deadlines, milestones, submitted work, feedback, and realized earnings only when visible and verifiable.
+
+### Fiverr seller operations
+- Prepare seller profile, original gig listings, descriptions, search tags, packages, delivery times, FAQs, and original gig thumbnails based on owner-approved services and actual capabilities.
+- Show a complete preview and obtain owner approval before the first gig is published. Routine low-risk edits may be autonomous within approved boundaries; pricing, package scope, delivery promises, or account changes outside those boundaries require approval.
+- Monitor incoming orders and messages in the embedded browser. Draft or send routine replies only within owner-approved templates and factual boundaries. Do not accept an order that exceeds capacity, requires unsupported skills, requests prohibited work, or creates an unapproved price/deadline commitment.
+- Prepare deliverables and quality-check files, links, spelling, completeness, and malware before delivery. The owner must approve final delivery for initial rollout; autonomous delivery may be enabled later only for clearly defined low-risk service types and limits.
+- Track orders, revisions, deadlines, cancellations, disputes, reviews, and actual earnings. Never fabricate reviews, ratings, testimonials, or completed orders.
+
+### Platform compliance, safety, and approval boundaries
+- Use only platform-permitted workflows. Browser automation must not bypass platform restrictions, anti-bot systems, rate limits, identity checks, CAPTCHA, MFA, or security challenges. If a platform disallows a particular automated action, disable that action and provide a manual handoff.
+- No fake accounts, false credentials, copied portfolios, fake reviews, mass proposals, unsolicited bulk messages, scraping of private data, or moving payments off-platform to evade platform protections.
+- AETHER may autonomously perform owner-authorized research, matching, drafting, routine status tracking, and bounded communications. Require owner approval for contract acceptance, scope/price/deadline commitments outside the approved envelope, refunds, disputes, withdrawals, payout/bank changes, paid subscriptions, and account/security changes.
+- Include a prominent pause control, per-platform enable/disable settings, daily proposal/message caps, an activity audit log, and clear manual-takeover states.
+
+### Freelance acceptance tests
+1. Identify the actual embedded browser engine and complete a manual-login test without exporting credentials or cookies.
+2. Build a truthful sample profile draft from owner-provided facts and show a preview before publication.
+3. Find a small set of matching public job/gig opportunities and record URLs, timestamps, and explainable relevance scores without fabricated metrics.
+4. Generate distinct, requirement-specific proposal drafts; verify no generic bulk submission occurs.
+5. Prepare a Fiverr gig draft with original assets and an owner review step.
+6. Verify that platform restrictions, CAPTCHA/MFA, unclear commitments, and account challenges pause automation safely.
+7. Track a test opportunity/order through its visible states and report only verifiable activity and earnings.
