@@ -127,8 +127,8 @@ jobs:
             exit 1
           fi
           # AETHER permanent certificate pin: refuse silent signing-key rotation.
-          REQUIRED_SHA1="6F65A25DD577B06DFC9E03342E620E6FD1AA9E27"
-          REQUIRED_SHA256="0B4798C7EE67D58642E0556690A93EEE1BD2C09ADAA54E82AD65B74524E0FA76"
+          REQUIRED_SHA1="27AF7406C44CA522A7C1FB7CC2DDB7CDB0932F50"
+          REQUIRED_SHA256="CCBE2BFA334C48F0EC64C0110C963EA73A73D479DA102432DCF4A56093E2B463"
           if [ "$EXPECTED_SHA1" != "$REQUIRED_SHA1" ] || [ "$EXPECTED_SHA256" != "$REQUIRED_SHA256" ]; then
             echo "::error ::Permanent AETHER signing certificate mismatch; refusing to build with a different identity."
             echo "Expected SHA-1: $REQUIRED_SHA1"
@@ -281,7 +281,7 @@ jobs:
           export DEBUG_INFO_PATH RELEASE_INFO_PATH
           python3 - <<'PY'
           import json, os
-          perm_sha1 = "6F65A25DD577B06DFC9E03342E620E6FD1AA9E27"
+          perm_sha1 = "27AF7406C44CA522A7C1FB7CC2DDB7CDB0932F50"
           data = {
               "applicationId": os.environ["APK_APP_ID"],
               "buildType": "debug",
