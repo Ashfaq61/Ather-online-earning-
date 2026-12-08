@@ -1,85 +1,32 @@
-# AETHER Autonomous CEO — implementation foundation
 
-## Status
-The repository currently contains a static Cloudflare Pages storefront and individual Gumroad checkout links. It does not yet contain a social publishing backend, connected social accounts, a verified-payment webhook, a customer database, or an autonomous scheduler. This document is the implementation contract for adding those capabilities without presenting placeholders as working integrations.
 
-## Operating policy
-AETHER may publish routine, non-paid marketing content without asking approval for every post after the owner completes a one-time OAuth authorization for each platform and enables the account.
+## Visual UI automation mode — API-free publishing path
 
-Routine autonomous actions:
-- Draft and schedule original product posts, captions, hashtags, and short-video scripts.
-- Publish within configured platform limits and approved brand/product catalogue.
-- Reply to ordinary product questions using approved facts, prices, refund/delivery policy, and FAQs.
-- Record leads, orders, sales, and delivery status; produce daily reports.
-- Pause a channel and notify the owner when an API fails, a policy boundary is reached, or confidence is insufficient.
+The owner also wants a screen-driven operator that behaves like a person using the visible website/app UI. This is a separate publishing adapter and does not require social-platform publishing APIs.
 
-Always require separate owner approval:
-- Any paid ad, boost, campaign spend, subscription, purchase, refund, or transfer.
-- Changing prices, payment destinations, payout/bank details, account ownership, passwords, OAuth scopes, or security settings.
-- Legal, medical, financial, political, or other sensitive claims; guarantees of income/results; unsupported endorsements or testimonials.
-- Bulk unsolicited direct messages, scraping, purchased contact lists, or actions that violate platform terms.
-- Publishing outside the approved product catalogue or brand voice.
+### Supported interaction model
+- **Android mode:** a dedicated AETHER Android companion uses Android AccessibilityService for visible UI hierarchy, tap, long-press, text entry, swipe, and scroll; MediaProjection is used only after the user grants screen-capture consent for visual screenshots. Camera access is not required.
+- **Desktop/browser mode:** a controlled browser session uses visible page screenshots plus DOM/accessibility information where available, and performs ordinary click, type, scroll, and file-upload interactions.
+- **Vision and reading:** OCR plus a vision model identifies page headings, labels, post composers, buttons, dialogs, selected account, and confirmation banners. Keep coordinates anchored to the latest screenshot and re-check after navigation, scrolling, resizing, or modal changes.
+- **Human-like posting flow:** open the platform, confirm the intended account, open the composer, enter approved caption, attach the selected media, inspect the preview, publish, then wait for and read the visible success state. Save a screenshot/time/status record without exposing private messages or unrelated screen content.
+- **Recovery:** if the UI differs from the expected screen, a login expires, a challenge appears, or the app returns an ambiguous result, stop safely and ask the owner to take over. Never repeatedly click Publish when the result is uncertain.
 
-## Recommended architecture
-Use a Cloudflare Worker (not only static Pages HTML) for scheduled jobs and API integrations. Keep the existing Pages storefront and Gumroad checkout links intact.
+### Important constraints
+- This avoids using the platform's publishing API, but it still uses the platform's normal website/app and is subject to that platform's terms, rate limits, anti-automation rules, and account restrictions. UI automation is not a promise that every platform permits unattended posting.
+- The owner must sign in and grant Android accessibility/screen-capture permissions or authenticate the controlled browser session. Do not collect or store passwords, OTPs, recovery codes, or session cookies in AETHER.
+- Do not bypass CAPTCHA, MFA, identity checks, paywalls, rate limits, or platform security controls. Pause and request manual completion when these appear.
+- Keep posting conservative: one routine organic post per platform per day in the pilot, with randomized but bounded spacing; no spam, bulk cold messages, fake engagement, or repeated identical posts.
+- Paid ads, spending, refunds, payout changes, security changes, and sensitive claims remain approval-gated.
+- Provide a visible emergency Stop/Pause control and a full action log. The owner can revoke AccessibilityService, screen-capture, or browser-session permissions at any time.
 
-1. **Owner console** — authenticated dashboard for connecting/disconnecting channels, setting daily caps, viewing queued posts, pausing automation, and reviewing reports. Protect it with Cloudflare Access or equivalent server-side authentication; never rely on a hidden URL or client-side password.
-2. **Scheduler Worker** — Cron Trigger selects due jobs, enforces per-platform limits, and calls official platform publishing APIs.
-3. **D1 database** — store channel metadata, content queue, publication IDs/status, customer leads, verified orders, audit events, and daily metrics. Never store raw OAuth tokens in browser storage.
-4. **Secrets** — keep OAuth client secrets, access/refresh tokens, webhook secrets, and AI provider keys in Cloudflare secrets. Encrypt tokens at rest where appropriate; request minimum OAuth scopes and support revocation.
-5. **Content engine** — generate content from the current product catalogue and approved claims. Run a policy validator before scheduling. Add deduplication and cooldowns to prevent repetitive posts.
-6. **Payment and delivery** — use Gumroad's official sale notification/verification flow. Verify each sale server-side before marking an order paid. Check product ID, amount, currency, event identity, and refund/chargeback status; make processing idempotent. Deliver only the matching purchased file through Gumroad or a controlled download service after verification.
-7. **Reporting** — daily summary of published posts, clicks/conversions where available, verified orders, refunds, gross revenue, fees, and net revenue. Clearly label unavailable metrics rather than inventing them.
+### Revised adapter priority
+1. Prefer screen-driven UI automation when the owner explicitly chooses API-free operation and the platform permits it.
+2. Use official APIs only if the owner later opts in or UI automation cannot safely perform a task.
+3. Never describe an API-free UI workflow as universally supported. Mark each platform as tested, unsupported, or requiring manual takeover based on a real end-to-end test.
 
-## Suggested initial limits
-- Maximum 1 organic post per connected platform per day during the pilot.
-- No paid promotion or spend.
-- No automated cold DMs.
-- Reply only to inbound messages/comments that the platform API explicitly permits.
-- Quiet hours and timezone configurable; default timezone Asia/Karachi.
-- Stop and alert on repeated API errors, token expiry, rate limiting, or policy warnings.
-
-## Platform integration requirements
-Only use official APIs and supported publishing permissions. Availability differs by platform and account type:
-- Meta: Instagram professional account / Facebook Page with required Meta app review and publishing permissions.
-- TikTok: approved TikTok developer app and content publishing permissions; audit/approval requirements may apply.
-- YouTube: Google OAuth and YouTube Data API scopes for channel uploads; quota limits apply.
-- LinkedIn: approved app and appropriate organization/member posting permissions.
-
-A platform is not connected until OAuth succeeds and a test capability check confirms the granted scopes. Do not claim a channel is connected merely because credentials were entered.
-
-## Required Cloudflare configuration
-Create a D1 database and bind it to the Worker as DB. Configure secrets through Cloudflare dashboard/CLI, never in Git:
-- AI_PROVIDER_API_KEY (optional; use only a provider chosen by the owner)
-- Per-platform OAuth client IDs/secrets and encrypted token storage
-- Gumroad verification configuration, if supported by the selected Gumroad flow
-- APP_ENCRYPTION_KEY for server-side token encryption
-- Owner authentication / Cloudflare Access configuration
-
-Add Cron Triggers only after the Worker and database migrations are deployed and the owner has connected at least one platform. Do not commit real keys, tokens, webhook secrets, customer personal data, or payment credentials.
-
-## Rollout and acceptance checks
-
-### Phase 1 — foundation
-- Add Worker project, D1 schema/migrations, authenticated owner console, audit log, pause switch, and dry-run mode.
-- Tests prove unauthenticated requests are rejected, secrets are not returned to clients, duplicate jobs do not publish twice, and pause mode blocks publishing.
-
-### Phase 2 — one channel pilot
-- Connect one platform through OAuth.
-- Verify granted scopes and publish one owner-approved test post.
-- Enable autonomous routine posts at the conservative daily cap.
-- Confirm token refresh, revocation, retry/backoff, rate-limit handling, and audit records.
-
-### Phase 3 — sales operations
-- Implement Gumroad sale verification, idempotent order records, refund handling, and correct file-delivery mapping.
-- Run test transactions where supported before enabling real customer delivery.
-
-### Phase 4 — scale
-- Add further platforms one at a time, customer-support knowledge base, analytics, and daily reports.
-- Raise posting limits only after observing account health and platform compliance.
-
-## Current blockers
-The repository does not include platform OAuth credentials, Cloudflare Worker/D1 bindings, authenticated owner identity configuration, or verified Gumroad webhook settings. These must be configured by the owner in provider dashboards. Do not ask the owner to paste secrets into chat or commit them to GitHub.
-
-## Definition of done
-A feature is complete only when its real external integration is connected, a live test succeeds, logs show the resulting provider ID/status, failure paths are tested, and the dashboard reports the actual state. Static mock buttons, sample posts, and demo payment statuses do not count as completion.
+### UI automation acceptance checks
+- Read the current screen and correctly identify the target account before editing.
+- Demonstrate tap, type, swipe, scroll, media attachment, preview inspection, and publish confirmation on a test/draft flow.
+- Verify the post appears on the intended account before marking it published.
+- Detect login expiry, MFA/CAPTCHA, unexpected dialogs, wrong account, and ambiguous publish outcomes; stop instead of guessing.
+- Confirm emergency pause interrupts the next action and that logs contain only necessary metadata.
