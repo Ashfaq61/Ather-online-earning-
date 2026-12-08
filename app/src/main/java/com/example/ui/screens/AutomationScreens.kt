@@ -167,7 +167,7 @@ fun BrowserAutomationScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(260.dp)
+                        .height(520.dp)
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(verificationBanner, style = MaterialTheme.typography.labelMedium, color = EmeraldVerified)
