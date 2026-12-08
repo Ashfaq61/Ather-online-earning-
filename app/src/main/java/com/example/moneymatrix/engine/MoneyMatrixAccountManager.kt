@@ -23,40 +23,10 @@ class MoneyMatrixAccountManager(
      * Seeds initial account representations if empty.
      */
     suspend fun seedInitialAccountsIfEmpty() {
-        if (dao.getMoneyMatrixAccountsOnce().isEmpty()) {
-            val initial = listOf(
-                MoneyMatrixAccountEntity(
-                    id = "mm_acc_tamasha",
-                    platformId = "gp_tamasha",
-                    platformName = "Tamasha TV Rewards",
-                    accountEmail = "user.tamasha@pakistan.me",
-                    maskedUsername = "tamasha_pk_user",
-                    credentialSecretAlias = "mm_acc_tamasha_secret",
-                    registrationStatus = "ACTIVE_VERIFIED",
-                    verificationLevel = "PHONE_VERIFIED",
-                    genuineCountry = "Pakistan",
-                    accountRestrictionsNote = "Verified Pakistani mobile number. JazzCash connected.",
-                    requiresUserApprovalForTx = true
-                ),
-                MoneyMatrixAccountEntity(
-                    id = "mm_acc_freecash",
-                    platformId = "gp_freecash",
-                    platformName = "Freecash Global Rewards",
-                    accountEmail = "user.freecash@gmail.com",
-                    maskedUsername = "freecash_global_user",
-                    credentialSecretAlias = "mm_acc_freecash_secret",
-                    registrationStatus = "ACTIVE_VERIFIED",
-                    verificationLevel = "EMAIL_VERIFIED",
-                    genuineCountry = "Pakistan",
-                    accountRestrictionsNote = "Primary IP whitelist active. Zero VPN policy compliant.",
-                    requiresUserApprovalForTx = true
-                )
-            )
-            // Store dummy encrypted secrets in KeystoreVault for demonstration
-            keystoreVault.saveSecret("mm_acc_tamasha_secret", "enc_tamasha_session_token_xyz")
-            keystoreVault.saveSecret("mm_acc_freecash_secret", "enc_freecash_api_key_abc")
-            dao.upsertMoneyMatrixAccounts(initial)
-        }
+        // Never create synthetic platform accounts or placeholder credentials.
+        // Remove legacy demo rows from earlier builds so they cannot appear as real verified accounts.
+        dao.deleteMoneyMatrixAccount("mm_acc_tamasha")
+        dao.deleteMoneyMatrixAccount("mm_acc_freecash")
     }
 
     /**
