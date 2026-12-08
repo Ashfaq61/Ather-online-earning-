@@ -82,19 +82,34 @@ object SigningFingerprintVerifier {
             val sha256Raw = obj.optString("sha256", obj.optString("sha256Colon", ""))
             val sha1Norm = normalizeFingerprint(sha1Raw)
             val sha256Norm = normalizeFingerprint(sha256Raw)
-            if (sha1Norm.isEmpty() || sha256Norm.isEmpty()) return null
+            val applicationId = obj.optString("applicationId", "").trim()
+            val versionName = obj.optString("versionName", "").trim()
+            val versionCode = obj.optLong("versionCode", 0L)
+            val commitSha = obj.optString("commitSha", "").trim()
+            val buildResult = obj.optString("buildResult", "").trim()
+            val verified = obj.optBoolean("verified", false)
+            val permanentIdentity = obj.optBoolean("isPermanentReleaseIdentity", false)
+
+            // Fail closed: a debug artifact or incomplete/legacy metadata must never qualify
+            // as an installable release, even if it happens to use the same certificate.
+            if (sha1Norm.isEmpty() || sha256Norm.isEmpty() ||
+                applicationId.isEmpty() || versionName.isEmpty() || versionCode <= 0L ||
+                commitSha.isEmpty() || buildResult != "VERIFIED_SUCCESS" ||
+                !verified || !permanentIdentity
+            ) return null
+
             ReleaseInfoMetadata(
-                applicationId = obj.optString("applicationId", ""),
-                versionName = obj.optString("versionName", "0.0"),
-                versionCode = obj.optLong("versionCode", 0L),
-                commitSha = obj.optString("commitSha", ""),
+                applicationId = applicationId,
+                versionName = versionName,
+                versionCode = versionCode,
+                commitSha = commitSha,
                 sha1Normalized = sha1Norm,
                 sha256Normalized = sha256Norm,
                 sha1Colon = formatFingerprintWithColons(sha1Norm),
                 sha256Colon = formatFingerprintWithColons(sha256Norm),
-                buildResult = obj.optString("buildResult", "VERIFIED_SUCCESS"),
-                verified = obj.optBoolean("verified", true),
-                workflowName = obj.optString("workflowName", "CI Build"),
+                buildResult = buildResult,
+                verified = verified,
+                workflowName = obj.optString("workflowName", ""),
                 runId = obj.optLong("runId", 0L),
                 generatedAt = obj.optString("generatedAt", ""),
                 artifactLink = artifactLink,
