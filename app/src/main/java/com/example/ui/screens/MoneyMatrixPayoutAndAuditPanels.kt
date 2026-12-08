@@ -348,7 +348,8 @@ internal fun PaymentEmpireWithdrawalsTab(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Request Real Withdrawal (Human Approval Enforced)", color = ElectricCyan, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Request Real Withdrawal (Manual Payout)", color = ElectricCyan, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("API is not required. After approval, you send the money yourself from JazzCash, Easypaisa, Raast or your bank. A request is never paid automatically.", color = TextSecondary, fontSize = 11.sp)
                     Text(
                         "Verified Withdrawable: $${"%.2f".format(summary.dashboardMetrics.verifiedWithdrawableBalanceUsd)} USD | Max Single Payout: $${FinancialManager.getMaximumWithdrawal()}",
                         color = EmeraldVerified,
@@ -453,7 +454,7 @@ internal fun PaymentEmpireWithdrawalsTab(
                                         onClick = { onExecuteWithdrawalViaProvider(w.id) },
                                         colors = ButtonDefaults.buttonColors(containerColor = SovereignViolet)
                                     ) {
-                                        Text("Dispatch Provider API", fontSize = 10.sp)
+                                        Text("Prepare Manual Payout", fontSize = 10.sp)
                                     }
                                 }
                                 OutlinedButton(onClick = { completeTarget = w }) {
@@ -472,15 +473,15 @@ internal fun PaymentEmpireWithdrawalsTab(
 
     completeTarget?.let { w ->
         var txRef by remember { mutableStateOf("") }
-        var notes by remember { mutableStateOf("Bank/Wallet payout receipt verified") }
+        var notes by remember { mutableStateOf("I confirm that I personally sent this transfer.") }
         AlertDialog(
             onDismissRequest = { completeTarget = null },
             containerColor = ElevatedSurface,
-            title = { Text("Confirm Payout Settlement", color = EmeraldVerified, fontWeight = FontWeight.Bold) },
+            title = { Text("Confirm Your Manual Transfer", color = EmeraldVerified, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${w.requestReference} cannot be marked COMPLETED without an actual provider transaction ID or receipt reference.", color = TextSecondary, fontSize = 11.sp)
-                    OutlinedTextField(value = txRef, onValueChange = { txRef = it }, label = { Text("Provider Tx ID / Bank Ref") }, singleLine = true)
+                    Text("Only continue after you have personally sent the money. Enter the real JazzCash / Easypaisa / bank transaction reference. This records your confirmation; it does not verify an attached receipt file.", color = TextSecondary, fontSize = 11.sp)
+                    OutlinedTextField(value = txRef, onValueChange = { txRef = it }, label = { Text("Actual transfer reference / Tx ID") }, singleLine = true)
                     OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Receipt Verification Note") }, singleLine = true)
                 }
             },
@@ -488,13 +489,13 @@ internal fun PaymentEmpireWithdrawalsTab(
                 Button(
                     onClick = {
                         if (txRef.isNotBlank()) {
-                            onUploadReceipt(null, w.id, txRef, "STATEMENT", "payout_${w.requestReference}.pdf", "local://receipts/${w.requestReference}", w.netAmountUsd, notes)
+                            onUploadReceipt(null, w.id, txRef, "MANUAL_REFERENCE", "manual_payout_${w.requestReference}.txt", "manual-reference-only://no-file", w.netAmountUsd, notes)
                             completeTarget = null
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldVerified)
                 ) {
-                    Text("Mark Completed", color = ObsidianBlack)
+                    Text("I Sent It — Record Paid", color = ObsidianBlack)
                 }
             },
             dismissButton = { TextButton(onClick = { completeTarget = null }) { Text("Cancel", color = TextSecondary) } }
