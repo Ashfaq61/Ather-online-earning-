@@ -17,6 +17,19 @@ data class CloudStatusResponse(
     val details: String
 )
 
+data class CloudTaskDto(
+    val id: String,
+    val title: String,
+    val description: String,
+    val department: String,
+    val status: String,
+    val priority: Int,
+    val verificationEvidence: String,
+    val errorMessage: String,
+    val createdAt: String,
+    val updatedAt: String
+)
+
 class CloudBackendClient {
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
