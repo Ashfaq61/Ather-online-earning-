@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Aether Studio builds affordable business websites, WhatsApp catalogs, bilingual content kits and digital services for Pakistani small businesses.">
 <meta name="robots" content="index,follow">
-<link rel="canonical" href="https://ashfaq61.github.io/Ather-online-earning/">
+
 <meta property="og:title" content="Aether Studio — Digital services for growing businesses">
 <meta property="og:description" content="Websites, WhatsApp catalogs and original content kits for small businesses.">
 <meta property="og:type" content="website">
@@ -39,6 +39,8 @@
 document.getElementById('year').textContent=new Date().getFullYear();
 const service=document.getElementById('service'),status=document.getElementById('status');
 document.querySelectorAll('[data-service]').forEach(btn=>btn.addEventListener('click',()=>{const text=btn.dataset.service.split(' — ')[0];service.value=[...service.options].some(o=>o.value===text)?text:'Other / custom project';document.getElementById('request').scrollIntoView({behavior:'smooth'});}));
-function buildRequest(){return ['Aether Studio quote request','Service: '+service.value,'Name/business: '+document.getElementById('name').value.trim(),'Budget: '+document.getElementById('budget').value.trim(),'Details: '+document.getElementById('details').value.trim()].join('\n');try{await navigator.clipboard.writeText(message);status.textContent='Request copied. Send it to the Aether contact channel once it is published.';}catch{status.textContent=message;}});
+function buildRequest(){return ['Aether Studio quote request','Service: '+service.value,'Name/business: '+document.getElementById('name').value.trim(),'Budget: '+document.getElementById('budget').value.trim(),'Details: '+document.getElementById('details').value.trim()].join('\\n');}
+document.getElementById('copy').addEventListener('click',async()=>{const message=buildRequest();try{await navigator.clipboard.writeText(message);status.textContent='Request copied. You can paste it into WhatsApp.';}catch{status.textContent=message;}});
+document.getElementById('sendWhatsApp').addEventListener('click',e=>{e.currentTarget.href='https://wa.me/923026134398?text='+encodeURIComponent(buildRequest());});
 </script>
 </body></html>
