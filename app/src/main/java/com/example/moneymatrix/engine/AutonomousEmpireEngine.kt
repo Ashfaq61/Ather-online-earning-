@@ -29,7 +29,15 @@ class AutonomousEmpireEngine(
     suspend fun setAutonomyLevel(level: Int): AutonomousEmpireStateEntity {
         val state = getOrCreateAutonomousState()
         val clamped = level.coerceIn(1, 4)
-        val updated = state.copy(autonomyLevel = clamped, lastCheckTimestamp = System.currentTimeMillis())
+        val continuous = clamped >= 4
+        val controlled = clamped >= 3
+        val updated = state.copy(
+            autonomyLevel = clamped,
+            autonomousOperationsActive = controlled && !state.emergencyStopEngaged,
+            earningWorkflowsActive = continuous && !state.emergencyStopEngaged,
+            selfImprovementActive = continuous && !state.emergencyStopEngaged,
+            lastCheckTimestamp = System.currentTimeMillis()
+        )
         dao.upsertAutonomousState(updated)
         dao.insertAuditLog(
             AuditLogEntity(
