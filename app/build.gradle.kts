@@ -131,6 +131,12 @@ abstract class RobolectricOfflineArgsProvider : CommandLineArgumentProvider {
 
 val robolectricDepsDirProvider = layout.dir(syncRobolectricDeps.map { it.destinationDir })
 tasks.withType<Test>().configureEach {
+  testLogging {
+    events("failed")
+    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    showCauses = true
+    showStackTraces = true
+  }
   dependsOn(syncRobolectricDeps)
   val argsProvider = project.objects.newInstance(RobolectricOfflineArgsProvider::class.java)
   argsProvider.depsDir.set(robolectricDepsDirProvider)
