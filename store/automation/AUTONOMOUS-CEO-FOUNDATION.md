@@ -1,105 +1,71 @@
 # AETHER Autonomous CEO — implementation foundation
 
-## Status
-The repository currently contains a static Cloudflare Pages storefront and individual Gumroad checkout links. It does not yet contain a social publishing backend, connected social accounts, a verified-payment webhook, a customer database, or an autonomous scheduler. This document is the implementation contract for adding those capabilities without presenting placeholders as working integrations.
+## Current repository status
+This repository currently contains a static Cloudflare Pages storefront and individual Gumroad checkout links. It does not yet contain a deployed autonomous browser operator, social publishing automation, verified-payment backend, customer database, or scheduler. This document specifies the implementation; it is not a claim that these features are already live.
 
-## Operating policy
-AETHER may publish routine, non-paid marketing content without asking approval for every post after the owner completes a one-time authorization for each account and enables that channel.
+## Core requirement: use AETHER's existing built-in browser
+All screen-driven web work must happen inside the browser already built into AETHER. Do not create a separate Android companion app, do not launch Chrome as the automation runtime, and do not require Android AccessibilityService or MediaProjection for ordinary browser-page interaction.
 
-Routine autonomous actions:
-- Draft and schedule original product posts, captions, hashtags, and short-video scripts.
-- Publish within configured platform limits and approved brand/product catalogue.
-- Reply to ordinary product questions using approved facts, prices, refund/delivery policy, and FAQs.
-- Record leads, orders, sales, and delivery status; produce daily reports.
-- Pause a channel and notify the owner when the UI/API fails, a policy boundary is reached, or confidence is insufficient.
+The existing AETHER browser must expose a controlled automation interface to its CEO agent:
+- Current tab URL, title, loading state, and browser-visible page content.
+- Page screenshot and viewport dimensions.
+- DOM/accessibility tree or semantic locators where available.
+- Find/read text, click, type, keyboard input, scroll, swipe/drag, navigation, back/forward, tab management, and file upload.
+- Wait for page state changes and capture a fresh screenshot after each meaningful action.
+- Maintain an action log with timestamp, current URL, action, result, and concise evidence of completion.
 
-Always require separate owner approval:
-- Any paid ad, boost, campaign spend, subscription, purchase, refund, or transfer.
-- Changing prices, payment destinations, payout/bank details, account ownership, passwords, or security settings.
-- Legal, medical, financial, political, or other sensitive claims; guarantees of income/results; unsupported endorsements or testimonials.
-- Bulk unsolicited direct messages, scraping, purchased contact lists, or actions that violate platform terms.
-- Publishing outside the approved product catalogue or brand voice.
+If AETHER's current browser is a WebView, implement the bridge in that WebView using supported Android WebView APIs and JavaScript/DOM accessibility instrumentation. If it uses another embedded browser engine, integrate with that engine's supported automation/debugging interface. Do not assume Chrome DevTools Protocol is available in Android WebView; validate the actual browser engine first.
 
-## Recommended architecture
-Keep the existing Cloudflare Pages storefront and Gumroad checkout links intact. Add an authenticated automation service and a dedicated UI automation companion.
+## Screen understanding and interaction loop
+1. Capture the current built-in browser viewport and read visible text using DOM/accessibility information first, OCR/vision as fallback.
+2. Identify the intended site, logged-in account, current page, and available action.
+3. Plan one small action at a time; use semantic element selectors/accessibility labels rather than fixed screen coordinates whenever possible.
+4. Execute tap/click, type, scroll, swipe/drag, or upload through the embedded browser controller.
+5. Wait for navigation/rendering, capture the updated page, and verify the expected state before continuing.
+6. For publishing, confirm the target account, compose caption, attach media, inspect preview, click Publish once, and verify the resulting post or success confirmation.
+7. If state is ambiguous, do not repeat a destructive action. Stop and request owner takeover.
 
-1. **Owner console** — authenticated dashboard for connecting/disconnecting channels, setting daily caps, viewing queued posts, pausing automation, and reviewing reports. Protect it with Cloudflare Access or equivalent server-side authentication; never rely on a hidden URL or client-side password.
-2. **Automation orchestrator** — schedules content, enforces per-platform limits, selects the UI or optional API adapter, and records every action.
-3. **D1 database** — store channel metadata, content queue, publication IDs/status, customer leads, verified orders, audit events, and daily metrics. Never store raw passwords, OTPs, session cookies, or tokens in browser storage.
-4. **Secrets** — keep AI provider keys and any optional API credentials in Cloudflare secrets. Request minimum permissions and support revocation.
-5. **Content engine** — generate content from the current product catalogue and approved claims. Run a policy validator before scheduling. Add deduplication and cooldowns to prevent repetitive posts.
-6. **Payment and delivery** — use Gumroad's official sale notification/verification flow or its supported seller records. Verify each sale server-side before marking an order paid. Check product ID, amount, currency, event identity, and refund/chargeback status; make processing idempotent. Deliver only the matching purchased file after verification.
-7. **Reporting** — daily summary of published posts, clicks/conversions where available, verified orders, refunds, gross revenue, fees, and net revenue. Clearly label unavailable metrics rather than inventing them.
+## Autonomous CEO policy
+After the owner signs into the relevant sites in AETHER's own browser and enables a channel, routine non-paid organic posts can be created and published without asking for approval on each post. Start with a maximum of one post per platform per day. Keep an emergency Pause/Stop control.
 
-## Suggested initial limits
-- Maximum 1 organic post per connected platform per day during the pilot.
-- No paid promotion or spend.
-- No automated cold DMs.
-- Reply only to inbound messages/comments through an interaction method permitted by the platform.
-- Quiet hours and timezone configurable; default timezone Asia/Karachi.
-- Stop and alert on repeated errors, login expiry, rate limiting, or policy warnings.
+Require separate owner approval for paid ads/spend, purchases/subscriptions, refunds/transfers, payment or payout changes, account/security changes, and sensitive or unsupported claims. No spam, fake engagement, bulk cold DMs, or scraping.
 
-## Screen-driven UI automation — API-free publishing path
-The owner wants AETHER to operate the visible website/app UI like a person, without using social-platform publishing APIs.
+## Website and platform constraints
+This is browser UI automation, not an official platform publishing API. It remains subject to each site's terms, anti-automation controls, rate limits, and account restrictions. Do not bypass CAPTCHA, MFA, identity checks, paywalls, or security challenges. If blocked, pause and ask the owner to complete the step manually. Do not collect/store passwords, OTPs, recovery codes, or session cookies outside the browser's normal secure session handling. Do not claim every site supports unattended posting; test each one separately.
 
-### Supported interaction model
-- **Android mode:** a dedicated AETHER Android companion uses Android AccessibilityService for visible UI hierarchy, tap, long-press, text entry, swipe, and scroll. MediaProjection is used only after the owner grants screen-capture consent for visual screenshots. Camera access is not required.
-- **Desktop/browser mode:** a controlled browser session uses visible page screenshots plus DOM/accessibility information where available, and performs ordinary click, type, scroll, and file-upload interactions.
-- **Vision and reading:** OCR plus a vision model identifies page headings, labels, post composers, buttons, dialogs, selected account, and confirmation banners. Coordinates must be anchored to the latest screenshot and re-checked after navigation, scrolling, resizing, or modal changes.
-- **Human-like posting flow:** open the platform, confirm the intended account, open the composer, enter the approved caption, attach selected media, inspect the preview, publish, then wait for and read the visible success state. Save a timestamp/status record without exposing private messages or unrelated screen content.
-- **Recovery:** if the UI differs from the expected screen, a login expires, a challenge appears, or the result is ambiguous, stop safely and request manual takeover. Never repeatedly click Publish when the result is uncertain.
+## Architecture
+1. **Embedded Browser Controller** — lives inside AETHER's existing browser module and provides a narrow, authenticated interface for inspect/read/click/type/scroll/swipe/upload/navigation/screenshot.
+2. **CEO Agent** — interprets page state, plans one action at a time, and verifies outcomes.
+3. **Task Scheduler** — queues routine content tasks, enforces per-platform daily caps and quiet hours (default Asia/Karachi), and pauses on errors.
+4. **Owner Dashboard** — displays connected browser sessions, enabled sites, queued/published posts, audit log, and emergency pause.
+5. **Business data store** — securely stores product catalogue, approved brand facts, content queue, lead/order metadata, and action logs. Do not store raw passwords, OTPs, or browser cookies.
+6. **Sales/payment service** — Gumroad checkout remains the payment processor. Mark an order paid only after a server-side verified sale event or trusted seller record; handle refunds/chargebacks and duplicate events idempotently. Deliver only the purchased product after verification.
+7. **Daily reporting** — report actual posts, verified sales, refunds, revenue and available traffic metrics. Label unavailable metrics as unavailable.
 
-### Important constraints
-- This avoids the platform publishing API, but still uses the platform's normal website/app and remains subject to its terms, rate limits, anti-automation rules, and account restrictions. API-free does not guarantee that every platform permits unattended posting.
-- The owner must sign in and grant Android accessibility/screen-capture permissions or authenticate the controlled browser session. Do not collect or store passwords, OTPs, recovery codes, or session cookies in AETHER.
-- Do not bypass CAPTCHA, MFA, identity checks, paywalls, rate limits, or platform security controls. Pause and request manual completion when these appear.
-- Keep posting conservative: one routine organic post per platform per day in the pilot; no spam, bulk cold messages, fake engagement, or repeated identical posts.
-- Paid ads, spending, refunds, payout changes, security changes, and sensitive claims remain approval-gated.
-- Provide a visible emergency Stop/Pause control and a full action log. The owner can revoke AccessibilityService, screen-capture, or browser-session permissions at any time.
+## Rollout and acceptance tests
+### Phase 1 — inspect current browser
+- Locate and identify AETHER's existing browser implementation and its actual engine (Android WebView, GeckoView, or other).
+- Document existing navigation, tab, download, upload, session, and permission capabilities.
+- Do not create a second browser or companion app.
 
-### Adapter priority
-1. Prefer screen-driven UI automation for API-free operation where the platform permits it.
-2. Use official APIs only if the owner later opts in or UI automation cannot safely perform a task.
-3. Mark each platform as tested, unsupported, or requiring manual takeover based on a real end-to-end test. Never claim universal support.
+### Phase 2 — embedded browser control
+- Add page inspection, screenshot, semantic click, text entry, keyboard, scroll/swipe, upload, navigation, waits, and action logging to the existing browser.
+- Keep browser actions restricted to the active user-authorized AETHER session and approved domains/tasks.
+- Test page state refresh and safe recovery from navigation, modal, and layout changes.
 
-## Optional official API adapters
-Use official APIs only if the owner later opts in, or if a specific task cannot safely be completed through UI automation. Availability differs by platform/account:
-- Meta: Instagram professional account / Facebook Page with required Meta app review and permissions.
-- TikTok: approved developer app and content publishing permissions; audit/approval requirements may apply.
-- YouTube: Google OAuth and YouTube Data API scopes; quota limits apply.
-- LinkedIn: approved app and appropriate organization/member posting permissions.
+### Phase 3 — social publishing pilot
+- Start with one selected platform/site and a test/draft flow.
+- Confirm correct account, create draft, attach media, inspect preview, publish once, and verify visible post.
+- Enable one routine organic post per day only after end-to-end success.
+- If login expires, CAPTCHA/MFA appears, account is uncertain, or publish outcome is ambiguous, stop for manual takeover.
 
-## Required infrastructure and configuration
-- Authenticated owner console and an automation backend (for example, Cloudflare Worker).
-- D1 or equivalent database for queues, audit events, and verified order records.
-- Android companion with AccessibilityService and MediaProjection permission flow, or a controlled desktop browser agent.
-- Secrets stored only in server-side secret storage; never commit keys, tokens, customer data, or payment credentials.
-- Gumroad sale verification configuration and owner authentication.
-- Enable scheduled jobs only after the automation service is deployed and at least one channel passes a real end-to-end test.
+### Phase 4 — commerce and scale
+- Verify Gumroad sale events server-side and test idempotent order/delivery handling.
+- Add further sites only after separate end-to-end UI tests and policy review.
+- Add daily reporting and customer-support workflows.
 
-## Rollout and acceptance checks
-
-### Phase 1 — foundation
-- Add authenticated owner console, audit log, pause switch, dry-run mode, and content queue.
-- Tests prove unauthenticated requests are rejected, secrets are not returned to clients, duplicate jobs do not publish twice, and pause mode blocks publishing.
-
-### Phase 2 — screen automation pilot
-- Implement Android AccessibilityService and explicit MediaProjection consent, or controlled desktop browser.
-- Demonstrate screen reading, tap, type, swipe, scroll, media attachment, preview inspection, and publish confirmation on a test/draft flow.
-- Verify the post appears on the intended account before marking it published.
-- Detect login expiry, MFA/CAPTCHA, unexpected dialogs, wrong account, and ambiguous outcomes; stop instead of guessing.
-- Confirm emergency pause interrupts the next action and logs contain only necessary metadata.
-
-### Phase 3 — sales operations
-- Implement Gumroad sale verification, idempotent order records, refund handling, and correct file-delivery mapping.
-- Run test transactions where supported before enabling real customer delivery.
-
-### Phase 4 — scale
-- Add further platforms one at a time, customer-support knowledge base, analytics, and daily reports.
-- Raise posting limits only after observing account health and platform compliance.
-
-## Current blockers
-The repository does not include an Android accessibility companion, deployed automation backend, database bindings, connected social accounts, or verified Gumroad event configuration. The owner must sign into each platform and grant OS-level permissions. Do not ask the owner to paste passwords, OTPs, or secrets into chat or commit them to GitHub.
+## Security and configuration
+Keep AI keys and server secrets in secure secret storage, never in source control. Require owner authentication for dashboard and automation controls. Browser sessions must use the browser's normal protected storage; never export cookies or session tokens to agent prompts or logs. Log only necessary page/action metadata, and avoid capturing private inboxes or unrelated personal data.
 
 ## Definition of done
-A feature is complete only when its real integration is connected, a live test succeeds, logs show the resulting provider/UI confirmation, failure paths are tested, and the dashboard reports the actual state. Static mock buttons, sample posts, and demo payment statuses do not count as completion.
+The feature is complete only when the actual AETHER built-in browser can inspect a page, read it, click, type, scroll/swipe, upload media, and verify a test post end-to-end. A specification, mock button, or demo status is not completion. Report per-site support based on real tests.
