@@ -569,6 +569,34 @@ app.post("/api/ceo/objectives", requireAuth, async (req, res) => {
   res.status(201).json({ taskId, status: "QUEUED", databasePersisted: Boolean(pool) });
 });
 
+// Authenticated cloud queue view used by the Android Tasks screen.
+app.get("/api/ceo/objectives", requireAuth, async (req, res) => {
+  if (!pool) {
+    res.status(503).json({ error: "Task database is unavailable." });
+    return;
+  }
+  const requestedLimit = Number.parseInt(String(req.query.limit || "50"), 10);
+  const limit = Number.isFinite(requestedLimit) ? Math.max(1, Math.min(requestedLimit, 100)) : 50;
+  const taskId = String(req.query.taskId || "").trim();
+  try {
+    const result = taskId
+      ? await pool.query(
+          `SELECT id, title, description, department, status, priority, verification_evidence, error_message, created_at, updated_at
+           FROM tasks WHERE id = $1::uuid LIMIT 1`,
+          [taskId]
+        )
+      : await pool.query(
+          `SELECT id, title, description, department, status, priority, verification_evidence, error_message, created_at, updated_at
+           FROM tasks ORDER BY created_at DESC LIMIT $1`,
+          [limit]
+        );
+    res.json({ tasks: result.rows, count: result.rowCount ?? result.rows.length });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unable to read cloud tasks.";
+    res.status(400).json({ error: message });
+  }
+});
+
 app.post("/api/browser/inspect", requireAuth, async (req, res) => {
   const targetUrl = String(req.body?.url || "");
   let parsed: URL;
