@@ -53,10 +53,12 @@ class ProfitabilityRankingEngine(
             .sumOf { it.amountUsd }
 
         val platformJobs = realJobs.filter { it.opportunityId == opp.id || it.platformName.equals(opp.platformName, ignoreCase = true) }
-        val completedOrPaid = platformJobs.count { it.stage in setOf("CLIENT_APPROVED", "EARNING_RECORDED", "RECONCILED") }
+        // A submitted or merely recorded job is not proof of payment. Count only
+        // client-approved/reconciled work, and derive payment history from settled ledger records.
+        val completedOrPaid = platformJobs.count { it.stage in setOf("CLIENT_APPROVED", "RECONCILED") }
         val rejectedOrFailed = platformJobs.count { it.stage == "REJECTED" }
         val totalResolved = completedOrPaid + rejectedOrFailed
-        val successRate = if (totalResolved > 0) completedOrPaid.toDouble() / totalResolved.toDouble() else opp.historicalSuccessRate
+        val successRate = if (totalResolved > 0) completedOrPaid.toDouble() / totalResolved.toDouble() else 0.0
 
         val feeUsd = opp.expectedRevenueUsd * (opp.platformFeePercent / 100.0)
         val taxableBase = (opp.expectedRevenueUsd - feeUsd - opp.operatingExpenseUsd - opp.apiCostUsd).coerceAtLeast(0.0)
@@ -65,12 +67,17 @@ class ProfitabilityRankingEngine(
         val hours = opp.estimatedHours.coerceAtLeast(0.5)
         val hourlyProjected = netProjected / hours
 
-        val isEligible = selectedCountry.uppercase() == "GLOBAL" ||
+        val countryMatches = selectedCountry.uppercase() == "GLOBAL" ||
             opp.countryCodesCsv.split(",").map { it.trim().uppercase() }.let { codes ->
                 selectedCountry.uppercase() in codes || "GLOBAL" in codes
             } || (selectedCountry.uppercase() == "PK" && opp.acceptsPakistan)
+        // Country presence in a seed/catalog is not proof of eligibility. Require an
+        // official verification result before an opportunity can rank as actionable.
+        val isEligible = countryMatches &&
+            opp.confidenceLevel == PlatformVerificationEngine.CONF_VERIFIED_OFFICIAL
 
-        val hasPaymentHistory = opp.hasGenuinePaymentHistory || actualRev > 0.0
+        // Ignore catalog flags; only settled/verified ledger revenue proves payment history.
+        val hasPaymentHistory = actualRev > 0.0
         val riskBonus = when (opp.riskLevel.uppercase()) {
             "LOW" -> 100.0
             "MEDIUM" -> 50.0
@@ -87,7 +94,7 @@ class ProfitabilityRankingEngine(
         val score = (if (isEligible) 1_000_000.0 else 0.0) +
             (if (hasPaymentHistory) 100_000.0 else 0.0) +
             (netProjected.coerceAtMost(5000.0) * 10.0) +
-            (opp.availableWorkVolume.coerceIn(1, 3) * 50.0) -
+            (opp.availableWorkVolume.coerceIn(0, 3) * 50.0) -
             (opp.requiredInvestmentUsd * 5.0) -
             (opp.paymentDelayDays * 1.5) +
             riskBonus
