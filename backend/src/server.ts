@@ -655,7 +655,7 @@ async function processOneQueuedTask() {
   const scan = scanPromptInjection(taskText);
   const compliance = evaluateCompliance(taskText);
   if (!scan.safe || !compliance.allowed) {
-    await pool.query("UPDATE tasks SET status = 'PAUSED', updated_at = NOW() WHERE id = $1", [task.id]);
+    await pool.query("UPDATE tasks SET status = 'PAUSED', error_message = $2, updated_at = NOW() WHERE id = $1", [task.id, !compliance.allowed ? compliance.reason : "Prompt-injection risk detected"]);
     await pool.query(
       "INSERT INTO audit_logs (id, actor, action, target, policy_result, details) VALUES ($1, 'CloudWorker', 'TASK_BLOCKED_POLICY', $2, 'DENIED', $3)",
       [crypto.randomUUID(), String(task.id), !compliance.allowed ? compliance.reason : "Prompt-injection risk detected"]
@@ -692,11 +692,11 @@ async function processOneQueuedTask() {
       "INSERT INTO audit_logs (id, actor, action, target, policy_result, details) VALUES ($1, 'CloudWorker', 'TASK_RESULT', $2, 'ALLOWED', $3)",
       [crypto.randomUUID(), String(task.id), redactSecrets(result).slice(0, 12000)]
     );
-    await pool.query("UPDATE tasks SET status = 'DONE', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'", [task.id]);
+    await pool.query("UPDATE tasks SET status = 'DONE', verification_evidence = $2, error_message = '', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'", [task.id, redactSecrets(result).slice(0, 12000)]);
     return { processed: true, taskId: task.id, status: "DONE" };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown worker error";
-    await pool.query("UPDATE tasks SET status = 'FAILED', updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'", [task.id]);
+    await pool.query("UPDATE tasks SET status = 'FAILED', error_message = $2, updated_at = NOW() WHERE id = $1 AND status = 'RUNNING'", [task.id, redactSecrets(message).slice(0, 500)]);
     await pool.query(
       "INSERT INTO audit_logs (id, actor, action, target, policy_result, details) VALUES ($1, 'CloudWorker', 'TASK_FAILED', $2, 'DENIED', $3)",
       [crypto.randomUUID(), String(task.id), redactSecrets(message).slice(0, 500)]
