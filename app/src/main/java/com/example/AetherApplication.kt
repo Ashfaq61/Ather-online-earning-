@@ -53,6 +53,7 @@ class AetherApplication : Application() {
     val selfHealingEngine by lazy { com.example.healing.SelfHealingEngine(database.dao(), resourceMonitor) }
     val marketResearchEngine by lazy { com.example.research.MarketResearchEngine(database.dao(), researchClient) }
     val githubClient by lazy { com.example.github.GitHubAutonomousClient(database.dao(), vault) }
+    val softwareEngineer by lazy { com.example.engineering.AutonomousSoftwareEngineer(database.dao(), aiGateway, githubClient) }
     val requirementsManager by lazy { com.example.ceo.RequirementsManager(database.dao(), vault) }
     val toolRegistryManager by lazy { com.example.quality.ToolRegistryManager(database.dao()) }
     val mmCountryEngine by lazy { com.example.moneymatrix.engine.GlobalCountryEngine() }
