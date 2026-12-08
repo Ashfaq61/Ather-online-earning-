@@ -1637,7 +1637,15 @@ class AetherViewModel constructor(
                     details = "Attached $receiptType receipt for $transactionRef ($$amount). SHA256: ${hash.take(12)}..."
                 )
             )
-            _transient.update { it.copy(bannerMessage = "Receipt attached and verified ($amount USD).") }
+            _transient.update {
+                it.copy(
+                    bannerMessage = if (receipt.receiptType == "MANUAL_REFERENCE") {
+                        "Manual transfer confirmation recorded for $transactionRef ($amount USD). No receipt file was attached; this is your operator confirmation."
+                    } else {
+                        "Receipt record saved for $transactionRef ($amount USD)."
+                    }
+                )
+            }
         }
     }
 
