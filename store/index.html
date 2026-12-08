@@ -39,7 +39,7 @@
 document.getElementById('year').textContent=new Date().getFullYear();
 const service=document.getElementById('service'),status=document.getElementById('status');
 document.querySelectorAll('[data-service]').forEach(btn=>btn.addEventListener('click',()=>{const text=btn.dataset.service.split(' — ')[0];service.value=[...service.options].some(o=>o.value===text)?text:'Other / custom project';document.getElementById('request').scrollIntoView({behavior:'smooth'});}));
-function buildRequest(){return ['Aether Studio quote request','Service: '+service.value,'Name/business: '+document.getElementById('name').value.trim(),'Budget: '+document.getElementById('budget').value.trim(),'Details: '+document.getElementById('details').value.trim()].join('\\n');}
+function buildRequest(){return ['Aether Studio quote request','Service: '+service.value,'Name/business: '+document.getElementById('name').value.trim(),'Budget: '+document.getElementById('budget').value.trim(),'Details: '+document.getElementById('details').value.trim()].join('\n');}
 document.getElementById('copy').addEventListener('click',async()=>{const message=buildRequest();try{await navigator.clipboard.writeText(message);status.textContent='Request copied. You can paste it into WhatsApp.';}catch{status.textContent=message;}});
 document.getElementById('sendWhatsApp').addEventListener('click',e=>{e.currentTarget.href='https://wa.me/923026134398?text='+encodeURIComponent(buildRequest());});
 </script>
