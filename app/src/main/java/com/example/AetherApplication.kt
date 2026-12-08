@@ -139,6 +139,7 @@ class AetherApplication : Application() {
                 CompanyBootstrapSeeder.seedOrMigrate(database.dao())
                 CompanyBootstrapSeeder.seedMoneyMatrix(database.dao(), vault)
                 com.example.moneymatrix.worker.MoneyMatrixSyncWorker.schedule(this@AetherApplication)
+                com.example.automation.android.AetherSyncWorker.schedule(this@AetherApplication)
                 val cur = settingsStore.settingsFlow.first()
                 paperclipCoordinator.hydrateFromDaoAgents(
                     budgetMonthlyCents = cur.paperclipBudgetMonthlyCents,
