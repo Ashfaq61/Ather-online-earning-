@@ -60,17 +60,13 @@ export class PaymentEmpireService {
           displayName: "JazzCash Merchant API",
           sandboxMode,
           configured,
-          connectionStatus: configured
-            ? sandboxMode
-              ? "SANDBOX_READY"
-              : "LIVE_READY"
-            : "UNCONFIGURED",
+          connectionStatus: configured ? "ERROR" : "UNCONFIGURED",
           officialDocsUrl: "https://sandbox.jazzcash.com.pk/",
           onboardingRequirements:
             "Requires SECP/NTN business registration and JazzCash Corporate Merchant Portal approval. Personal JazzCash accounts do not provide payout API credentials.",
           missingEnvVars: missing,
           message: configured
-            ? `JazzCash Merchant credentials detected (${sandboxMode ? "Sandbox" : "Production"}).`
+            ? "Credentials detected, but no live JazzCash payout adapter is implemented. Manual payout only; verify provider settlement independently."
             : `Missing server env vars: ${missing.join(", ")}. Manual payout mode active.`,
         };
       }
@@ -84,17 +80,13 @@ export class PaymentEmpireService {
           displayName: "Easypaisa / Telenor Microfinance Bank API",
           sandboxMode,
           configured,
-          connectionStatus: configured
-            ? sandboxMode
-              ? "SANDBOX_READY"
-              : "LIVE_READY"
-            : "UNCONFIGURED",
+          connectionStatus: configured ? "ERROR" : "UNCONFIGURED",
           officialDocsUrl: "https://easypaisa.com.pk/business/",
           onboardingRequirements:
             "Requires approved Easypaisa Merchant Store ID, hash key, and IP whitelisting via Telenor Microfinance Bank.",
           missingEnvVars: missing,
           message: configured
-            ? `Easypaisa Merchant credentials detected (${sandboxMode ? "Sandbox" : "Production"}).`
+            ? "Credentials detected, but no live Easypaisa payout adapter is implemented. Manual payout only; verify provider settlement independently."
             : `Missing server env vars: ${missing.join(", ")}. Manual payout mode active.`,
         };
       }
@@ -110,17 +102,13 @@ export class PaymentEmpireService {
           displayName: "SBP Raast (Authorized Bank / EMI Partner API)",
           sandboxMode,
           configured,
-          connectionStatus: configured
-            ? sandboxMode
-              ? "SANDBOX_READY"
-              : "LIVE_READY"
-            : "UNCONFIGURED",
+          connectionStatus: configured ? "ERROR" : "UNCONFIGURED",
           officialDocsUrl: "https://www.sbp.org.pk/dfs/Raast.html",
           onboardingRequirements:
             "A personal Raast ID does NOT grant programmatic API access. Automated Raast transfers require an SBP-licensed EMI or corporate Pakistani Bank Host-to-Host API integration.",
           missingEnvVars: missing,
           message: configured
-            ? `Raast partner gateway configured (${sandboxMode ? "Sandbox" : "Production"}).`
+            ? "Partner credentials detected, but no live Raast transfer adapter is implemented. Manual payout and independent receipt verification required."
             : `Missing partner EMI env vars: ${missing.join(", ")}. Route Raast transfers via Manual Payout with bank receipt confirmation.`,
         };
       }
@@ -134,17 +122,13 @@ export class PaymentEmpireService {
           displayName: "Payoneer Mass Payouts / Partner API",
           sandboxMode,
           configured,
-          connectionStatus: configured
-            ? sandboxMode
-              ? "SANDBOX_READY"
-              : "LIVE_READY"
-            : "UNCONFIGURED",
+          connectionStatus: configured ? "ERROR" : "UNCONFIGURED",
           officialDocsUrl: "https://developer.payoneer.com/",
           onboardingRequirements:
             "Requires Payoneer Enterprise Partner Program ID and OAuth2 token. Individual Payoneer accounts must operate in MANUAL_RECORD_ONLY mode.",
           missingEnvVars: missing,
           message: configured
-            ? `Payoneer Partner API configured (${sandboxMode ? "Sandbox" : "Production"}).`
+            ? "Credentials detected, but no live Payoneer payout adapter is implemented. Manual record-only mode; verify settlement independently."
             : `Missing server env vars: ${missing.join(", ")}. Operating in MANUAL_RECORD_ONLY mode.`,
         };
       }
@@ -158,17 +142,13 @@ export class PaymentEmpireService {
           displayName: "Pakistani Bank IBFT / Corporate API",
           sandboxMode,
           configured,
-          connectionStatus: configured
-            ? sandboxMode
-              ? "SANDBOX_READY"
-              : "LIVE_READY"
-            : "UNCONFIGURED",
+          connectionStatus: configured ? "ERROR" : "UNCONFIGURED",
           officialDocsUrl: "https://www.sbp.org.pk/ps/IBFT.htm",
           onboardingRequirements:
             "Requires corporate bank IBFT/CMS API onboarding. Manual bank transfer + PDF/screenshot receipt remains supported.",
           missingEnvVars: missing,
           message: configured
-            ? `Pakistani Bank Corporate API configured (${sandboxMode ? "Sandbox" : "Production"}).`
+            ? "Bank API credentials detected, but no live transfer adapter is implemented. Manual IBFT verification required."
             : `Missing server env vars: ${missing.join(", ")}. Manual IBFT verification mode active.`,
         };
       }
@@ -216,32 +196,29 @@ export class PaymentEmpireService {
       return manualResult;
     }
 
-    // Only when provider credentials are genuinely present in process.env
-    const providerTx = `${diag.providerKey}-${input.sandboxMode ? "SBX" : "LIVE"}-${crypto.randomUUID().slice(0, 10).toUpperCase()}`;
-
-    const result: PayoutAdapterResult = {
-      accepted: true,
-      status: "PROCESSING",
-      providerTransactionId: providerTx,
-      message: `${diag.displayName} accepted payout request in ${input.sandboxMode ? "SANDBOX" : "PRODUCTION"} mode. Awaiting webhook/settlement confirmation before COMPLETED.`,
-      requiresManualPayout: false,
+    // Fail closed until a provider-specific, authenticated payout adapter exists.
+    // Credentials alone do not prove that a provider accepted or transferred money.
+    const manualResult: PayoutAdapterResult = {
+      accepted: false,
+      status: "APPROVED",
+      providerTransactionId: "",
+      message: `${diag.displayName} credentials may be configured, but live payout execution is not implemented in this build. No transfer was sent. Complete payout manually and attach a provider receipt; only a verified provider reference may mark it COMPLETED.`,
+      requiresManualPayout: true,
     };
 
-    this.processedIdempotencyKeys.set(input.idempotencyKey, result);
-
+    this.processedIdempotencyKeys.set(input.idempotencyKey, manualResult);
     if (this.pool) {
       await this.pool.query(
         `INSERT INTO audit_logs (id, actor, action, target, policy_result, details)
-         VALUES ($1, 'PaymentEmpireService', 'PROVIDER_PAYOUT_SUBMITTED', $2, 'ALLOWED', $3)`,
+         VALUES ($1, 'PaymentEmpireService', 'PAYOUT_REQUIRES_MANUAL_VERIFICATION', $2, 'REVIEW', $3)`,
         [
           crypto.randomUUID(),
           input.withdrawalId,
-          `Provider=${diag.providerKey} Sandbox=${input.sandboxMode} ProviderTx=${providerTx} AmountUSD=${input.amountUsd}`,
+          `Provider=${diag.providerKey} Sandbox=${input.sandboxMode} AmountUSD=${input.amountUsd}; no transfer submitted`,
         ]
       );
     }
-
-    return result;
+    return manualResult;
   }
 
   verifyWebhookSignature(
