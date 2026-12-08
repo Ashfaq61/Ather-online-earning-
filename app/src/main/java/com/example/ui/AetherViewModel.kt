@@ -754,6 +754,23 @@ class AetherViewModel constructor(
         }
     }
 
+    private fun isSoftwareEngineeringCommand(prompt: String): Boolean {
+        val text = prompt.lowercase().replace(Regex("\\s+"), " ").trim()
+        val triggers = listOf(
+            "code likho", "code likh do", "code add karo", "github par code",
+            "github repo mein", "github repo me", "feature add karo", "feature bana do",
+            "feature banao", "naya feature", "bug fix karo", "error fix karo",
+            "issue fix karo", "app mein add karo", "app me add karo",
+            "implement this feature", "add this feature", "write the code",
+            "fix this bug", "fix the error", "implement in github"
+        )
+        return triggers.any { text.contains(it) }
+    }
+
+    private companion object {
+        const val DEFAULT_AUTONOMOUS_REPOSITORY = "Ashfaq61/Ather-online-earning-"
+    }
+
     fun sendChatMessage(prompt: String) {
         if (prompt.isBlank()) return
         viewModelScope.launch {
@@ -784,6 +801,39 @@ class AetherViewModel constructor(
 
             _transient.update { it.copy(isBusy = true) }
             val cur = settings.value
+
+            // Route explicit feature/code/bug-fix commands to the GitHub software engineer.
+            // Ordinary questions continue through the normal CEO chat path below.
+            if (isSoftwareEngineeringCommand(prompt)) {
+                val engineering = app.softwareEngineer.implementFeature(
+                    request = prompt.trim(),
+                    ownerRepo = DEFAULT_AUTONOMOUS_REPOSITORY,
+                    baseBranch = "main",
+                    emergencyStopActive = cur.emergencyStopActive,
+                    monthlySpendLimitUsd = cur.monthlySpendLimitUsd
+                )
+                _transient.update { it.copy(isBusy = false) }
+                val report = buildString {
+                    appendLine(engineering.summary)
+                    if (engineering.branch.isNotBlank()) appendLine("Branch: ${engineering.branch}")
+                    if (engineering.changedFiles.isNotEmpty()) appendLine("Files: ${engineering.changedFiles.joinToString()}")
+                    if (engineering.pullRequestUrl.isNotBlank()) appendLine("Pull request: ${engineering.pullRequestUrl}")
+                    append("Status: ${engineering.status}")
+                }
+                dao.insertChatMessage(
+                    ChatMessageEntity(
+                        id = UUID.randomUUID().toString(),
+                        sender = if (engineering.success) "CEO" else "SYSTEM_NOTICE",
+                        agentName = "AETHER Autonomous Software Engineer",
+                        content = report,
+                        modelUsed = "github-ai-engineer",
+                        isNotice = !engineering.success
+                    )
+                )
+                refreshResourceSnapshot()
+                return@launch
+            }
+
             val effectiveLanguage = com.example.ceo.CeoLanguageFormatter.detectInputLanguage(prompt, cur.languagePreference)
             val languageRule = com.example.ceo.CeoLanguageFormatter.buildSystemLanguageInstruction(effectiveLanguage)
             val memorySummary = memoryEntries.value.take(3).joinToString(" | ") { "${it.title}: ${it.content.take(100)}" }
