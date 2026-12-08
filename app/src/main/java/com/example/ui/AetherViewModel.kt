@@ -1464,31 +1464,29 @@ class AetherViewModel constructor(
         }
     }
 
+    /**
+     * API-free manual payout mode.
+     * This action only approves/prepares the request; it never sends money or calls a provider API.
+     * The operator must transfer funds manually, then attach the real receipt/reference before COMPLETED.
+     */
     fun executeWithdrawalViaProvider(withdrawalId: String) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val w = dao.getWithdrawalRequestsOnce().firstOrNull { it.id == withdrawalId } ?: return@launch
-            val config = dao.getPaymentProviderConfigsOnce().firstOrNull { it.providerKey.equals(w.receivingProvider, ignoreCase = true) }
-            val currentSettings = settings.value
-            val result = providerClient.dispatchWithdrawalViaBackend(
-                providerKey = w.receivingProvider,
+            val result = financialAuditor.transitionWithdrawalStatus(
                 withdrawalId = w.id,
-                idempotencyKey = w.idempotencyKey.ifBlank { w.requestReference },
-                amountUsd = w.netAmountUsd,
-                amountPkr = w.netAmountPkr,
-                maskedDestination = w.receivingAccountMasked,
-                isSandboxMode = config?.isSandboxMode ?: true,
-                backendBaseUrl = currentSettings.cloudBackendUrl,
-                adminToken = vault.getSecret("backend_admin_token").orEmpty()
-            )
-            financialAuditor.transitionWithdrawalStatus(
-                withdrawalId = w.id,
-                newStatus = result.targetStatus,
-                providerTransactionId = result.providerTransactionId,
-                failureReason = if (!result.accepted && result.targetStatus == "FAILED") result.message else "",
-                approvedBy = "mm_agent_treasury",
+                newStatus = "APPROVED",
+                approvedBy = "Human Operator / Manual Payout",
                 context = app
             )
-            _transient.update { it.copy(bannerMessage = result.message) }
+            _transient.update {
+                it.copy(
+                    bannerMessage = if (result.isSuccess) {
+                        "Manual payout approved for ${w.requestReference}. No money was sent. Transfer ${w.receivingProvider} payment yourself, then record the real receipt/reference before marking it COMPLETED."
+                    } else {
+                        "Manual payout approval blocked: ${result.exceptionOrNull()?.message}"
+                    }
+                )
+            }
         }
     }
 
