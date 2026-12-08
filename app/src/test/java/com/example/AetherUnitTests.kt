@@ -2458,7 +2458,7 @@ class AetherUnitTests {
             val vault = KeystoreVault(context)
             vault.saveSecret(GitHubAutonomousClient.GITHUB_PAT_ALIAS, "github_pat_mock_rel")
             val unverifiedJson = """{"applicationId":"com.aistudio.aetherai.qxrmvk","versionName":"2.0","versionCode":2,"commitSha":"bad001","sha1":"0123456789ABCDEF0123456789ABCDEF01234567","sha256":"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF","verified":false}"""
-            val verifiedJson = """{"applicationId":"com.aistudio.aetherai.qxrmvk","versionName":"2.2","versionCode":4,"commitSha":"good002","sha1":"0123456789ABCDEF0123456789ABCDEF01234567","sha256":"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF","buildResult":"VERIFIED_SUCCESS","verified":true,"workflowName":"Build & Verify AETHER AI APK","runId":702,"generatedAt":"2026-12-06T02:00:00Z"}"""
+            val verifiedJson = """{"applicationId":"com.aistudio.aetherai.qxrmvk","versionName":"2.2","versionCode":4,"commitSha":"good002","sha1":"0123456789ABCDEF0123456789ABCDEF01234567","sha256":"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF","buildResult":"VERIFIED_SUCCESS","verified":true,"isPermanentReleaseIdentity":true,"workflowName":"Build & Verify AETHER AI APK","runId":702,"generatedAt":"2026-12-06T02:00:00Z"}"""
 
             fun makeZipBytes(json: String): ByteArray {
                 val baos = java.io.ByteArrayOutputStream()
