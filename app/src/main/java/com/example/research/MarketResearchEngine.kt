@@ -10,7 +10,8 @@ import com.example.data.network.OpenSourceResearchClient
 import java.util.UUID
 
 enum class ResearchDomain(val label: String, val searchQuery: String) {
-    FREELANCING("Freelancing Services", "freelance automation proposal cli"),
+    FREELANCING("Freelancing Services", "Upwork Fiverr Freelancer Pakistan freelancer jobs official platform terms payout"),
+    MARKETPLACE_INTEGRATIONS("Official Marketplace APIs & AI Agents", "Upwork MCP Fiverr MCP official API OAuth 2.0 AI agent integration developer docs"),
     AI_AUTOMATION("AI Automation Workflows", "n8n workflow ai automation"),
     AI_AGENTS("Autonomous AI Agents", "ai agent orchestration framework"),
     MICRO_SAAS("Micro-SaaS Tools", "micro saas boilerplates kotlin"),
@@ -130,7 +131,7 @@ class MarketResearchEngine(
             officialUrl = platform?.officialUrl ?: (topRepo?.url ?: "https://github.com"),
             demandSignal = demandSignal,
             targetCustomers = when (domain) {
-                ResearchDomain.FREELANCING, ResearchDomain.AI_AUTOMATION -> "SMBs, Shopify/SaaS founders, agencies needing workflow automation"
+                ResearchDomain.FREELANCING, ResearchDomain.MARKETPLACE_INTEGRATIONS, ResearchDomain.AI_AUTOMATION -> "SMBs, Shopify/SaaS founders, agencies needing workflow automation or marketplace services"
                 ResearchDomain.ANDROID_APPS, ResearchDomain.MICRO_SAAS -> "Android productivity users & developer teams"
                 ResearchDomain.DIGITAL_PRODUCTS, ResearchDomain.TEMPLATES, ResearchDomain.PROMPT_KITS -> "Solo creators, indie hackers, engineering teams"
                 else -> "Tech teams, AI startups, open-source adopters"
@@ -179,6 +180,7 @@ class MarketResearchEngine(
     ): List<MarketOpportunityEntity> {
         val coreDomains = listOf(
             ResearchDomain.FREELANCING,
+            ResearchDomain.MARKETPLACE_INTEGRATIONS,
             ResearchDomain.AI_AUTOMATION,
             ResearchDomain.AI_AGENTS,
             ResearchDomain.MICRO_SAAS,
