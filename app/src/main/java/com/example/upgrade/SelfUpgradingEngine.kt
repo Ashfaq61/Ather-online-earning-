@@ -58,8 +58,8 @@ data class RemoteUpdateCheckResult(
 object SelfUpgradingEngine {
 
     const val EXPECTED_APPLICATION_ID = "com.aistudio.aetherai.qxrmvk"
-    const val EXPECTED_SIGNING_SHA1 = "6F:65:A2:5D:D5:77:B0:6D:FC:9E:03:34:2E:62:0E:6F:D1:AA:9E:27"
-    const val EXPECTED_SIGNING_SHA256 = "0B:47:98:C7:EE:67:D5:86:42:E0:55:66:90:A9:3E:EE:1B:D2:C0:9A:DA:A5:4E:82:AD:65:B7:45:24:E0:FA:76"
+    const val EXPECTED_SIGNING_SHA1 = "27:AF:74:06:C4:4C:A5:22:A7:C1:FB:7C:C2:DD:B7:CD:B0:93:2F:50"
+    const val EXPECTED_SIGNING_SHA256 = "CC:BE:2B:FA:33:4C:48:F0:EC:64:C0:11:0C:96:3E:A7:3A:73:D4:79:DA:10:24:32:DC:F4:A5:60:93:E2:B4:63"
     const val KEYSTORE_ALIAS = "aura"
 
     fun verifySigningIdentity(sha1: String, sha256: String): Boolean {
