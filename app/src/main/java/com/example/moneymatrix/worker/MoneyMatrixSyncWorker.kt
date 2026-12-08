@@ -21,6 +21,7 @@ import com.example.moneymatrix.engine.MoneyMatrixAccountManager
 import com.example.moneymatrix.engine.MoneyMatrixCeoOrchestrator
 import com.example.moneymatrix.engine.ProfitIntelligenceEngine
 import com.example.moneymatrix.engine.ReviewEarningEngine
+import kotlinx.coroutines.flow.first
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -38,6 +39,22 @@ class MoneyMatrixSyncWorker(
         val app = applicationContext as? AetherApplication
         val db = app?.database ?: AetherDatabase.getInstance(applicationContext)
         val dao = db.dao()
+        val settingsStore = app?.settingsStore ?: com.example.data.preferences.AppSettingsDataStore(applicationContext)
+        val settings = settingsStore.settingsFlow.first()
+        if (settings.emergencyStopActive || !settings.autonomousModeEnabled) {
+            val reason = if (settings.emergencyStopActive) "Emergency Stop active" else "Autonomous mode disabled"
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    actor = "MoneyMatrixSyncWorker",
+                    action = "BACKGROUND_SYNC_SKIPPED",
+                    target = "MoneyMatrixEngine",
+                    policyResult = "BLOCKED",
+                    details = "Money Matrix worker safely skipped: $reason."
+                )
+            )
+            return Result.success()
+        }
         val vault = app?.vault ?: KeystoreVault(applicationContext)
 
         val countryEngine = GlobalCountryEngine()
