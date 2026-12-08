@@ -37,7 +37,18 @@ jobs:
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-      - name: Run Android unit tests and debug build
+      - name: Create ephemeral CI-only test signing key
+        working-directory: app
+        run: |
+          keytool -genkeypair -v \
+            -keystore aether.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=AETHER CI Test Only, OU=CI, O=AETHER, L=NA, ST=NA, C=US"
+      - name: Run Android unit tests and debug build (test key only)
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
+          # This CI-only keystore is ephemeral and is never a release/update signing key.
+          env -u CI ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
