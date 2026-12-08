@@ -271,10 +271,10 @@ class GlobalEarningDiscoveryEngine(
                 estimatedHours = hours,
                 paymentDelayDays = delayDays,
                 requiredInvestmentUsd = 0.0,
-                availableWorkVolume = 3,
+                availableWorkVolume = 0, // No live task feed has confirmed available work yet.
                 riskLevel = risk,
                 historicalSuccessRate = 0.0,
-                hasGenuinePaymentHistory = true,
+                hasGenuinePaymentHistory = false, // Catalog presence is not payment evidence.
                 requiresHumanApproval = true,
                 requiredSkillsSummary = skills,
                 paymentMethodsCsv = payMethods.joinToString(", "),
