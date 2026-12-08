@@ -5,7 +5,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class ReleaseMetadataVerificationTests {
 
     private val sha1 = "27AF7406C44CA522A7C1FB7CC2DDB7CDB0932F50"
