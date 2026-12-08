@@ -41,8 +41,12 @@ class MoneyMatrixSyncWorker(
         val dao = db.dao()
         val settingsStore = app?.settingsStore ?: com.example.data.preferences.AppSettingsDataStore(applicationContext)
         val settings = settingsStore.settingsFlow.first()
-        if (settings.emergencyStopActive || !settings.autonomousModeEnabled) {
-            val reason = if (settings.emergencyStopActive) "Emergency Stop active" else "Autonomous mode disabled"
+        val autonomy = dao.getAutonomousStateOnce()
+        val blockedByStop = settings.emergencyStopActive || autonomy?.emergencyStopEngaged == true
+        val continuousModeReady = autonomy?.autonomyLevel == 4 &&
+            autonomy.autonomousOperationsActive && autonomy.earningWorkflowsActive
+        if (blockedByStop || !continuousModeReady) {
+            val reason = if (blockedByStop) "Emergency Stop active" else "Continuous autonomy level 4 is not enabled"
             dao.insertAuditLog(
                 AuditLogEntity(
                     id = UUID.randomUUID().toString(),
