@@ -15,6 +15,8 @@ jobs:
       KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
       KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      KEYSTORE_PATH: $KEYSTORE_PATH
+      KEYSTORE_SECRET_AVAILABLE: ${{ secrets.KEYSTORE_BASE64 != '' && 'yes' || 'no' }}
     permissions:
       contents: read
     steps:
@@ -97,38 +99,73 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "::error ::Permanent signing environment variables or KEYSTORE_BASE64 are missing."
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "::error ::KEYSTORE_BASE64 secret is empty or unavailable for this trigger."
             exit 1
           fi
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > app/aether.keystore
-          test -s app/aether.keystore
+          mkdir -p "$(dirname "$KEYSTORE_PATH")"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \n\r' | base64 -d > "$KEYSTORE_PATH"
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "::error ::Decoded keystore is empty at $KEYSTORE_PATH."
+            exit 1
+          fi
+          KEYSTORE_SIZE=$(wc -c < "$KEYSTORE_PATH" | tr -d '[:space:]')
+          echo "keystore restored"
+          echo "keystore size: ${KEYSTORE_SIZE} bytes"
 
       - name: Compute Expected Keystore Fingerprints
         id: keystore_meta
+        if: ${{ always() }}
         working-directory: ${{ steps.detect.outputs.android_root }}
         run: |
-          if [ ! -s "app/aether.keystore" ]; then
-            echo "::error ::Missing restored keystore (app/aether.keystore)."
+          set -euo pipefail
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            KEYSTORE_SIZE=0
+            if [ -e "$KEYSTORE_PATH" ]; then
+              KEYSTORE_SIZE=$(wc -c < "$KEYSTORE_PATH" | tr -d '[:space:]')
+            fi
+            echo "::error ::Keystore missing or empty at '$KEYSTORE_PATH' (size: ${KEYSTORE_SIZE} bytes; KEYSTORE_BASE64 available: ${KEYSTORE_SECRET_AVAILABLE})."
+            if [ "${{ github.event_name }}" = "pull_request" ] && [ "$KEYSTORE_SECRET_AVAILABLE" != "yes" ]; then
+              echo "::error ::secrets are not available for this trigger (fork/bot pull request)."
+            fi
             exit 1
           fi
-          if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "::error ::Missing signing env vars (KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD)."
+          if [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+            echo "::error ::Signing password or alias secrets are missing."
             exit 1
           fi
-          KEYTOOL_OUT=$(keytool -list -v -keystore app/aether.keystore -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD")
+          KEYTOOL_ERROR_FILE=$(mktemp)
+          if ! KEYTOOL_OUT=$(keytool -list -v -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" 2>"$KEYTOOL_ERROR_FILE"); then
+            echo "::error ::keytool could not read '$KEYSTORE_PATH'. Check the keystore format, KEY_ALIAS and KEYSTORE_PASSWORD."
+            sed -n '1,12p' "$KEYTOOL_ERROR_FILE"
+            rm -f "$KEYTOOL_ERROR_FILE"
+            exit 1
+          fi
+          rm -f "$KEYTOOL_ERROR_FILE"
           EXPECTED_OWNER=$(echo "$KEYTOOL_OUT" | grep -iE "^[[:space:]]*Owner:" | head -n1 || true)
           EXPECTED_SHA1_COLON=$(echo "$KEYTOOL_OUT" | grep -iE "^[[:space:]]*SHA-?1:" | head -n1 | sed -E 's/.*SHA-?1:[[:space:]]*//' | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')
           EXPECTED_SHA256_COLON=$(echo "$KEYTOOL_OUT" | grep -iE "^[[:space:]]*SHA-?256:" | head -n1 | sed -E 's/.*SHA-?256:[[:space:]]*//' | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')
           EXPECTED_SHA1=$(echo "$EXPECTED_SHA1_COLON" | tr -d ':')
           EXPECTED_SHA256=$(echo "$EXPECTED_SHA256_COLON" | tr -d ':')
           if [ -z "$EXPECTED_SHA1" ] || [ -z "$EXPECTED_SHA256" ]; then
-            echo "::error ::Failed to extract expected SHA-1/SHA-256 from restored app/aether.keystore."
+            echo "::error ::Could not extract SHA-1/SHA-256 from '$KEYSTORE_PATH'."
             exit 1
           fi
-          echo "Debug Keystore $EXPECTED_OWNER"
-          echo "Expected Debug Keystore SHA-1:   $EXPECTED_SHA1"
-          echo "Expected Debug Keystore SHA-256: $EXPECTED_SHA256"
+          REQUIRED_SHA1="27AF7406C44CA522A7C1FB7CC2DDB7CDB0932F50"
+          REQUIRED_SHA256="CCBE2BFA334C48F0EC64C0110C963EA73A73D479DA102432DCF4A56093E2B463"
+          if [ "$EXPECTED_SHA1" != "$REQUIRED_SHA1" ] || [ "$EXPECTED_SHA256" != "$REQUIRED_SHA256" ]; then
+            echo "::error ::Permanent AETHER signing certificate mismatch; refusing to build with a different identity."
+            echo "Required SHA-1: $REQUIRED_SHA1"
+            echo "Actual SHA-1:   $EXPECTED_SHA1"
+            echo "Required SHA-256: $REQUIRED_SHA256"
+            echo "Actual SHA-256:   $EXPECTED_SHA256"
+            exit 1
+          fi
+          echo "Verified permanent AETHER signing identity."
+          echo "Signing certificate owner: $EXPECTED_OWNER"
+          echo "Expected signing SHA-1: $EXPECTED_SHA1"
+          echo "Expected signing SHA-256: $EXPECTED_SHA256"
           echo "expected_sha1=$EXPECTED_SHA1" >> "$GITHUB_OUTPUT"
           echo "expected_sha256=$EXPECTED_SHA256" >> "$GITHUB_OUTPUT"
           echo "expected_sha1_colon=$EXPECTED_SHA1_COLON" >> "$GITHUB_OUTPUT"
@@ -175,8 +212,8 @@ jobs:
             echo "::error ::Missing Debug APK at $APK."
             exit 1
           fi
-          if [ ! -s "app/aether.keystore" ]; then
-            echo "::error ::Missing restored debug keystore (app/aether.keystore)."
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "::error ::Missing restored debug keystore ($KEYSTORE_PATH)."
             exit 1
           fi
           ls -l "$APK"
@@ -650,7 +687,7 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > app/aether.keystore
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > $KEYSTORE_PATH
           fi
       - name: Run Tool Registry & Policy Sandbox Checks in CI
         run: |
