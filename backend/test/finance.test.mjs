@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { PaymentEmpireService } from "../dist/finance/PaymentEmpireService.js";
+import { PaymentEmpireService } from "../src/finance/PaymentEmpireService.ts";
 
 function verifyHmacSha256(secret, rawBody, headerSig) {
   if (!secret || !headerSig) return false;
