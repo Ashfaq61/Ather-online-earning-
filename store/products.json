@@ -1,0 +1,55 @@
+{
+  "currency": "USD",
+  "status": "catalogue_only_checkout_not_live",
+  "products": [
+    {
+      "id": "website-starter",
+      "name": "Small Business Website Starter Kit",
+      "price": 9,
+      "description": "Responsive landing-page starter, copy checklist, launch checklist and SEO worksheet.",
+      "delivery": "PDF, HTML and editable worksheets"
+    },
+    {
+      "id": "whatsapp-catalog",
+      "name": "WhatsApp Catalog & Sales Kit",
+      "price": 7,
+      "description": "Product-list spreadsheet, description prompts, FAQ replies and order-tracking template.",
+      "delivery": "XLSX and PDF"
+    },
+    {
+      "id": "content-kit",
+      "name": "30-Day Urdu & English Content Kit",
+      "price": 5,
+      "description": "Monthly post planner, caption frameworks, content calendar and reusable campaign ideas.",
+      "delivery": "DOCX and XLSX"
+    },
+    {
+      "id": "invoice-tracker",
+      "name": "Invoice & Expense Tracker Bundle",
+      "price": 6,
+      "description": "Editable invoice, quotation, sales log and monthly expense tracker templates.",
+      "delivery": "XLSX and DOCX"
+    },
+    {
+      "id": "ai-prompts",
+      "name": "Small Business AI Prompt Pack",
+      "price": 5,
+      "description": "Practical prompts for product descriptions, customer support, marketing and planning.",
+      "delivery": "PDF and TXT"
+    },
+    {
+      "id": "freelance-forms",
+      "name": "Freelance Proposal & Client Forms",
+      "price": 8,
+      "description": "Proposal outline, client brief, project scope, revision log and handover checklist.",
+      "delivery": "DOCX and PDF"
+    },
+    {
+      "id": "brand-starter",
+      "name": "Brand Identity Starter Pack",
+      "price": 7,
+      "description": "Brand brief, color and type worksheet, logo handoff checklist and social profile planner.",
+      "delivery": "PDF and editable worksheets"
+    }
+  ]
+}
