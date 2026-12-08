@@ -2,9 +2,9 @@ name: Build & Verify AETHER AI APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, ceo/earning-storefront-v1, 'feature/**' ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main, master, ceo/earning-storefront-v1 ]
   workflow_dispatch:
 
 jobs:

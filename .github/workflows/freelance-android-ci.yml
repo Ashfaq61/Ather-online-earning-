@@ -1,0 +1,63 @@
+name: AETHER Freelance Browser Android CI
+
+on:
+  pull_request:
+    branches: [ ceo/earning-storefront-v1 ]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/freelance-android-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-test:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android SDK
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -n1)"
+          fi
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+      - name: Create ephemeral CI-only test signing key
+        working-directory: app
+        run: |
+          keytool -genkeypair -v \
+            -keystore aether.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=AETHER CI Test Only, OU=CI, O=AETHER, L=NA, ST=NA, C=US"
+      - name: Run Android unit tests and debug build (test key only)
+        run: |
+          chmod +x ./gradlew
+          # This CI-only keystore is ephemeral and is never a release/update signing key.
+          env -u CI ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
+
+      - name: Upload CI debug APK (test key only; not for app updates)
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: aether-ci-debug-apk-test-only
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

@@ -20,6 +20,7 @@ import { PaperclipBridgeService } from "./paperclip/PaperclipBridgeService.js";
 import { PaperclipAdapterType, PaperclipIssue } from "./paperclip/types.js";
 import { PaymentEmpireService } from "./finance/PaymentEmpireService.js";
 import { GlobalEmpireService } from "./finance/GlobalEmpireService.js";
+import { createBusinessOperationsRouter } from "./business/BusinessOperations.js";
 
 dotenv.config();
 
@@ -68,6 +69,9 @@ function requireAuth(req: express.Request, res: express.Response, next: express.
   }
   next();
 }
+
+// Authenticated business operations: catalog drafts, CRM leads and approval-gated marketing.
+app.use("/api/business", requireAuth, createBusinessOperationsRouter(pool, () => emergencyStopActive));
 
 app.get("/health", async (_req, res) => {
   let queueDepth = 0;
