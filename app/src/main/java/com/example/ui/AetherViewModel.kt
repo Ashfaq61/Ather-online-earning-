@@ -384,6 +384,9 @@ class AetherViewModel constructor(
         viewModelScope.launch {
             runCatching { financialAuditor.ensureDefaultProviderConfigsSeeded() }
         }
+        viewModelScope.launch {
+            runCatching { mmAccountManager.seedInitialAccountsIfEmpty() }
+        }
         refreshResourceSnapshot()
         syncPaperclipCompany()
         inspectLocalUpdateCompatibility()
