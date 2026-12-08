@@ -769,6 +769,7 @@ class AetherViewModel constructor(
 
     private companion object {
         const val DEFAULT_AUTONOMOUS_REPOSITORY = "Ashfaq61/Ather-online-earning-"
+        const val CLOUD_ADMIN_TOKEN_ALIAS = "aether_cloud_admin_token"
     }
 
     fun sendChatMessage(prompt: String) {
@@ -1969,6 +1970,39 @@ class AetherViewModel constructor(
     fun analyzeOllamaUrl(url: String): OllamaHostMode = ai.analyzeOllamaUrl(url)
 
     fun getMaskedKeyPreview(alias: String): String = vault.maskedPreview(alias)
+
+    fun getCloudAdminTokenPreview(): String = vault.maskedPreview(CLOUD_ADMIN_TOKEN_ALIAS)
+
+    fun saveCloudAdminToken(token: String) {
+        val normalized = token.trim()
+        if (normalized.isBlank()) {
+            _transient.update { it.copy(bannerMessage = "Cloud admin token was not changed (empty input).") }
+            return
+        }
+        vault.saveSecret(CLOUD_ADMIN_TOKEN_ALIAS, normalized)
+        _transient.update { it.copy(bannerMessage = "Cloud admin token saved encrypted in Android Keystore.") }
+    }
+
+    fun createCloudTestObjective() {
+        viewModelScope.launch {
+            val token = vault.getSecret(CLOUD_ADMIN_TOKEN_ALIAS)
+            if (token.isNullOrBlank()) {
+                _transient.update { it.copy(bannerMessage = "Save the Cloud AETHER_ADMIN_TOKEN first.") }
+                return@launch
+            }
+            val result = cloudClient.dispatchObjective(
+                settings.value.cloudBackendUrl,
+                token,
+                "AETHER cloud connection test",
+                "Run a harmless connectivity test. Return a short status report only; do not publish, message anyone, spend money, or modify accounts."
+            )
+            _transient.update { it.copy(bannerMessage = result.fold(
+                onSuccess = { "Cloud test task accepted: ${it.take(180)}" },
+                onFailure = { "Cloud test task failed: ${it.message ?: "unknown error"}" }
+            )) }
+        }
+    }
+
 
     fun saveCloudBackendUrl(url: String) {
         viewModelScope.launch {

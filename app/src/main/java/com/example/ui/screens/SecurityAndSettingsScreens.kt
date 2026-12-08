@@ -884,6 +884,9 @@ fun SettingsApiCenterScreen(
     paperclipStatus: PaperclipStatusDto,
     getMaskedKey: (String) -> String,
     getMaskedPaperclipToken: () -> String,
+    getMaskedCloudAdminToken: () -> String = { "Not configured" },
+    onSaveCloudAdminToken: (String) -> Unit = {},
+    onCreateCloudTestObjective: () -> Unit = {},
     analyzeOllamaUrl: (String) -> com.example.ai.OllamaHostMode,
     onSaveSlot: (String?, String, AiProviderType, String, String, String, Boolean, Boolean, Int) -> Unit,
     onDeleteSlot: (ApiSlotEntity) -> Unit,
@@ -911,6 +914,7 @@ fun SettingsApiCenterScreen(
     var showAddSlot by remember { mutableStateOf(false) }
     var modelPickerSlot by remember { mutableStateOf<ApiSlotEntity?>(null) }
     var cloudUrlInput by remember(settings.cloudBackendUrl) { mutableStateOf(settings.cloudBackendUrl) }
+    var cloudAdminTokenInput by remember { mutableStateOf("") }
     var paperclipTokenInput by remember { mutableStateOf("") }
     var paperclipBudgetInput by remember(settings.paperclipBudgetMonthlyCents) { mutableStateOf(settings.paperclipBudgetMonthlyCents.toString()) }
     var paperclipAdapterInput by remember(settings.paperclipDefaultAdapter) { mutableStateOf(settings.paperclipDefaultAdapter) }
@@ -1230,6 +1234,22 @@ fun SettingsApiCenterScreen(
                     Text("Cloud Autonomous Engine & Background Sync", style = MaterialTheme.typography.titleMedium, color = SovereignViolet)
                     Spacer(Modifier.height(4.dp))
                     Text(cloudStatus.details, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Cloud Admin Token: ${getMaskedCloudAdminToken()}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                    OutlinedTextField(
+                        value = cloudAdminTokenInput,
+                        onValueChange = { cloudAdminTokenInput = it },
+                        label = { Text("Cloud AETHER_ADMIN_TOKEN (stored encrypted on this device)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth().testTag("cloud_admin_token_input")
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            onSaveCloudAdminToken(cloudAdminTokenInput)
+                            cloudAdminTokenInput = ""
+                        }, modifier = Modifier.testTag("save_cloud_admin_token_button")) { Text("Save Admin Token") }
+                        OutlinedButton(onClick = onCreateCloudTestObjective, modifier = Modifier.testTag("send_cloud_test_objective_button")) { Text("Send Test Task") }
+                    }
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = cloudUrlInput,
