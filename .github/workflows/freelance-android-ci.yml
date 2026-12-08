@@ -52,3 +52,12 @@ jobs:
           chmod +x ./gradlew
           # This CI-only keystore is ephemeral and is never a release/update signing key.
           env -u CI ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
+
+      - name: Upload CI debug APK (test key only; not for app updates)
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: aether-ci-debug-apk-test-only
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
