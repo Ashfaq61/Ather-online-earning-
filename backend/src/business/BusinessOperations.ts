@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import { Pool } from "pg";
 import crypto from "node:crypto";
+import { createResearchCrmRouter } from "./ResearchCrm.js";
 
 type StopReader = () => boolean;
 
@@ -112,6 +113,8 @@ export function createBusinessOperationsRouter(pool: Pool | null, isEmergencySto
     if (!result.rowCount) { res.status(409).json({ error: "Draft not found or not in DRAFT state." }); return; }
     res.json({ draft: result.rows[0], published: false, message: "Approved and queued for a future connected publisher; this endpoint does not post to social platforms." });
   });
+
+  router.use(createResearchCrmRouter(pool, isEmergencyStopped));
 
   return router;
 }
