@@ -4,52 +4,73 @@
   "products": [
     {
       "id": "website-starter",
+      "slug": "website-starter-kit",
       "name": "Small Business Website Starter Kit",
+      "category": "Business toolkit",
       "price": 9,
       "description": "Responsive landing-page starter, copy checklist, launch checklist and SEO worksheet.",
-      "delivery": "PDF, HTML and editable worksheets"
+      "delivery": "PDF, HTML and editable worksheets",
+      "gumroadUrl": "https://aetherstudio1.gumroad.com/l/wmaeq"
     },
     {
       "id": "whatsapp-catalog",
+      "slug": "whatsapp-catalog-kit",
       "name": "WhatsApp Catalog & Sales Kit",
+      "category": "WhatsApp commerce",
       "price": 7,
       "description": "Product-list spreadsheet, description prompts, FAQ replies and order-tracking template.",
-      "delivery": "XLSX and PDF"
+      "delivery": "XLSX and PDF",
+      "gumroadUrl": "https://aetherstudio1.gumroad.com/l/njksvq"
     },
     {
       "id": "content-kit",
+      "slug": "content-kit",
       "name": "30-Day Urdu & English Content Kit",
+      "category": "Content bundle",
       "price": 5,
       "description": "Monthly post planner, caption frameworks, content calendar and reusable campaign ideas.",
-      "delivery": "DOCX and XLSX"
+      "delivery": "DOCX and XLSX",
+      "gumroadUrl": "https://aetherstudio1.gumroad.com/l/doumz"
     },
     {
       "id": "invoice-tracker",
+      "slug": "invoice-expense-kit",
       "name": "Invoice & Expense Tracker Bundle",
+      "category": "Finance templates",
       "price": 6,
       "description": "Editable invoice, quotation, sales log and monthly expense tracker templates.",
-      "delivery": "XLSX and DOCX"
+      "delivery": "XLSX and DOCX",
+      "gumroadUrl": "https://aetherstudio1.gumroad.com/l/xpdtpi"
     },
     {
       "id": "ai-prompts",
+      "slug": "ai-prompt-pack",
       "name": "Small Business AI Prompt Pack",
+      "category": "AI productivity",
       "price": 5,
       "description": "Practical prompts for product descriptions, customer support, marketing and planning.",
-      "delivery": "PDF and TXT"
+      "delivery": "PDF and TXT",
+      "gumroadUrl": "https://aetherstudio1.gumroad.com/l/qclzl"
     },
     {
       "id": "freelance-forms",
+      "slug": "freelance-forms-kit",
       "name": "Freelance Proposal & Client Forms",
+      "category": "Freelancer toolkit",
       "price": 8,
       "description": "Proposal outline, client brief, project scope, revision log and handover checklist.",
-      "delivery": "DOCX and PDF"
+      "delivery": "DOCX and PDF",
+      "gumroadUrl": "https://aetherstudio1.gumroad.com/l/ruffcdu"
     },
     {
       "id": "brand-starter",
+      "slug": "brand-starter-kit",
       "name": "Brand Identity Starter Pack",
+      "category": "Brand starter",
       "price": 7,
       "description": "Brand brief, color and type worksheet, logo handoff checklist and social profile planner.",
-      "delivery": "PDF and editable worksheets"
+      "delivery": "PDF and editable worksheets",
+      "gumroadUrl": "https://aetherstudio1.gumroad.com/l/abnhqz"
     }
   ]
 }

@@ -1,0 +1,11 @@
+{
+  "name": "aether-storefront",
+  "private": true,
+  "type": "module",
+  "description": "AETHER Cloudflare Pages storefront (static site in store/, Pages Function in functions/)",
+  "scripts": {
+    "build": "node scripts/build-store.mjs",
+    "check": "node scripts/build-store.mjs --check",
+    "test": "npm run check && node --test test/"
+  }
+}
