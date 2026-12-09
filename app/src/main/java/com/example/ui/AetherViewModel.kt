@@ -1880,7 +1880,19 @@ class AetherViewModel constructor(
                 existing?.secretAlias?.ifBlank { "api_key_$id" } ?: "api_key_$id"
             } else ""
             if (apiKeyPlaintext.isNotBlank() && alias.isNotBlank()) {
-                vault.saveSecret(alias, apiKeyPlaintext.trim())
+                val verified = runCatching {
+                    val normalizedKey = apiKeyPlaintext.trim()
+                    vault.saveSecret(alias, normalizedKey)
+                    vault.getSecret(alias) == normalizedKey
+                }.getOrDefault(false)
+                if (!verified) {
+                    _transient.update {
+                        it.copy(
+                            bannerMessage = "API key could not be securely saved and read back. Existing provider settings were left unchanged; check device Keystore and re-enter the key."
+                        )
+                    }
+                    return@launch
+                }
             }
             val keyReady = !providerType.requiresApiKey || (alias.isNotBlank() && vault.hasSecret(alias))
             val slot = (existing ?: ApiSlotEntity(
@@ -1906,7 +1918,12 @@ class AetherViewModel constructor(
                 secretAlias = alias
             )
             dao.upsertApiSlot(slot)
-            _transient.update { it.copy(bannerMessage = "Saved API slot '${slot.label}' cleanly.") }
+            val saveMessage = if (providerType.requiresApiKey && !keyReady) {
+                "Provider settings saved, but its API key is not decryptable. Re-enter the key before using this provider."
+            } else {
+                "Saved API slot '${slot.label}' and verified its stored credentials."
+            }
+            _transient.update { it.copy(bannerMessage = saveMessage) }
         }
     }
 
