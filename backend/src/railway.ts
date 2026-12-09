@@ -17,6 +17,11 @@ try {
     "utf8"
   );
   await pool.query(businessMigration);
+  const researchMigration = await readFile(
+    new URL("../sql/migrations/002_research_crm_pipeline.sql", import.meta.url),
+    "utf8"
+  );
+  await pool.query(researchMigration);
   console.log("AETHER PostgreSQL schema and additive business migration are ready.");
 } finally {
   await pool.end();
