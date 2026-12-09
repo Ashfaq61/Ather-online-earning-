@@ -328,55 +328,15 @@ class ModelDiscoveryEngine(
         if (routerRes.success && routerRes.models.isNotEmpty()) {
             return routerRes
         }
-        // Fallback to public Hugging Face Hub Inference Provider catalog when router /models returns 404 or limited list
-        if (routerRes.statusTag in setOf("AUTH_ERROR", "CREDITS_REQUIRED", "PERMISSION_ERROR")) {
-            return routerRes
-        }
-        return try {
-            val hubUrl = "https://huggingface.co/api/models?pipeline_tag=text-generation&inference_provider=all&sort=downloads&direction=-1&limit=25"
-            val req = Request.Builder()
-                .url(hubUrl)
-                .get()
-                .apply {
-                    if (!apiKey.isNullOrBlank()) header("Authorization", "Bearer $apiKey")
-                }
-                .build()
-            httpClient.newCall(req).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) {
-                    val cls = HttpErrorClassifier.classifyHttpCode(resp.code, body, AiProviderType.HUGGINGFACE.displayName)
-                    return ModelDiscoveryResult(false, AiProviderType.HUGGINGFACE, emptyList(), cls.statusTag, cls.userFriendlyMessage)
-                }
-                val arr = JSONArray(body)
-                val out = buildList {
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.optJSONObject(i) ?: continue
-                        val id = obj.optString("id").trim()
-                        if (id.isBlank() || isLikelyNonChatModelId(id)) continue
-                        add(
-                            DiscoveredModel(
-                                id = id,
-                                displayName = id,
-                                providerType = AiProviderType.HUGGINGFACE,
-                                supportsChat = true,
-                                isVerifiedFree = true,
-                                pricingNote = "HF Inference Provider"
-                            )
-                        )
-                    }
-                }
-                ModelDiscoveryResult(
-                    success = out.isNotEmpty(),
-                    providerType = AiProviderType.HUGGINGFACE,
-                    models = out,
-                    statusTag = if (out.isNotEmpty()) "ONLINE" else "MODEL_UNAVAILABLE",
-                    errorDetail = if (out.isEmpty()) "No active HF text-generation models found." else ""
-                )
+        // The public Hub catalog only proves a model exists; it does not prove this token
+        // can invoke it through an Inference Provider. Never label catalog entries ONLINE.
+        return routerRes.copy(
+            success = false,
+            models = emptyList(),
+            errorDetail = routerRes.errorDetail.ifBlank {
+                "Hugging Face model catalog is not an inference test. Check token permission 'Make calls to Inference Providers', available credits, and test a provider-served model."
             }
-        } catch (e: Exception) {
-            val cls = HttpErrorClassifier.classifyException(e, AiProviderType.HUGGINGFACE, baseUrl)
-            ModelDiscoveryResult(false, AiProviderType.HUGGINGFACE, emptyList(), cls.statusTag, PromptInjectionFirewall.redactSecrets(cls.userFriendlyMessage))
-        }
+        )
     }
 
     private fun discoverOllamaModels(baseUrl: String, apiKey: String?): ModelDiscoveryResult {
