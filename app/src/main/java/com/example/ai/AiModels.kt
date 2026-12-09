@@ -45,7 +45,8 @@ enum class AiProviderType(
         defaultBaseUrl = "https://router.huggingface.co/v1/chat/completions",
         defaultModel = "Qwen/Qwen2.5-72B-Instruct",
         requiresApiKey = true,
-        supportsFreeTier = true,
+        // HF Inference Providers may consume credits; never assume a free tier.
+        supportsFreeTier = false,
         estimatedCostPer1kTokensUsd = 0.0004
     ),
     OPENAI_COMPAT(
