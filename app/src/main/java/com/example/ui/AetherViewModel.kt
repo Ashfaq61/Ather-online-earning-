@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -1918,6 +1919,14 @@ class AetherViewModel constructor(
                 secretAlias = alias
             )
             dao.upsertApiSlot(slot)
+            val persistedSlot = dao.getAllApiSlotsOnce().firstOrNull { it.id == slot.id }
+            val persistedKey = alias.isBlank() || vault.getSecret(alias) != null
+            if (persistedSlot != slot || !persistedKey) {
+                _transient.update {
+                    it.copy(bannerMessage = "Save verification failed for ${slot.label}. Settings were not confirmed durable; keep the current app data and retry.")
+                }
+                return@launch
+            }
             val saveMessage = if (providerType.requiresApiKey && !keyReady) {
                 "Provider settings saved, but its API key is not decryptable. Re-enter the key before using this provider."
             } else {
@@ -1971,15 +1980,30 @@ class AetherViewModel constructor(
     fun selectSlotModel(slot: ApiSlotEntity, newModelId: String) {
         if (newModelId.isBlank()) return
         viewModelScope.launch {
-            dao.upsertApiSlot(slot.copy(modelId = newModelId.trim(), lastTestStatus = "NOT_TESTED"))
-            _transient.update { it.copy(bannerMessage = "${slot.label} switched to $newModelId.") }
+            val updated = slot.copy(modelId = newModelId.trim(), lastTestStatus = "NOT_TESTED")
+            dao.upsertApiSlot(updated)
+            val persisted = dao.getAllApiSlotsOnce().firstOrNull { it.id == slot.id }
+            _transient.update {
+                it.copy(bannerMessage = if (persisted?.modelId == updated.modelId) {
+                    "${slot.label} model saved and read back successfully."
+                } else {
+                    "Model selection could not be verified in local storage. Please retry."
+                })
+            }
         }
     }
 
     fun setActivePrimarySlot(slotId: String) {
         viewModelScope.launch {
             settingsStore.updateActivePrimarySlot(slotId)
-            _transient.update { it.copy(bannerMessage = "Updated active primary AI provider.") }
+            val persisted = settingsStore.settingsFlow.first().activePrimarySlotId
+            _transient.update {
+                it.copy(bannerMessage = if (persisted == slotId.trim()) {
+                    "Primary AI provider saved and read back successfully."
+                } else {
+                    "Primary provider selection could not be verified. Please retry."
+                })
+            }
         }
     }
 
