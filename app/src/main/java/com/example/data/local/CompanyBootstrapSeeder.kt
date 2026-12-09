@@ -96,6 +96,9 @@ object CompanyBootstrapSeeder {
                     lastErrorDetail = "",
                     secretAlias = "api_key_slot_gemini_direct"
                 )
+            } else if (slot.providerType == AiProviderType.HUGGINGFACE.name && slot.isFreeTier) {
+                // Hugging Face Inference Providers can consume credits; do not prioritize as free.
+                slot.copy(isFreeTier = false)
             } else if (slot.lastTestStatus == "KEY_NOT_SET" || slot.lastTestStatus == "FIREBASE_REQUIRED") {
                 slot.copy(lastTestStatus = "KEY_NOT_CONFIGURED")
             } else {
@@ -281,7 +284,7 @@ object CompanyBootstrapSeeder {
             baseUrl = AiProviderType.HUGGINGFACE.defaultBaseUrl,
             modelId = AiProviderType.HUGGINGFACE.defaultModel,
             priorityOrder = 4,
-            isFreeTier = true,
+            isFreeTier = false,
             isEnabled = true,
             lastTestStatus = "KEY_NOT_CONFIGURED",
             secretAlias = "api_key_slot_hf_router"
