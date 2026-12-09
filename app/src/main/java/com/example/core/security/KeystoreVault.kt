@@ -47,7 +47,9 @@ class KeystoreVault(private val context: Context) : SecretStore, BackupPayloadCi
     }
 
     override fun hasSecret(alias: String): Boolean {
-        return !prefs.getString(alias, null).isNullOrBlank()
+        // A ciphertext entry is not proof that its Android Keystore key is still usable.
+        // Decrypt it so provider routing never treats an unreadable/stale key as configured.
+        return getSecret(alias) != null
     }
 
     fun deleteSecret(alias: String) {
