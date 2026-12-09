@@ -35,7 +35,7 @@ class KeystoreVault(private val context: Context) : SecretStore, BackupPayloadCi
             return
         }
         val encrypted = encrypt(plaintext.toByteArray(Charsets.UTF_8))
-        prefs.edit().putString(alias, encrypted).apply()
+        check(prefs.edit().putString(alias, encrypted).commit()) { "Encrypted credential could not be durably committed to storage" }
     }
 
     override fun getSecret(alias: String): String? {
@@ -53,7 +53,7 @@ class KeystoreVault(private val context: Context) : SecretStore, BackupPayloadCi
     }
 
     fun deleteSecret(alias: String) {
-        prefs.edit().remove(alias).apply()
+        check(prefs.edit().remove(alias).commit()) { "Credential removal could not be committed to storage" }
     }
 
     fun maskedPreview(alias: String): String {
@@ -98,7 +98,7 @@ class KeystoreVault(private val context: Context) : SecretStore, BackupPayloadCi
         }
         val raw = ByteArray(32)
         SecureRandom().nextBytes(raw)
-        prefs.edit().putString(JVM_TEST_KEY_PREF, Base64.encodeToString(raw, Base64.NO_WRAP)).apply()
+        check(prefs.edit().putString(JVM_TEST_KEY_PREF, Base64.encodeToString(raw, Base64.NO_WRAP)).commit()) { "Test key could not be committed" }
         return SecretKeySpec(raw, "AES")
     }
 
