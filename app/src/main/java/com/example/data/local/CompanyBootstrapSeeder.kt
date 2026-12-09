@@ -43,8 +43,12 @@ object CompanyBootstrapSeeder {
             dao.upsertApiSlots(missingSlots)
         }
 
-        if (dao.getPlatformsOnce().isEmpty()) {
-            dao.upsertPlatforms(buildBaselinePlatforms())
+        // Add newly supported platforms to existing installations without overwriting
+        // user edits, account connections, verification results, or per-platform settings.
+        val existingPlatforms = dao.getPlatformsOnce().associateBy { it.id }
+        val missingPlatforms = buildBaselinePlatforms().filter { it.id !in existingPlatforms }
+        if (missingPlatforms.isNotEmpty()) {
+            dao.upsertPlatforms(missingPlatforms)
         }
 
         if (dao.getRecentMemoryOnce(1).isEmpty()) {
