@@ -130,7 +130,7 @@ class ProxyHandler(socketserver.BaseRequestHandler):
                 return
             _normalized, records = resolve_and_validate(host)
             upstream = connect_pinned(records)
-            audit_event(policy["task_id"], _normalized, "connected", records[0][3][0])
+            audit_event(policy["task_id"], _normalized, "connected", upstream.getpeername()[0])
             self.request.sendall(
                 b"HTTP/1.1 200 Connection Established\r\nProxy-Agent: AETHER\r\n\r\n"
             )
