@@ -25,6 +25,7 @@ import com.example.core.security.PromptInjectionFirewall
 import com.example.core.security.SecretStore
 import androidx.room.Room
 import com.example.data.preferences.AetherSettings
+import com.example.data.preferences.AppSettingsDataStore
 import com.example.data.local.AetherDao
 import com.example.data.local.AetherDatabase
 import com.example.data.local.AgentEntity
@@ -131,6 +132,29 @@ import javax.crypto.spec.GCMParameterSpec
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AetherUnitTests {
+
+    @Test
+    fun `primary provider selection survives settings store recreation`() = runTest(testDispatcher) {
+        val context = RuntimeEnvironment.getApplication()
+        val firstStore = AppSettingsDataStore(context)
+        val previousSelection = firstStore.settingsFlow.first().activePrimarySlotId
+        val selectedSlotId = "slot_persistence_regression"
+
+        try {
+            firstStore.updateActivePrimarySlot(selectedSlotId)
+
+            // Recreate the store wrapper to verify the value is read from persistent DataStore,
+            // rather than from a ViewModel or an in-memory settings object.
+            val recreatedStore = AppSettingsDataStore(context)
+            assertEquals(
+                selectedSlotId,
+                recreatedStore.settingsFlow.first().activePrimarySlotId
+            )
+        } finally {
+            firstStore.updateActivePrimarySlot(previousSelection)
+        }
+    }
+
 
     private lateinit var testDispatcher: TestDispatcher
     private var activeCoordinator: PaperclipCoordinator? = null
