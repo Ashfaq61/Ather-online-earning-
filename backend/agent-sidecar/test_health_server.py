@@ -44,11 +44,27 @@ class ReadinessTests(unittest.TestCase):
             "AGENT_MODEL_NAME": "qwen2.5",
             "AGENT_MODEL_BASE_URL": "http://ollama:11434",
         }
-        with patch.object(health_server, "browser_use_version", return_value="1.0.11"):
+        with patch.object(health_server, "browser_use_version", return_value="1.0.11"), \
+             patch.object(health_server, "ollama_model_status", return_value=(True, True)):
             payload, ready = health_server.readiness_payload(env)
         self.assertTrue(ready)
         self.assertEqual(payload["status"], "READY")
+        self.assertTrue(payload["modelReachable"])
+        self.assertTrue(payload["modelAvailable"])
         self.assertFalse(payload["executionEnabled"])
+
+    def test_configured_model_is_not_ready_when_ollama_is_unreachable(self):
+        env = {
+            "AGENT_MODEL_PROVIDER": "ollama",
+            "AGENT_MODEL_NAME": "qwen2.5",
+            "AGENT_MODEL_BASE_URL": "http://ollama:11434",
+        }
+        with patch.object(health_server, "browser_use_version", return_value="1.0.11"), \
+             patch.object(health_server, "ollama_model_status", return_value=(False, False)):
+            payload, ready = health_server.readiness_payload(env)
+        self.assertFalse(ready)
+        self.assertFalse(payload["modelReachable"])
+        self.assertFalse(payload["modelAvailable"])
 
 
 class HttpEndpointTests(unittest.TestCase):
