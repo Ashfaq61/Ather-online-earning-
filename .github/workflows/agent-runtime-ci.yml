@@ -57,6 +57,8 @@ jobs:
         run: docker build --tag aether-agent-sidecar:ci backend/agent-sidecar
       - name: Build minimal egress proxy image (no push)
         run: docker build --file backend/agent-sidecar/Dockerfile.egress --tag aether-egress-proxy:ci backend/agent-sidecar
+      - name: Build isolated Browser Use Chromium worker image (no push)
+        run: docker build --file backend/agent-sidecar/Dockerfile.worker --tag aether-browser-worker:ci backend/agent-sidecar
 
   egress-network-integration:
     runs-on: ubuntu-latest
