@@ -51,8 +51,7 @@ document.querySelectorAll('input[type=date]').forEach(x=>x.value=dateToday());
 function total(list,c){return list.filter(x=>x.currency===c).reduce((s,x)=>s+Number(x.amount),0)}
 function render(){
  const currencies=[...new Set([...db.income,...db.expenses].map(x=>x.currency))];
- const incomeSum=db.income.reduce((s,x)=>s+Number(x.amount),0),expenseSum=db.expenses.reduce((s,x)=>s+Number(x.amount),0);
- document.getElementById('rev').textContent=incomeSum.toFixed(2)+'*';document.getElementById('cost').textContent=expenseSum.toFixed(2)+'*';
+  document.getElementById('rev').textContent='By currency';document.getElementById('cost').textContent='By currency';
  document.getElementById('openTasks').textContent=db.tasks.filter(x=>!x.done).length;document.getElementById('orders').textContent=db.income.filter(x=>['Gumroad','Aether Studio services'].includes(x.site)).length;
  const sites=['BrightNest Energy','FlowAI Guides'];
  document.getElementById('siteCards').innerHTML=sites.map(site=>{const entries=db.income.filter(x=>x.site===site);const cs=[...new Set(entries.map(x=>x.currency))];return '<article class="card sitecard"><h3>'+site+'</h3><div class="label">Recorded revenue · by currency</div>'+(cs.length?cs.map(c=>'<div class="metric">'+money(total(entries,c),c)+'</div>').join(''):'<div class="metric">0.00</div><div class="label">No income recorded yet</div>')+'<div class="actions"><a class="btn" href="'+(site==='BrightNest Energy'?'https://brightnest-energy-site.pages.dev/':'https://flowai-guides-site.pages.dev/')+'" target="_blank" rel="noopener">Open website ↗</a></div></article>'}).join('');
