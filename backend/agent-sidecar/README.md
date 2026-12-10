@@ -27,10 +27,10 @@ Do not publish port 8888 on a public host interface. Do not put real tokens in s
 
 ## Current limitations — execution stays disabled
 
-- The proxy is packaged in the image but is **not wired to Browser Use**, the Node API, or a task coordinator.
-- The proxy still uses a process-wide/static allow-list and shared proxy credential. `task_policy.py` now provides tested primitives for validating coordinator-issued, SHA-256-hashed, expiring per-task credentials and domain allow-lists, but the proxy and coordinator do not consume these policies yet.
+- The proxy is packaged and its task-policy enforcement is wired to the sidecar policy store. The issue/revoke API is implemented and tested, but the Node coordinator does not yet call it and Browser Use is not wired to the proxy.
+- The proxy reads a shared policy file for every CONNECT request. Each task receives a unique random proxy credential; only its SHA-256 digest is stored. Policies are limited to 1–50 explicit domains and 30–3,600 seconds. The authenticated sidecar control API exposes `POST /tasks/issue` and `POST /tasks/revoke`; the coordinator bearer token must remain server-side and must never be given to the browser worker. Revocation removes the task record and is effective on the next proxy request.
 - `compose.agent-egress.yml` and CI integration tests provide a test-only isolated Docker network with an authenticated proxy path. This is not a production browser worker deployment and does not replace host firewall verification. The CI test confirms the isolated worker has no default route, probes direct UDP/53 and TCP egress, and tests proxy allow/deny. Comprehensive DoH/UDP bypass testing, redirect-policy integration, task credential issuance/revocation, and production deployment remain outstanding.
-- The proxy's liveness is not covered by the sidecar's 8090 health check; CI exercises it by making an authenticated HTTPS request through the proxy.
+- CI seeds a short-lived task policy into an isolated Docker volume and verifies the proxy accepts its credential, enforces its domain allow-list, and rejects an invalid credential. Unit tests verify the sidecar control API can issue and revoke credentials. This remains a test topology, not a production deployment.
 - `GET /ready` is a configuration check only; it does not prove Ollama is reachable or that the configured model is installed.
 - Browser task execution remains disabled; no task or browser-control endpoint exists.
 
