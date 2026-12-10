@@ -12,7 +12,7 @@ from egress_proxy import (
     parse_proxy_credential,
     parse_request,
 )
-from task_policy import issue_task_policy
+from task_policy import TaskPolicyError, issue_task_policy
 
 
 class ProxyParsingTests(unittest.TestCase):
@@ -78,7 +78,7 @@ class ProxyParsingTests(unittest.TestCase):
             }
             policy = authorize_proxy_request({}, "172.31.0.10", path, env)
             self.assertEqual(policy["task_id"], "task_peer123")
-            with self.assertRaises(Exception):
+            with self.assertRaises(TaskPolicyError):
                 authorize_proxy_request({}, "172.31.0.11", path, env)
             wrong_task = {**env, "EGRESS_PROXY_TASK_ID": "task_missing123"}
             with self.assertRaises(Exception):
