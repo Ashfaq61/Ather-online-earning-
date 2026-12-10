@@ -39,13 +39,13 @@ def _write_records(path, records):
     os.makedirs(directory, mode=0o700, exist_ok=True)
     fd, temporary_path = tempfile.mkstemp(prefix=".task-policy-", dir=directory, text=True)
     try:
-        os.fchmod(fd, 0o600)
+        os.fchmod(fd, 0o640)
         with os.fdopen(fd, "w", encoding="utf-8") as policy_file:
             json.dump(records, policy_file, separators=(",", ":"), sort_keys=True)
             policy_file.flush()
             os.fsync(policy_file.fileno())
         os.replace(temporary_path, path)
-        os.chmod(path, 0o600)
+        os.chmod(path, 0o640)
     finally:
         try:
             os.unlink(temporary_path)
