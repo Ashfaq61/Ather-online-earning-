@@ -76,6 +76,16 @@ class OrchestratorTests(unittest.TestCase):
             runtime.execute("research docs", ["example.com"])
         self.assertIn("revoke", adapter.calls)
 
+    def test_cleanup_failure_never_reports_success(self):
+        adapter = Adapters()
+        adapter.destroy_worker = lambda worker: (_ for _ in ()).throw(RuntimeError("cleanup failed"))
+        runtime = PerTaskOrchestrator(adapter, ALL_GATES)
+        with self.assertRaisesRegex(OrchestrationError, "task_cleanup_or_audit_failed"):
+            runtime.execute("research docs", ["example.com"])
+        self.assertEqual(runtime.status()["activeTasks"], 0)
+        self.assertIn("revoke", adapter.calls)
+        self.assertIn("destroy_network", adapter.calls)
+
     def test_wildcards_and_invalid_domains_rejected(self):
         runtime = PerTaskOrchestrator(Adapters(), ALL_GATES)
         for domain in ("*.example.com", "127.0.0.1", "localhost", "example.com/path"):
