@@ -1,6 +1,6 @@
 # AETHER Advanced Agent Runtime — Integration Plan
 
-Status: Phase 0 audit complete; Phase 1 isolated integration branch created.
+Status: Phase 0 complete; Phase 1 diagnostics, task contract, and readiness-only sidecar scaffold committed. Execution remains disabled and unverified.
 Branch: `feature/advanced-agent-runtime`
 Base: `main`
 No production deployment, Cloudflare change, secret, or paid service has been changed.
@@ -61,14 +61,16 @@ The Node API remains the policy enforcement point. The sidecar must not receive 
 - Confirm licenses and self-hosting constraints from upstream documentation.
 - Create isolated feature branch.
 
-### Phase 1 — next
-- Add provider diagnostics and a typed task contract to the Node backend.
-- Add a Python sidecar Dockerfile and health endpoint.
-- Connect Browser Use local Chromium mode with a configured model endpoint.
-- Add tests for disabled/unconfigured provider, domain restrictions, auth barriers, timeouts, and emergency stop.
+### Phase 1 — in progress
+- Added authenticated Node routes: `GET /api/agents/runtime/status` and `POST /api/agents/tasks/validate`.
+- Added a typed task contract with explicit hostname allow-lists, step/time caps, and private/loopback address rejection.
+- Added manual-stop detection for CAPTCHA, login, password, OTP, payment, payout, identity, consent, and account-security steps.
+- Added a Python 3.12 sidecar Dockerfile and readiness-only `/health` + token-protected `/ready` endpoints; Browser Use 1.0.11 is pinned.
+- Added Node tests for default-disabled state, task validation, hostname policy, and manual approval barriers.
+- Not yet done: connect a model endpoint, execute Browser Use tasks, enforce network-level DNS/IP rebinding protections, or run a public demo. The sidecar exposes no task-execution endpoint.
 
 ### Phase 2
-- Add Android settings for sidecar URL/provider status and task approval.
+- Connect and health-check the sidecar only on a private network; then add Android settings for sidecar URL/provider status and task approval.
 - Reuse the existing encrypted settings vault; never store keys in source or plain preferences.
 - Connect the existing GitHub/Hugging Face research results to the agent planner.
 
