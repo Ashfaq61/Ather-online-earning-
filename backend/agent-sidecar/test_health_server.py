@@ -57,8 +57,10 @@ class HttpEndpointTests(unittest.TestCase):
         connection.request("GET", path, headers=headers or {})
         response = connection.getresponse()
         body = response.read()
+        content_type = response.getheader("Content-Type", "")
         connection.close()
-        return response.status, json.loads(body) if body else {}
+        payload = json.loads(body) if body and "application/json" in content_type else {}
+        return response.status, payload
 
     def test_health_endpoint_exposes_only_liveness(self):
         status, payload = self.request("/health")
