@@ -82,7 +82,7 @@ export function isAgentDomainAllowed(targetUrl: string, allowedDomains: string[]
   if (url.port && !((url.protocol === "https:" && url.port === "443") || (url.protocol === "http:" && url.port === "80"))) return false;
   return allowedDomains.some((entry) => {
     const domain = entry.toLowerCase().replace(/^\*\./, "").replace(/\.$/, "");
-    return !isBlockedAddress(domain) && (host === domain || host.endsWith(\`.\${domain}\`));
+    return !isBlockedAddress(domain) && (host === domain || host.endsWith("." + domain));
   });
 }
 
