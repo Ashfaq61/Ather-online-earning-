@@ -8,6 +8,19 @@ import health_server
 
 
 class ReadinessTests(unittest.TestCase):
+    def test_only_private_ollama_service_endpoint_is_accepted(self):
+        self.assertTrue(health_server.is_safe_local_ollama_endpoint("http://ollama:11434"))
+        for endpoint in (
+            "http://127.0.0.1:11434",
+            "http://169.254.169.254",
+            "https://example.com",
+            "http://user:pass@ollama:11434",
+            "http://ollama:11434/api/tags",
+            "http://ollama:11434?token=secret",
+            "http://ollama:8080",
+        ):
+            self.assertFalse(health_server.is_safe_local_ollama_endpoint(endpoint), endpoint)
+
     def test_missing_model_configuration_is_not_ready(self):
         with patch.object(health_server, "browser_use_version", return_value="1.0.11"):
             payload, ready = health_server.readiness_payload({})
