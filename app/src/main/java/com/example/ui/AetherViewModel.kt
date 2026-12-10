@@ -386,6 +386,11 @@ class AetherViewModel constructor(
         viewModelScope.launch {
             runCatching { financialAuditor.ensureDefaultProviderConfigsSeeded() }
         }
+        // Re-discover models from saved, enabled provider slots after process/app restart.
+        // The currently saved model is retained whenever the provider still advertises it.
+        viewModelScope.launch {
+            runCatching { refreshSavedProviderModelsOnStartup() }
+        }
         viewModelScope.launch {
             runCatching { mmAccountManager.seedInitialAccountsIfEmpty() }
         }
@@ -393,6 +398,36 @@ class AetherViewModel constructor(
         syncPaperclipCompany()
         inspectLocalUpdateCompatibility()
         refreshCapabilitiesAudit()
+    }
+
+    private suspend fun refreshSavedProviderModelsOnStartup() {
+        val savedSlots = dao.getAllApiSlotsOnce()
+            .filter { it.isEnabled }
+            .sortedBy { it.priorityOrder }
+
+        for (slot in savedSlots) {
+            val providerType = AiProviderType.fromStoredName(slot.providerType)
+            if (providerType.requiresApiKey &&
+                (slot.secretAlias.isBlank() || !vault.hasSecret(slot.secretAlias))
+            ) {
+                continue
+            }
+
+            val discovery = runCatching { ai.discoverModelsForSlot(slot) }.getOrNull() ?: continue
+            if (!discovery.success) continue
+
+            val selectedModelId = resolveAutoSelectedModelId(slot.modelId, discovery.models) ?: continue
+            if (selectedModelId != slot.modelId) {
+                dao.upsertApiSlot(
+                    slot.copy(
+                        modelId = selectedModelId,
+                        discoveredModelsSummary = discovery.models.take(6).joinToString(", ") { it.id },
+                        lastTestStatus = "NOT_TESTED",
+                        lastErrorDetail = ""
+                    )
+                )
+            }
+        }
     }
 
     fun clearBanner() {
