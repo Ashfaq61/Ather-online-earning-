@@ -1,6 +1,7 @@
 """Exercise the Docker network boundary from the isolated browser namespace."""
 import os
 import socket
+import struct
 import urllib.error
 import urllib.request
 
@@ -14,6 +15,54 @@ def direct_egress_is_blocked():
     else:
         connection.close()
         raise AssertionError("browser namespace unexpectedly reached the public internet directly")
+
+
+def direct_udp_dns_is_blocked():
+    # A real DNS query detects an accidental UDP/53 route, not just TCP egress.
+    query = (
+        struct.pack("!HHHHHH", 0xA37E, 0x0100, 1, 0, 0, 0)
+        + b"\x07example\x03com\x00"
+        + struct.pack("!HH", 1, 1)
+    )
+    client = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    client.settimeout(2)
+    try:
+        client.sendto(query, ("1.1.1.1", 53))
+        try:
+            response, _ = client.recvfrom(512)
+        except socket.timeout:
+            return
+        raise AssertionError(f"browser namespace received direct UDP DNS response ({len(response)} bytes)")
+    except OSError:
+        return
+    finally:
+        client.close()
+
+
+def default_gateway():
+    # Linux /proc/net/route stores the IPv4 gateway in little-endian hex.
+    with open("/proc/net/route", encoding="ascii") as routes:
+        next(routes, None)
+        for line in routes:
+            fields = line.split()
+            if len(fields) >= 4 and fields[1] == "00000000":
+                gateway = struct.unpack("<I", bytes.fromhex(fields[2]))[0]
+                return socket.inet_ntoa(struct.pack("<I", gateway))
+    raise AssertionError("isolated browser namespace has no default gateway to verify")
+
+
+def host_gateway_services_are_unreachable():
+    gateway = default_gateway()
+    # These cover common host control planes and AETHER/model service ports.
+    for port in (22, 2375, 2376, 3000, 8090, 11434):
+        probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        probe.settimeout(0.5)
+        try:
+            result = probe.connect_ex((gateway, port))
+        finally:
+            probe.close()
+        if result == 0:
+            raise AssertionError(f"browser namespace reached host-gateway service on port {port}")
 
 
 def proxy_allows_approved_https():
@@ -45,6 +94,8 @@ def proxy_blocks_unapproved_host():
 
 if __name__ == "__main__":
     direct_egress_is_blocked()
+    direct_udp_dns_is_blocked()
+    host_gateway_services_are_unreachable()
     proxy_allows_approved_https()
     proxy_blocks_unapproved_host()
-    print("Docker network isolation and proxy integration tests passed")
+    print("Docker network isolation, host-gateway, UDP DNS, and proxy integration tests passed")
