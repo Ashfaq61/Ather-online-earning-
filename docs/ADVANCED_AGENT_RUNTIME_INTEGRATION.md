@@ -65,9 +65,10 @@ The Node API remains the policy enforcement point. The sidecar must not receive 
 - Added authenticated Node routes: `GET /api/agents/runtime/status` and `POST /api/agents/tasks/validate`.
 - Added a typed task contract with explicit hostname allow-lists, step/time caps, and private/loopback address rejection.
 - Added manual-stop detection for CAPTCHA, login, password, OTP, payment, payout, identity, consent, and account-security steps.
-- Added a Python 3.12 sidecar Dockerfile and readiness-only `/health` + token-protected `/ready` endpoints; Browser Use 1.0.11 is pinned.
+- Added a Python 3.12 non-root sidecar image with a container liveness check; Browser Use 1.0.11 is pinned. `/ready` is token-protected, uses constant-time token comparison, and returns HTTP 503 until a provider, model, base URL, and Browser Use installation are present.
+- Added Python readiness unit tests. The sidecar remains readiness-only: no browser task execution route exists.
 - Added Node tests for default-disabled state, task validation, hostname policy, and manual approval barriers.
-- Not yet done: connect a model endpoint, execute Browser Use tasks, enforce network-level DNS/IP rebinding protections, or run a public demo. The sidecar exposes no task-execution endpoint.
+- Not yet done: connect/verify a real model endpoint, execute Browser Use tasks, enforce network-level DNS/IP rebinding protections, run Python/Docker tests in CI, or run a public demo. URL validation rejects IP literals, credential-bearing URLs, and nonstandard ports, but this is not a substitute for network-level egress controls. The sidecar exposes no task-execution endpoint.
 
 ### Phase 2
 - Connect and health-check the sidecar only on a private network; then add Android settings for sidecar URL/provider status and task approval.
