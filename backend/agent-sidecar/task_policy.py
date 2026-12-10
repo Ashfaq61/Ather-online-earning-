@@ -161,3 +161,11 @@ def authorize_task_credential(token, policies, now=None):
 def task_allows_hostname(hostname, policy):
     host = normalize_hostname(hostname)
     return any(host == domain or host.endswith("." + domain) for domain in policy["allowed_domains"])
+
+
+def revoke_all_task_policies(path):
+    """Remove every active task credential; used by the emergency stop."""
+    with _POLICY_LOCK:
+        records = _read_records(path)
+        _write_records(path, [])
+    return len(records)
