@@ -13,9 +13,16 @@ const DOMAIN_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)
 const BLOCKED_HOSTS = new Set(["localhost", "localhost.localdomain", "metadata.google.internal"]);
 
 function isBlockedAddress(host: string): boolean {
-  const value = host.toLowerCase().replace(/^\[|\]$/g, "");
-  // Reject every IP literal to avoid private, loopback, link-local, and mapped-address bypasses.
-  return /^\d+(?:\.\d+){3}$/.test(value) || value.includes(":") || BLOCKED_HOSTS.has(value);
+  const value = host.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  // Reject IP literals and local-only DNS suffixes. Egress-layer DNS validation is still mandatory.
+  return (
+    /^\d+(?:\.\d+){3}$/.test(value) ||
+    value.includes(":") ||
+    BLOCKED_HOSTS.has(value) ||
+    value.endsWith(".localhost") ||
+    value.endsWith(".local") ||
+    value.endsWith(".internal")
+  );
 }
 
 export function getAgentRuntimeDiagnostics(env: NodeJS.ProcessEnv = process.env) {
@@ -70,12 +77,12 @@ export function isAgentDomainAllowed(targetUrl: string, allowedDomains: string[]
   let url: URL;
   try { url = new URL(targetUrl); } catch { return false; }
   if (url.protocol !== "https:" && url.protocol !== "http:") return false;
-  const host = url.hostname.toLowerCase().replace(/\\.$/, "");
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
   if (url.username || url.password || isBlockedAddress(host)) return false;
   if (url.port && !((url.protocol === "https:" && url.port === "443") || (url.protocol === "http:" && url.port === "80"))) return false;
   return allowedDomains.some((entry) => {
-    const domain = entry.toLowerCase().replace(/^\*\./, "");
-    return host === domain || host.endsWith(`.${domain}`);
+    const domain = entry.toLowerCase().replace(/^\*\./, "").replace(/\.$/, "");
+    return !isBlockedAddress(domain) && (host === domain || host.endsWith(\`.\${domain}\`));
   });
 }
 
