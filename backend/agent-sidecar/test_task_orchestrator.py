@@ -72,7 +72,7 @@ class OrchestratorTests(unittest.TestCase):
             "network_id": "net", "worker_ip": "10.1.0.2", "proxy_peer_ip": "10.1.0.3"
         }
         runtime = PerTaskOrchestrator(adapter, ALL_GATES)
-        with self.assertRaisesRegex(OrchestrationError, "task_network_not_peer_bound"):
+        with self.assertRaisesRegex(OrchestrationError, "worker_proxy_peer_mismatch"):
             runtime.execute("research docs", ["example.com"])
         self.assertIn("revoke", adapter.calls)
 
