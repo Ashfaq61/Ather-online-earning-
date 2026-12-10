@@ -5,7 +5,7 @@ This package contains the coordinator sidecar, task-scoped egress proxy, and iso
 - `egress_proxy.py`: task-scoped HTTP CONNECT proxy on port 8888.
 - `chromium_proxy.py`: launches headless Chromium with a private loopback-only CDP port, pins all browser traffic to the egress proxy, and attaches Browser Use 1.0.11 through `Browser(cdp_url=...)`.
 - `Dockerfile.worker`: non-root Browser Use + Chromium worker image with Debian's `chromium-sandbox` helper.
-- `docker_task_adapters.py`: Docker Engine adapter that creates one internal network, peer-bound proxy, and hardened worker container per task.
+- `docker_task_adapters.py`: Docker Engine adapter that creates one internal network, peer-bound proxy, and hardened worker container per task.\n- `audit_store.py`: SQLite WAL audit journal with immutable rows, SHA-256 hash chaining, schema-limited metadata, and integrity verification.
 
 The worker container drops all Linux capabilities, uses a read-only root filesystem, a bounded temporary filesystem, and `no-new-privileges`. The GitHub-hosted CI runner blocks Chromium's user-namespace sandbox, so the test harness sets both `AETHER_CONTAINER_ISOLATED=true` and `AETHER_CHROMIUM_NO_SANDBOX=true`; the launcher honors `--no-sandbox` only when both are explicitly set. Production must leave these flags unset and verify Chromium's renderer sandbox (or run the worker inside a suitable gVisor/VM boundary). Browser task execution remains disabled until this production sandbox gate passes.
 
@@ -48,7 +48,7 @@ The CI integration test starts this Chromium adapter, attaches Browser Use throu
 
 The policy directory is mounted read-only into the proxy (not the policy file itself), because policy updates use atomic file replacement. Policy revocation runs before worker/proxy/network teardown. If Docker refuses to remove a network, its subnet remains reserved rather than being reused.
 
-**Important:** the adapter requires an independently configured `worker_runner` callback and durable `audit_writer`; it fails closed if either is absent. It does not assert host firewall or metadata protections, and it does not automatically set the six `ProductionGates`. Docker socket access is root-equivalent and must remain inside a trusted coordinator. A real Browser Use task runner, Ollama reachability design, host firewall/metadata enforcement, renderer sandbox verification, and durable audit implementation remain required before live execution.
+**Important:** the adapter requires an independently configured `worker_runner` callback and durable `audit_writer`; it fails closed if either is absent. It does not assert host firewall or metadata protections, and it does not automatically set the six `ProductionGates`. Docker socket access is root-equivalent and must remain inside a trusted coordinator. A real Browser Use task runner, Ollama reachability design, host firewall/metadata enforcement, and renderer sandbox verification remain required before live execution. The SQLite audit writer is implemented, but production durability still requires a persistent, access-controlled, backed-up volume and deployment-level recovery tests.
 
 ## Shared policy store
 
@@ -94,3 +94,7 @@ Keep browser execution disabled until the complete rollout gate in `docs/AGENT_E
 `task_orchestrator.py` provides a fail-closed lifecycle coordinator. It requires all six production gates (host default-deny, metadata blocking, renderer sandbox, bypass testing, Ollama model verification, durable audit) before it will accept an execution request. It verifies task peer identity, hardened worker flags, and credential isolation; revokes policy before resource cleanup; and treats cleanup/audit failures as task failure.
 
 CI and mock adapters do not prove production gates. Do not mark the gates true without evidence from the target environment.
+
+## Tamper-evident audit journal
+
+The trusted coordinator can construct `SQLiteAuditWriter("/var/lib/aether/audit.sqlite3")` from `audit_store.py` and inject it as `DockerTaskAdapters(audit_writer=writer)`. The coordinator must mount `/var/lib/aether` as a persistent private volume with restricted ownership and backups. The writer uses SQLite WAL with FULL synchronous mode, immutable-row triggers, a sequential SHA-256 hash chain, bounded metadata fields, and a startup integrity scan. It deliberately rejects prompts, URLs, page contents, and arbitrary fields. Call `writer.verify()` during deployment health checks and before recovery; store backups separately because local hash chaining does not prevent a privileged host administrator from replacing the entire database and chain. A container-local ephemeral filesystem does not satisfy the production durable-audit gate.
