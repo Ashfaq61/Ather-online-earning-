@@ -2,7 +2,7 @@ services:
   egress-proxy:
     build:
       context: ./backend/agent-sidecar
-    command: ["python", "egress_proxy.py"]
+      dockerfile: Dockerfile.egress
     environment:
       EGRESS_PROXY_BIND: "0.0.0.0"
       EGRESS_PROXY_PORT: "8888"
