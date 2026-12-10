@@ -34,4 +34,15 @@ Do not publish port 8888 on a public host interface. Do not put real tokens in s
 - Browser task execution remains disabled; no task or browser-control endpoint exists.
 
 Keep the proxy and sidecar on private networks. Never treat hostname/IP checks as a replacement for host-level default-deny firewall enforcement. The rollout gate in `docs/AGENT_EGRESS_PROXY_DESIGN.md` must pass in the actual target environment before enabling browser actions.
-\n## CI network integration test\n\nFrom the repository root, set `AETHER_PROXY_TOKEN` to a random value of at least 32 characters, then run:\n\n```sh\ndocker compose -f compose.agent-egress.yml up -d --build\ndocker compose -f compose.agent-egress.yml exec -T browser-network-test python /tests/integration_test_network.py\ndocker compose -f compose.agent-egress.yml down --volumes --remove-orphans\n```\n\nThe test proves direct public-IP TCP egress is blocked from the isolated test container, approved HTTPS succeeds through the authenticated proxy, and a non-allow-listed hostname is denied. It is not a substitute for testing the actual host firewall and production network.\n
+
+## CI network integration test
+
+From the repository root, set `AETHER_PROXY_TOKEN` to a random value of at least 32 characters, then run:
+
+```sh
+docker compose -f compose.agent-egress.yml up -d --build
+docker compose -f compose.agent-egress.yml exec -T browser-network-test python /tests/integration_test_network.py
+docker compose -f compose.agent-egress.yml down --volumes --remove-orphans
+```
+
+The test proves direct public-IP TCP egress is blocked from the isolated test container, approved HTTPS succeeds through the authenticated proxy, and a non-allow-listed hostname is denied. It is not a substitute for testing the actual host firewall and production network.
