@@ -20,6 +20,7 @@ import { PaperclipBridgeService } from "./paperclip/PaperclipBridgeService.js";
 import { PaperclipAdapterType, PaperclipIssue } from "./paperclip/types.js";
 import { PaymentEmpireService } from "./finance/PaymentEmpireService.js";
 import { GlobalEmpireService } from "./finance/GlobalEmpireService.js";
+import { detectManualApprovalBarrier, getAgentRuntimeDiagnostics, validateAgentTask } from "./agentRuntime.js";
 
 dotenv.config();
 
@@ -204,6 +205,32 @@ app.post("/api/paperclip/mcp/dispatch", requireAuth, async (req, res) => {
     : {}) as Record<string, string>;
   const out = await paperclipBridge.checkAndDispatchMcpTool(agentId, toolName, args);
   res.status(out.allowed ? 200 : 403).json(out);
+});
+
+// --- ADVANCED AGENT RUNTIME: DIAGNOSTICS & VALIDATION ONLY ---
+
+app.get("/api/agents/runtime/status", requireAuth, (_req, res) => {
+  res.json(getAgentRuntimeDiagnostics());
+});
+
+app.post("/api/agents/tasks/validate", requireAuth, (req, res) => {
+  if (emergencyStopActive) {
+    res.status(423).json({ valid: false, error: "Emergency stop is active." });
+    return;
+  }
+  const validation = validateAgentTask(req.body);
+  if (!validation.valid) {
+    res.status(400).json(validation);
+    return;
+  }
+  const barrier = detectManualApprovalBarrier(validation.normalized.task);
+  res.status(barrier ? 409 : 200).json({
+    valid: !barrier,
+    task: validation.normalized,
+    requiresManualApproval: Boolean(barrier),
+    barrier: barrier || null,
+    executionEnabled: false,
+  });
 });
 
 // --- EXISTING AETHER AI ROUTES ---
