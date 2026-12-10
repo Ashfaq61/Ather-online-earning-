@@ -31,12 +31,17 @@ class SQLiteAuditWriter:
     """Callable append-only writer with a SHA-256 hash chain and integrity check."""
 
     def __init__(self, database_path, *, require_existing_parent=True):
-        self.path = Path(database_path).expanduser().resolve()
-        if require_existing_parent and not self.path.parent.is_dir():
-            raise AuditStoreError("audit_parent_directory_missing")
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if self.path.exists() and self.path.is_symlink():
+        requested = Path(os.path.abspath(os.path.expanduser(str(database_path))))
+        if requested.is_symlink():
             raise AuditStoreError("audit_database_must_not_be_symlink")
+        if require_existing_parent and not requested.parent.is_dir():
+            raise AuditStoreError("audit_parent_directory_missing")
+        requested.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.path = requested.parent.resolve() / requested.name
+        if self.path.is_symlink():
+            raise AuditStoreError("audit_database_must_not_be_symlink")
+        if self.path.exists() and not self.path.is_file():
+            raise AuditStoreError("audit_database_must_be_regular_file")
         self._lock = threading.RLock()
         self._db = sqlite3.connect(str(self.path), timeout=5, isolation_level=None, check_same_thread=False)
         os.chmod(self.path, 0o600)
@@ -104,7 +109,8 @@ class SQLiteAuditWriter:
                     except FileNotFoundError:
                         pass
             except Exception:
-                self._db.execute("ROLLBACK")
+                if self._db.in_transaction:
+                    self._db.execute("ROLLBACK")
                 raise
 
     def verify(self):
