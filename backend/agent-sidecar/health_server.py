@@ -68,7 +68,8 @@ class Handler(BaseHTTPRequestHandler):
     def _authorized(self):
         token = os.environ.get("AETHER_SIDECAR_TOKEN", "")
         supplied = self.headers.get("Authorization", "")
-        return bool(token and hmac.compare_digest(supplied, f"Bearer {token}"))
+        configured = len(token) >= 32 and "replace-with" not in token.lower() and "change_me" not in token.lower()
+        return bool(configured and hmac.compare_digest(supplied, f"Bearer {token}"))
 
     def do_GET(self):
         route = urlsplit(self.path).path
