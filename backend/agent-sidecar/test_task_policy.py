@@ -10,6 +10,8 @@ from task_policy import (
     authorize_task_credential,
     load_task_policies,
     task_allows_hostname,
+    issue_task_policy,
+    revoke_task_policy,
 )
 
 
@@ -65,6 +67,35 @@ class TaskPolicyTests(unittest.TestCase):
             record = dict(self.record, allowed_domains=[domain])
             with self.assertRaises(ValueError):
                 self.load([record])
+
+    def test_issue_persists_only_digest_and_revoke_invalidates_token(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "policies.json")
+            issued = issue_task_policy(
+                path, ["example.com", "api.example.net"], ttl_seconds=120,
+                task_id="task_issue123", now=1000
+            )
+            self.assertEqual(issued["task_id"], "task_issue123")
+            with open(path, encoding="utf-8") as handle:
+                raw = handle.read()
+            self.assertNotIn(issued["proxy_token"], raw)
+            policies = load_task_policies(path, now=1001)
+            self.assertEqual(
+                authorize_task_credential(issued["proxy_token"], policies, now=1001)["task_id"],
+                "task_issue123",
+            )
+            self.assertTrue(revoke_task_policy(path, "task_issue123"))
+            self.assertFalse(revoke_task_policy(path, "task_issue123"))
+            with self.assertRaises(TaskPolicyError):
+                authorize_task_credential(issued["proxy_token"], load_task_policies(path), now=1002)
+
+    def test_issue_rejects_bad_ttl_and_ip_allowlist(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "policies.json")
+            with self.assertRaises(TaskPolicyError):
+                issue_task_policy(path, ["example.com"], ttl_seconds=3601)
+            with self.assertRaises(ValueError):
+                issue_task_policy(path, ["127.0.0.1"], ttl_seconds=60)
 
     def test_empty_policy_document_fails_closed(self):
         with self.assertRaises(TaskPolicyError):
