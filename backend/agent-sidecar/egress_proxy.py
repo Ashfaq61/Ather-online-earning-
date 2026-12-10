@@ -102,6 +102,13 @@ def audit_event(task_id, hostname, decision, address=None):
     }, separators=(",", ":")), flush=True)
 
 
+def task_policy_is_active(policy_file, task_id):
+    try:
+        return any(policy["task_id"] == task_id for policy in load_task_policies(policy_file))
+    except TaskPolicyError:
+        return False
+
+
 def authorize_proxy_request(headers, peer_ip, policy_file, env=None):
     """Authorize either a task token or a peer-bound isolated worker network."""
     env = os.environ if env is None else env
@@ -162,7 +169,7 @@ class ProxyHandler(socketserver.BaseRequestHandler):
             self.request.sendall(
                 b"HTTP/1.1 200 Connection Established\r\nProxy-Agent: AETHER\r\n\r\n"
             )
-            relay(self.request, upstream)
+            relay(self.request, upstream, self.server.policy_file, policy["task_id"])
         except (EgressPolicyError, OSError, ValueError):
             self._respond(403, "Egress Policy Denied")
         finally:
@@ -179,11 +186,15 @@ class ProxyHandler(socketserver.BaseRequestHandler):
             pass
 
 
-def relay(client, upstream):
+def relay(client, upstream, policy_file=None, task_id=None):
     deadline = time.monotonic() + MAX_TUNNEL_SECONDS
     transferred = 0
     sockets = (client, upstream)
     while time.monotonic() < deadline and transferred < MAX_TUNNEL_BYTES:
+        # Revocation and expiry also terminate already-open tunnels, not only new CONNECTs.
+        if policy_file and task_id and not task_policy_is_active(policy_file, task_id):
+            audit_event(task_id, "active-tunnel", "revoked_or_expired")
+            return
         readable, _, exceptional = select.select(sockets, (), sockets, 1)
         if exceptional:
             return
