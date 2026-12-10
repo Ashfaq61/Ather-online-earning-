@@ -22,6 +22,12 @@ class ChromiumProxyTests(unittest.TestCase):
         self.assertNotIn("aether:", joined)
         self.assertNotIn("token", joined)
 
+    def test_no_sandbox_requires_explicit_opt_in(self):
+        safe_args = build_chromium_args("/usr/bin/chromium", "/tmp/profile")
+        test_args = build_chromium_args("/usr/bin/chromium", "/tmp/profile", no_sandbox=True)
+        self.assertNotIn("--no-sandbox", safe_args)
+        self.assertIn("--no-sandbox", test_args)
+
     def test_proxy_url_cannot_be_overridden_with_external_or_credentialed_url(self):
         for value in ("http://example.com:8888", "http://user:pass@egress-proxy:8888", "https://egress-proxy:8888"):
             with self.subTest(value=value), self.assertRaises(ValueError):
