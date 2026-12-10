@@ -37,7 +37,7 @@ The network administrator must enforce all of the following outside the browser 
 - The proxy repeats validation on every new connection and every redirect. Redirect targets must also satisfy the task's domain allow-list.
 - Deny IP-literal URLs, URL user-info, non-approved ports, unsupported schemes, and proxy bypass attempts.
 - Explicitly deny cloud metadata IP ranges and provider metadata hostnames. Do not rely on hostname blocks alone.
-- Use a controlled DNS resolver; prevent browser workers from making their own DNS queries or using DNS-over-HTTPS to bypass the proxy.
+- Use a controlled DNS resolver; prevent browser workers from making their own DNS queries or using DNS-over-HTTPS to bypass the proxy. Browser Use 1.0.11's local Chromium mode does not expose the older per-browser proxy option, so do not assume setting HTTP_PROXY alone routes Chromium through this proxy. A dedicated Chromium launcher/CDP adapter or transparent network redirection must be implemented and tested before integration.
 - Keep TLS certificate verification enabled. Do not install a permissive interception certificate into the browser.
 - Log destination hostname, resolved address, decision, task ID, and timestamp without recording cookies, authorization headers, page secrets, or query values that may contain personal data.
 
@@ -98,7 +98,7 @@ Tests must include DNS rebinding/answer changes between requests and connection 
 
 ## Rollout gate
 
-Browser execution remains **disabled**. The CI topology tests are an initial network-boundary check only. Do not enable browser actions until an operator has reviewed the real firewall and proxy configuration, target-environment integration tests pass (including host-gateway and bypass checks), the model endpoint has a bounded private health check, Browser Use is wired to the isolated worker/proxy, and approval/audit/worker teardown controls are implemented and tested. A successful CI build or readiness endpoint alone does not satisfy this gate.
+Browser execution remains **disabled**. The CI topology tests are an initial network-boundary check only. Do not enable browser actions until an operator has reviewed the real firewall and proxy configuration, target-environment integration tests pass (including host-gateway and bypass checks), the model endpoint has a bounded private health check, Browser Use has a tested proxy-enforcing Chromium/CDP adapter (or transparent firewall path), and approval/audit/worker teardown controls are implemented and tested. A successful CI build or readiness endpoint alone does not satisfy this gate.
 
 ## Cost and deployment boundary
 
