@@ -87,6 +87,8 @@ class IsolatedChromium:
         self.process = None
         self.browser = None
         self.cdp_url = None
+        self.stderr_path = None
+        self.stderr_handle = None
 
     async def start(self):
         if self.process is not None:
@@ -96,11 +98,13 @@ class IsolatedChromium:
             profile = str(Path(self.temp_dir) / "profile")
             os.makedirs(profile, mode=0o700)
             args = build_chromium_args(self.executable, profile)
+            self.stderr_path = str(Path(self.temp_dir) / "chromium.stderr.log")
+            self.stderr_handle = open(self.stderr_path, "w", encoding="utf-8")
             self.process = subprocess.Popen(
                 args,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stderr=self.stderr_handle,
                 close_fds=True,
                 start_new_session=True,
             )
@@ -109,7 +113,15 @@ class IsolatedChromium:
             port = None
             while time.monotonic() < deadline:
                 if self.process.poll() is not None:
-                    raise RuntimeError("Chromium exited before its private DevTools endpoint became ready")
+                    if self.stderr_handle:
+                        self.stderr_handle.flush()
+                    try:
+                        detail = Path(self.stderr_path).read_text(encoding="utf-8", errors="replace")[-4000:]
+                    except OSError:
+                        detail = "no Chromium diagnostic output"
+                    raise RuntimeError(
+                        "Chromium exited before its private DevTools endpoint became ready: " + detail.strip()
+                    )
                 try:
                     lines = active_port.read_text(encoding="ascii").splitlines()
                     candidate = int(lines[0])
@@ -154,9 +166,16 @@ class IsolatedChromium:
                     self.process.kill()
                     self.process.wait(timeout=3)
             self.process = None
+        if self.stderr_handle is not None:
+            try:
+                self.stderr_handle.close()
+            except OSError:
+                pass
+            self.stderr_handle = None
         if self.temp_dir:
             shutil.rmtree(self.temp_dir, ignore_errors=True)
             self.temp_dir = None
+        self.stderr_path = None
         self.cdp_url = None
 
     async def __aenter__(self):
