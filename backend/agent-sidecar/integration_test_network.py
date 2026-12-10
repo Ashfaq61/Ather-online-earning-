@@ -88,12 +88,24 @@ def proxy_blocks_unapproved_host():
     try:
         opener.open("https://example.org/", timeout=10)
     except urllib.error.URLError as exc:
-        # HTTPS CONNECT failures are surfaced by urllib as URLError wrapping
-        # an OSError rather than as HTTPError.
         reason = str(exc.reason)
         assert "403" in reason, reason
         return
-    raise AssertionError("proxy unexpectedly allowed a host outside the allow-list")
+    raise AssertionError("proxy unexpectedly allowed a host outside the task allow-list")
+
+
+def proxy_rejects_invalid_task_credential():
+    proxy = "http://aether:" + ("x" * 48) + "@egress-proxy:8888"
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({"https": proxy})
+    )
+    try:
+        opener.open("https://example.com/", timeout=10)
+    except urllib.error.URLError as exc:
+        reason = str(exc.reason)
+        assert "407" in reason, reason
+        return
+    raise AssertionError("proxy unexpectedly accepted an invalid task credential")
 
 
 if __name__ == "__main__":
@@ -102,4 +114,5 @@ if __name__ == "__main__":
     host_gateway_services_are_unreachable()
     proxy_allows_approved_https()
     proxy_blocks_unapproved_host()
-    print("Docker network isolation, host-gateway, UDP DNS, and proxy integration tests passed")
+    proxy_rejects_invalid_task_credential()
+    print("Docker network isolation, UDP DNS, per-task proxy allow-list, and credential integration tests passed")
