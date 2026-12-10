@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import PackageNotFoundError, version
 from urllib.parse import urlsplit
 
-from task_policy import TaskPolicyError, issue_task_policy, revoke_task_policy
+from task_policy import TaskPolicyError, issue_task_policy, revoke_all_task_policies, revoke_task_policy
 
 
 def browser_use_version():
@@ -85,7 +85,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         route = urlsplit(self.path).path
-        if route not in ("/tasks/issue", "/tasks/revoke"):
+        if route not in ("/tasks/issue", "/tasks/revoke", "/tasks/revoke-all"):
             self.send_error(404)
             return
         if not self._authorized():
@@ -113,9 +113,12 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 # The proxy password is returned once; only its digest is stored.
                 self._json(201, issued)
-            else:
+            elif route == "/tasks/revoke":
                 revoked = revoke_task_policy(policy_path, payload.get("task_id"))
                 self._json(200, {"revoked": revoked, "task_id": payload.get("task_id")})
+            else:
+                revoked_count = revoke_all_task_policies(policy_path)
+                self._json(200, {"revokedCount": revoked_count})
         except (TaskPolicyError, ValueError, TypeError) as exc:
             self._json(400, {"error": str(exc)[:180]})
 
