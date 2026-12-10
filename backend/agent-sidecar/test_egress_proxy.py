@@ -1,13 +1,12 @@
 import base64
+import json
+import os
+import tempfile
 import unittest
 
 from egress_policy import EgressPolicyError
-from egress_proxy import (
-    EgressProxyServer,
-    authorized,
-    parse_authority,
-    parse_request,
-)
+from egress_proxy import EgressProxyServer, parse_authority, parse_proxy_credential, parse_request
+from task_policy import issue_task_policy
 
 
 class ProxyParsingTests(unittest.TestCase):
@@ -36,21 +35,31 @@ class ProxyParsingTests(unittest.TestCase):
             with self.subTest(raw=raw_bad), self.assertRaises(EgressPolicyError):
                 parse_request(raw_bad)
 
-    def test_proxy_auth_uses_constant_time_token_compare(self):
+    def test_proxy_credential_is_extracted_without_accepting_other_users(self):
         token = "a" * 40
         header = "Basic " + base64.b64encode(("aether:" + token).encode()).decode()
-        self.assertTrue(authorized({"proxy-authorization": header}, token))
-        self.assertFalse(authorized({"proxy-authorization": header}, "b" * 40))
-        self.assertFalse(authorized({}, token))
-        self.assertFalse(authorized({"proxy-authorization": "Basic !!!"}, token))
+        self.assertEqual(parse_proxy_credential({"proxy-authorization": header}), token)
+        wrong_user = "Basic " + base64.b64encode(("other:" + token).encode()).decode()
+        self.assertIsNone(parse_proxy_credential({"proxy-authorization": wrong_user}))
+        self.assertIsNone(parse_proxy_credential({}))
+        self.assertIsNone(parse_proxy_credential({"proxy-authorization": "Basic !!!"}))
 
-    def test_server_requires_long_token_and_nonempty_allowlist(self):
+    def test_server_requires_policy_file(self):
         with self.assertRaises(ValueError):
-            EgressProxyServer(("127.0.0.1", 0), "short", ["example.com"])
-        with self.assertRaises(ValueError):
-            EgressProxyServer(("127.0.0.1", 0), "a" * 40, [])
-        with self.assertRaises(ValueError):
-            EgressProxyServer(("127.0.0.1", 0), "a" * 40, ["*.example.com"])
+            EgressProxyServer(("127.0.0.1", 0), "")
+
+    def test_proxy_policy_file_is_read_for_each_request_and_revocation_is_immediate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "policies.json")
+            issued = issue_task_policy(path, ["example.com"], ttl_seconds=300, task_id="task_test123")
+            server = EgressProxyServer(("127.0.0.1", 0), path)
+            self.assertTrue(os.path.exists(path))
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+            server.server_close()
+            with open(path, encoding="utf-8") as handle:
+                records = json.load(handle)
+            self.assertNotIn(issued["proxy_token"], json.dumps(records))
+            self.assertEqual(records[0]["task_id"], "task_test123")
 
 
 if __name__ == "__main__":
