@@ -1,17 +1,19 @@
-"""Minimal fail-closed HTTP CONNECT proxy prototype.
-
-Not wired into Docker or production. Deploy only behind a host firewall and
-isolated browser network after network-level integration tests pass.
-"""
+"""Task-scoped HTTP CONNECT proxy with fail-closed DNS pinning."""
 import base64
 import hmac
 import os
 import select
 import socket
 import socketserver
-import threading
+import time
 
-from egress_policy import EgressPolicyError, hostname_is_allowed, resolve_and_validate
+from egress_policy import EgressPolicyError, resolve_and_validate
+from task_policy import (
+    TaskPolicyError,
+    authorize_task_credential,
+    load_task_policies,
+    task_allows_hostname,
+)
 
 MAX_HEADER_BYTES = 16 * 1024
 CONNECT_TIMEOUT_SECONDS = 8
@@ -20,7 +22,6 @@ MAX_TUNNEL_SECONDS = 300
 
 
 def parse_authority(authority):
-    # Deliberately accept DNS hostnames only; reject IPv6 literals and ambiguity.
     if not isinstance(authority, str) or authority.count(":") != 1:
         raise EgressPolicyError("CONNECT authority must be hostname:443")
     host, port = authority.rsplit(":", 1)
@@ -29,18 +30,18 @@ def parse_authority(authority):
     return host
 
 
-def authorized(headers, token):
-    if not token:
-        return False
+def parse_proxy_credential(headers):
     value = headers.get("proxy-authorization", "")
     if not value.startswith("Basic "):
-        return False
+        return None
     try:
         decoded = base64.b64decode(value[6:], validate=True).decode("utf-8")
     except (ValueError, UnicodeDecodeError):
-        return False
+        return None
     username, separator, password = decoded.partition(":")
-    return bool(separator and username == "aether" and hmac.compare_digest(password, token))
+    if not separator or username != "aether":
+        return None
+    return password
 
 
 def parse_request(raw):
@@ -72,7 +73,7 @@ def parse_request(raw):
 
 
 def connect_pinned(address_records, timeout=CONNECT_TIMEOUT_SECONDS):
-    """Connect directly to a previously validated sockaddr; never re-resolve."""
+    """Connect directly to an already validated sockaddr; never re-resolve."""
     last_error = None
     for family, socktype, proto, sockaddr in address_records:
         candidate = socket.socket(family, socktype, proto)
@@ -90,6 +91,7 @@ def connect_pinned(address_records, timeout=CONNECT_TIMEOUT_SECONDS):
 class ProxyHandler(socketserver.BaseRequestHandler):
     def handle(self):
         self.request.settimeout(5)
+        upstream = None
         try:
             raw = bytearray()
             while b"\r\n\r\n" not in raw and len(raw) <= MAX_HEADER_BYTES:
@@ -98,31 +100,45 @@ class ProxyHandler(socketserver.BaseRequestHandler):
                     return
                 raw.extend(chunk)
             host, headers = parse_request(bytes(raw))
-            if not authorized(headers, self.server.token):
-                self.request.sendall(b"HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"AETHER\"\r\nConnection: close\r\n\r\n")
+            token = parse_proxy_credential(headers)
+            if not token:
+                self._respond(407, "Proxy Authentication Required")
                 return
-            if not hostname_is_allowed(host, self.server.allowed_domains):
-                raise EgressPolicyError("destination is outside task allow-list")
+            try:
+                policies = load_task_policies(self.server.policy_file)
+                policy = authorize_task_credential(token, policies)
+            except TaskPolicyError:
+                self._respond(407, "Invalid or Expired Task Credential")
+                return
+            if not task_allows_hostname(host, policy):
+                self._respond(403, "Destination Outside Task Allow-list")
+                return
             _normalized, records = resolve_and_validate(host)
             upstream = connect_pinned(records)
-        except (EgressPolicyError, OSError, ValueError):
-            try:
-                self.request.sendall(b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n")
-            except OSError:
-                pass
-            return
-
-        try:
-            self.request.sendall(b"HTTP/1.1 200 Connection Established\r\nProxy-Agent: AETHER\r\n\r\n")
+            self.request.sendall(
+                b"HTTP/1.1 200 Connection Established\r\nProxy-Agent: AETHER\r\n\r\n"
+            )
             relay(self.request, upstream)
+        except (EgressPolicyError, OSError, ValueError):
+            self._respond(403, "Egress Policy Denied")
         finally:
-            upstream.close()
+            if upstream:
+                upstream.close()
+
+    def _respond(self, status, reason):
+        try:
+            body = f"{status} {reason}".encode("ascii", errors="replace")
+            self.request.sendall(
+                f"HTTP/1.1 {status} {reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".encode("ascii")
+            )
+        except OSError:
+            pass
 
 
 def relay(client, upstream):
-    deadline = __import__("time").monotonic() + MAX_TUNNEL_SECONDS
+    deadline = time.monotonic() + MAX_TUNNEL_SECONDS
     sockets = (client, upstream)
-    while __import__("time").monotonic() < deadline:
+    while time.monotonic() < deadline:
         readable, _, exceptional = select.select(sockets, (), sockets, 1)
         if exceptional:
             return
@@ -138,28 +154,18 @@ class EgressProxyServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, address, token, allowed_domains):
-        if not token or len(token) < 32:
-            raise ValueError("EGRESS_PROXY_TOKEN must be at least 32 characters")
-        if not allowed_domains:
-            raise ValueError("EGRESS_ALLOWED_DOMAINS must not be empty")
-        self.token = token
-        self.allowed_domains = tuple(allowed_domains)
-        # Validate configured allow-list at startup; no wildcard support.
-        for domain in self.allowed_domains:
-            if "*" in domain:
-                raise ValueError("wildcards are not allowed in egress allow-list")
-            from egress_policy import normalize_hostname
-            normalize_hostname(domain)
+    def __init__(self, address, policy_file):
+        if not isinstance(policy_file, str) or not policy_file:
+            raise ValueError("EGRESS_TASK_POLICY_FILE is required")
+        self.policy_file = policy_file
         super().__init__(address, ProxyHandler)
 
 
 def main():
-    token = os.environ.get("EGRESS_PROXY_TOKEN", "")
-    domains = [part.strip() for part in os.environ.get("EGRESS_ALLOWED_DOMAINS", "").split(",") if part.strip()]
+    policy_file = os.environ.get("EGRESS_TASK_POLICY_FILE", "")
     bind_host = os.environ.get("EGRESS_PROXY_BIND", "127.0.0.1")
     bind_port = int(os.environ.get("EGRESS_PROXY_PORT", "8888"))
-    server = EgressProxyServer((bind_host, bind_port), token, domains)
+    server = EgressProxyServer((bind_host, bind_port), policy_file)
     try:
         server.serve_forever(poll_interval=0.5)
     finally:
