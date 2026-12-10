@@ -1,0 +1,57 @@
+name: AETHER Daily Trending Posts
+on:
+  pull_request:
+    paths:
+      - "scripts/aether-daily-publisher.mjs"
+      - "backend/src/server.ts"
+      - ".github/workflows/aether-daily-publisher.yml"
+  schedule:
+    # 06:15 Brussels time in winter; GitHub cron is UTC and does not shift for DST.
+    - cron: "15 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  id-token: write
+concurrency:
+  group: aether-daily-trending-publisher
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Validate publisher JavaScript syntax
+        run: node --check scripts/aether-daily-publisher.mjs
+  publish:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout production content branch
+        uses: actions/checkout@v4
+        with:
+          ref: ceo/europe-content-sites-free-v1
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Generate original, source-checked posts using AETHER's existing provider key
+        env:
+          AETHER_API_URL: https://aether-api-production-8cc58cfa.up.railway.app
+        run: node scripts/aether-daily-publisher.mjs
+      - name: Commit and publish both site updates
+        run: |
+          if git diff --quiet; then
+            echo "No relevant, validated trend articles were produced today."
+            exit 0
+          fi
+          git config user.name "AETHER Daily Publisher"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sites/flowai-guides sites/brightnest-energy
+          git commit -m "Publish daily Europe trend articles"
+          git push origin HEAD:ceo/europe-content-sites-free-v1
