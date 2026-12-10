@@ -42,7 +42,7 @@ def chromium_executable(env=None):
     raise RuntimeError("No executable Chromium binary found in the worker image")
 
 
-def build_chromium_args(executable, profile_dir, proxy_url=PROXY_URL):
+def build_chromium_args(executable, profile_dir, proxy_url=PROXY_URL, no_sandbox=False):
     parsed = urlsplit(proxy_url)
     if (
         parsed.scheme != "http"
@@ -55,7 +55,7 @@ def build_chromium_args(executable, profile_dir, proxy_url=PROXY_URL):
         or parsed.fragment
     ):
         raise ValueError("browser proxy must be the private task egress proxy")
-    return [
+    args = [
         executable,
         "--headless=new",
         "--disable-gpu",
@@ -77,6 +77,9 @@ def build_chromium_args(executable, profile_dir, proxy_url=PROXY_URL):
         f"--user-data-dir={profile_dir}",
         "about:blank",
     ]
+    if no_sandbox:
+        args.insert(1, "--no-sandbox")
+    return args
 
 
 class IsolatedChromium:
@@ -97,7 +100,12 @@ class IsolatedChromium:
         try:
             profile = str(Path(self.temp_dir) / "profile")
             os.makedirs(profile, mode=0o700)
-            args = build_chromium_args(self.executable, profile)
+            test_container = os.environ.get("AETHER_CONTAINER_ISOLATED", "").lower() == "true"
+            no_sandbox = (
+                test_container
+                and os.environ.get("AETHER_CHROMIUM_NO_SANDBOX", "").lower() == "true"
+            )
+            args = build_chromium_args(self.executable, profile, no_sandbox=no_sandbox)
             self.stderr_path = str(Path(self.temp_dir) / "chromium.stderr.log")
             self.stderr_handle = open(self.stderr_path, "w", encoding="utf-8")
             self.process = subprocess.Popen(
