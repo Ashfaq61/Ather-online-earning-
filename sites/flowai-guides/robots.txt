@@ -1,2 +1,3 @@
 User-agent: *
 Allow: /
+Sitemap: https://flowai-guides-site.pages.dev/sitemap.xml
