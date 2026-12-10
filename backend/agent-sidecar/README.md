@@ -1,49 +1,66 @@
 # AETHER Browser Agent Sidecar
 
-The sidecar image contains the readiness service; the lightweight `Dockerfile.egress` image contains the standalone proxy. Neither enables browser task execution:
-- `python health_server.py` starts the private readiness-only endpoint on 8090.
-- `python egress_proxy.py` starts the standalone HTTP CONNECT proxy on 8888.
+This package contains two separately run services:
+- `health_server.py`: authenticated readiness and task-policy control API on port 8090.
+- `egress_proxy.py`: task-scoped HTTP CONNECT proxy on port 8888.
+
+Browser task execution remains disabled. These services issue and enforce short-lived network credentials; they do not run Browser Use tasks.
+
+## Task credential lifecycle
+
+The Node API calls the sidecar over the private service URL `http://agent-sidecar:8090`. Configure these secrets only in the backend runtime:
+- `AETHER_SIDECAR_URL=http://agent-sidecar:8090`
+- `AETHER_SIDECAR_TOKEN=<random secret, at least 32 characters>`
+
+The same `AETHER_SIDECAR_TOKEN` is configured on the sidecar. Never pass it to a browser worker or return it to a user.
+
+Authenticated sidecar endpoints:
+- `POST /tasks/issue`: body `{"task_id":"...","allowed_domains":["example.com"],"ttl_seconds":900}`; returns a one-time `proxy_token`.
+- `POST /tasks/revoke`: body `{"task_id":"..."}`; revokes one task.
+- `POST /tasks/revoke-all`: removes all active task credentials for emergency stop.
+
+Authenticated Node API routes:
+- `POST /api/agents/tasks/:id/egress/issue`: body `{"allowedDomains":["example.com"],"ttlSeconds":900}`; returns the task's one-time proxy token to the authenticated coordinator caller.
+- `POST /api/agents/tasks/:id/egress/revoke`: revokes one task.
+- `POST /api/agents/tasks/egress/revoke-all`: revokes every task token.
+
+Each credential is generated randomly, returned once, and stored only as a SHA-256 digest. The proxy reloads the policy store on each CONNECT request, verifies the task credential, checks the task-specific exact hostname/subdomain allow-list, validates DNS answers, and connects to a pinned public sockaddr. Policies allow 1–50 domains and expire after 30–3,600 seconds. IP literals and wildcard domains are rejected. The emergency-stop API attempts revoke-all and reports whether revocation succeeded.
+
+## Shared policy store
+
+The sidecar control API and proxy must read the same `EGRESS_TASK_POLICY_FILE`. In a real deployment, mount one private shared volume into both containers. The sidecar needs write access; the proxy must mount it read-only. Use a dedicated group and directory permissions so only these two services can access the policy file. The file contains credential digests, not raw proxy passwords. Do not expose the policy volume to the browser worker.
 
 ## Build
+
 ```sh
 docker build -t aether-agent-sidecar backend/agent-sidecar
 docker build -f backend/agent-sidecar/Dockerfile.egress -t aether-egress-proxy backend/agent-sidecar
 ```
 
-## Run the proxy (isolated network only)
+## CI-only network integration
 
-The proxy requires a random token of at least 32 characters and a comma-separated, explicit hostname allow-list. It accepts CONNECT to port 443 only and validates DNS answers before connecting to the validated socket address.
+`compose.agent-egress.yml` is a test harness, not a production deployment. It creates:
+- a browser test container on an internal Docker network with no normal external route;
+- an egress proxy attached to that internal network and a separate outbound network;
+- a short-lived test policy volume that is read-only inside the proxy.
 
-```sh
-docker run --rm --network <dedicated-private-egress-network> \
-  -e EGRESS_PROXY_BIND=0.0.0.0 \
-  -e EGRESS_PROXY_PORT=8888 \
-  -e EGRESS_PROXY_TOKEN='<random-secret-32-chars-or-more>' \
-  -e EGRESS_ALLOWED_DOMAINS='example.com,api.example.net' \
-  aether-agent-sidecar python egress_proxy.py
-```
-
-Do not publish port 8888 on a public host interface. Do not put real tokens in source control, shell history, logs, or tickets. The Basic proxy-auth header is suitable only on a trusted private container network; it is not encrypted transport.
-
-## Current limitations — execution stays disabled
-
-- The proxy is packaged and its task-policy enforcement is wired to the sidecar policy store. The issue/revoke API is implemented and tested, but the Node coordinator does not yet call it and Browser Use is not wired to the proxy.
-- The proxy reads a shared policy file for every CONNECT request. Each task receives a unique random proxy credential; only its SHA-256 digest is stored. Policies are limited to 1–50 explicit domains and 30–3,600 seconds. The authenticated sidecar control API exposes `POST /tasks/issue` and `POST /tasks/revoke`; the coordinator bearer token must remain server-side and must never be given to the browser worker. Revocation removes the task record and is effective on the next proxy request.
-- `compose.agent-egress.yml` and CI integration tests provide a test-only isolated Docker network with an authenticated proxy path. This is not a production browser worker deployment and does not replace host firewall verification. The CI test confirms the isolated worker has no default route, probes direct UDP/53 and TCP egress, and tests proxy allow/deny. Comprehensive DoH/UDP bypass testing, redirect-policy integration, task credential issuance/revocation, and production deployment remain outstanding.
-- CI seeds a short-lived task policy into an isolated Docker volume and verifies the proxy accepts its credential, enforces its domain allow-list, and rejects an invalid credential. Unit tests verify the sidecar control API can issue and revoke credentials. This remains a test topology, not a production deployment.
-- `GET /ready` is a configuration check only; it does not prove Ollama is reachable or that the configured model is installed.
-- Browser task execution remains disabled; no task or browser-control endpoint exists.
-
-Keep the proxy and sidecar on private networks. Never treat hostname/IP checks as a replacement for host-level default-deny firewall enforcement. The rollout gate in `docs/AGENT_EGRESS_PROXY_DESIGN.md` must pass in the actual target environment before enabling browser actions.
-
-## CI network integration test
-
-From the repository root, set `AETHER_PROXY_TOKEN` to a random value of at least 32 characters, then run:
+Run from repository root:
 
 ```sh
+export AETHER_PROXY_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(36))')"
 docker compose -f compose.agent-egress.yml up -d --build
 docker compose -f compose.agent-egress.yml exec -T browser-network-test python /tests/integration_test_network.py
 docker compose -f compose.agent-egress.yml down --volumes --remove-orphans
 ```
 
-The test proves the isolated test container has no default route, direct public-IP TCP and UDP DNS egress are blocked, approved HTTPS succeeds through the authenticated proxy, and a non-allow-listed hostname is denied. It is not a substitute for testing the actual host firewall and production network.
+CI verifies direct public-IP TCP and UDP DNS denial, absence of a default route in the browser namespace, approved HTTPS through the proxy, task-domain denial, and invalid task-credential rejection. Unit tests cover issue/revoke/revoke-all and expiry.
+
+## Security and rollout limits
+
+- The Node coordinator can issue/revoke task credentials, but Browser Use is not yet wired to the proxy or task lifecycle.
+- `GET /ready` validates configuration only; it does not prove Ollama is reachable or that a model is installed.
+- CI Docker isolation does not prove host firewall rules or every bypass path on the target deployment. Host-level default-deny egress, DNS/DoH/UDP bypass testing, redirect revalidation, cancellation/worker teardown, and audit correlation still need real-environment verification.
+- Do not publish ports 8090 or 8888 publicly. Basic proxy authentication is not encrypted; use it only on a private isolated network.
+- No paid infrastructure or external API is required by these changes. No production deployment is performed.
+
+Keep browser execution disabled until the complete rollout gate in `docs/AGENT_EGRESS_PROXY_DESIGN.md` is met.
