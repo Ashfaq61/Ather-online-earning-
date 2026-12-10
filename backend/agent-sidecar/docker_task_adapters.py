@@ -19,7 +19,7 @@ class DockerAdapterError(RuntimeError):
 
 
 def _require_digest_image(value: str, name: str) -> str:
-    if not isinstance(value, str) or not re.fullmatch(r"[^\\s]+@sha256:[a-f0-9]{64}", value):
+    if not isinstance(value, str) or not re.fullmatch(r"[^\s]+@sha256:[a-f0-9]{64}", value):
         raise DockerAdapterError(name + "_image_must_be_pinned_by_sha256")
     return value
 
