@@ -47,7 +47,15 @@ def validate_public_ip(address):
     # unspecified, reserved, and shared address space.
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         raise EgressPolicyError("IPv4-mapped IPv6 is not allowed")
-    if not ip.is_global:
+    if (
+        not ip.is_global
+        or ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    ):
         raise EgressPolicyError("non-public destination address is blocked")
     if ip in ipaddress.ip_network("169.254.0.0/16") or ip in ipaddress.ip_network("100.100.100.200/32"):
         raise EgressPolicyError("metadata destination is blocked")
