@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.AetherApplication
 import com.example.ai.AiCompletionResult
 import com.example.ai.AiProviderType
+import com.example.ai.resolveAutoSelectedModelId
 import com.example.ai.DiscoveredModel
 import com.example.ai.FallbackEvent
 import com.example.ai.OllamaHostMode
@@ -385,6 +386,11 @@ class AetherViewModel constructor(
         viewModelScope.launch {
             runCatching { financialAuditor.ensureDefaultProviderConfigsSeeded() }
         }
+        // Re-discover models from saved, enabled provider slots after process/app restart.
+        // The currently saved model is retained whenever the provider still advertises it.
+        viewModelScope.launch {
+            runCatching { refreshSavedProviderModelsOnStartup() }
+        }
         viewModelScope.launch {
             runCatching { mmAccountManager.seedInitialAccountsIfEmpty() }
         }
@@ -392,6 +398,36 @@ class AetherViewModel constructor(
         syncPaperclipCompany()
         inspectLocalUpdateCompatibility()
         refreshCapabilitiesAudit()
+    }
+
+    private suspend fun refreshSavedProviderModelsOnStartup() {
+        val savedSlots = dao.getAllApiSlotsOnce()
+            .filter { it.isEnabled }
+            .sortedBy { it.priorityOrder }
+
+        for (slot in savedSlots) {
+            val providerType = AiProviderType.fromStoredName(slot.providerType)
+            if (providerType.requiresApiKey &&
+                (slot.secretAlias.isBlank() || !vault.hasSecret(slot.secretAlias))
+            ) {
+                continue
+            }
+
+            val discovery = runCatching { ai.discoverModelsForSlot(slot) }.getOrNull() ?: continue
+            if (!discovery.success) continue
+
+            val selectedModelId = resolveAutoSelectedModelId(slot.modelId, discovery.models) ?: continue
+            if (selectedModelId != slot.modelId) {
+                dao.upsertApiSlot(
+                    slot.copy(
+                        modelId = selectedModelId,
+                        discoveredModelsSummary = discovery.models.take(6).joinToString(", ") { it.id },
+                        lastTestStatus = "NOT_TESTED",
+                        lastErrorDetail = ""
+                    )
+                )
+            }
+        }
     }
 
     fun clearBanner() {
@@ -1927,10 +1963,53 @@ class AetherViewModel constructor(
                 }
                 return@launch
             }
-            val saveMessage = if (providerType.requiresApiKey && !keyReady) {
+            var saveMessage = if (providerType.requiresApiKey && !keyReady) {
                 "Provider settings saved, but its API key is not decryptable. Re-enter the key before using this provider."
             } else {
                 "Saved API slot '${slot.label}' and verified its stored credentials."
+            }
+
+            // Discover live models as soon as a provider credential is saved.
+            // Preserve the current model if the provider lists it; otherwise use the
+            // first live chat-capable model and verify it with a real completion test.
+            if (keyReady) {
+                val discovery = runCatching { ai.discoverModelsForSlot(slot) }.getOrNull()
+                if (discovery?.success == true) {
+                    val selectedModelId = resolveAutoSelectedModelId(slot.modelId, discovery.models)
+                    if (selectedModelId != null) {
+                        val autoSelectedSlot = slot.copy(
+                            modelId = selectedModelId,
+                            discoveredModelsSummary = discovery.models.take(6).joinToString(", ") { it.id },
+                            lastTestStatus = "NOT_TESTED",
+                            lastErrorDetail = ""
+                        )
+                        dao.upsertApiSlot(autoSelectedSlot)
+                        val readBack = dao.getAllApiSlotsOnce().firstOrNull { it.id == slot.id }
+                        if (readBack?.modelId == selectedModelId) {
+                            val test = runCatching { ai.testSlot(autoSelectedSlot) }.getOrNull()
+                            if (test != null) {
+                                _transient.update {
+                                    it.copy(apiTestResults = it.apiTestResults + (slot.id to test))
+                                }
+                                saveMessage = if (test.success) {
+                                    "${slot.label}: API key saved; model auto-selected (${selectedModelId}) and connection verified."
+                                } else {
+                                    "${slot.label}: model auto-selected (${selectedModelId}), but connection test failed: ${test.statusLabel}. ${test.details}"
+                                }
+                            } else {
+                                saveMessage = "${slot.label}: model auto-selected (${selectedModelId}); automatic connection test could not complete."
+                            }
+                        } else {
+                            saveMessage = "${slot.label}: API key saved, but automatic model selection could not be verified in local storage."
+                        }
+                    } else {
+                        saveMessage = "${slot.label}: API key saved, but the provider returned no chat-capable models."
+                    }
+                } else if (discovery != null) {
+                    saveMessage = "${slot.label}: API key saved, but model discovery failed (${discovery.statusTag}): ${discovery.errorDetail}"
+                } else {
+                    saveMessage = "${slot.label}: API key saved, but automatic model discovery could not complete."
+                }
             }
             _transient.update { it.copy(bannerMessage = saveMessage) }
         }

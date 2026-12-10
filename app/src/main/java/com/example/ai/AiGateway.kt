@@ -23,6 +23,35 @@ import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
+/**
+ * Resolve the model for a provider slot.
+ * The user's explicitly selected primary slot owns its persisted model ID;
+ * an agent's preferred model is only a fallback preference for non-primary slots.
+ */
+internal fun resolveModelIdForSlot(
+    slot: ApiSlotEntity,
+    activePrimarySlotId: String,
+    preferredProvider: String?,
+    preferredModel: String?
+): String {
+    if (slot.id == activePrimarySlotId) return slot.modelId
+    if (!preferredModel.isNullOrBlank() && slot.providerType == preferredProvider) return preferredModel
+    return slot.modelId
+}
+
+/**
+ * Keep the configured model when the provider confirms it is available.
+ * Otherwise select the first live chat-capable model returned by that provider.
+ */
+internal fun resolveAutoSelectedModelId(
+    currentModelId: String,
+    discoveredModels: List<DiscoveredModel>
+): String? {
+    val chatModels = discoveredModels.filter { it.supportsChat && it.id.isNotBlank() }
+    return chatModels.firstOrNull { it.id == currentModelId }?.id
+        ?: chatModels.firstOrNull()?.id
+}
+
 internal data class ProviderCallOutcome(
     val success: Boolean,
     val content: String = "",
@@ -139,13 +168,12 @@ class UnifiedAiGateway(
             }
 
             var activeSlotState = slot
-            var modelToUse = if (!preferredModel.isNullOrBlank() &&
-                (slot.id == activePrimarySlotId || slot.providerType == preferredProvider)
-            ) {
-                preferredModel
-            } else {
-                slot.modelId
-            }
+            var modelToUse = resolveModelIdForSlot(
+                slot = slot,
+                activePrimarySlotId = activePrimarySlotId,
+                preferredProvider = preferredProvider,
+                preferredModel = preferredModel
+            )
 
             tried.add("${slot.label} [$modelToUse]")
             val start = System.currentTimeMillis()

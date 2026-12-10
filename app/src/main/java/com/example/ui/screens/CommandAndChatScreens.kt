@@ -121,7 +121,7 @@ fun CeoCommandCenterScreen(
     var objectiveInput by remember(initialDirective) { mutableStateOf(initialDirective) }
     val timeFormatter = remember { java.text.SimpleDateFormat("MMM dd, HH:mm", java.util.Locale.US) }
 
-    val activeAgents = agents.count { it.status == "ACTIVE" }
+    val readyAgents = agents.count { it.status == "ACTIVE" || it.status == "IDLE" }
     val runningTasks = tasks.count { it.status == "RUNNING" || it.status == "QUEUED" || it.status == "RECOVERING" }
     val completedTasks = tasks.count { it.status == "COMPLETED" }
     val failedTasks = tasks.count { it.status == "FAILED" }
@@ -207,7 +207,7 @@ fun CeoCommandCenterScreen(
                     )
                     AnimatedAiBrainCanvas(
                         isThinking = transient.isBusy && !emergencyStopActive,
-                        activeCount = activeAgents,
+                        activeCount = readyAgents,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -368,7 +368,7 @@ fun CeoCommandCenterScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    MetricTile("ACTIVE AGENTS", "$activeAgents / ${agents.size}", ElectricCyan, Modifier.weight(1f))
+                    MetricTile("READY AGENTS", "$readyAgents / ${agents.size}", ElectricCyan, Modifier.weight(1f))
                     MetricTile("RUNNING", "$runningTasks", SovereignViolet, Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

@@ -27,7 +27,8 @@ class SoftwareRepairWorker(
     override suspend fun doWork(): Result {
         val app = applicationContext as? AetherApplication ?: return Result.failure()
         val settings = app.settingsStore.settingsFlow.first()
-        if (settings.emergencyStopActive) return Result.success()
+        // Never repair code in the background when autonomy is disabled or stopped.
+        if (settings.emergencyStopActive || !settings.autonomousModeEnabled) return Result.success()
 
         return try {
             val ownerRepo = DEFAULT_REPOSITORY
@@ -50,9 +51,8 @@ class SoftwareRepairWorker(
                 .sortedBy { it.runId }
                 .take(MAX_REPAIRS_PER_CYCLE)
 
-            var repaired = 0
             for (run in failed) {
-                if (settings.emergencyStopActive) break
+                if (settings.emergencyStopActive || !settings.autonomousModeEnabled) break
                 // Mark before attempting to guarantee no infinite repair loop on one run.
                 processed += run.runId.toString()
                 prefs.edit().putStringSet(KEY_PROCESSED_RUNS, processed).apply()
@@ -65,7 +65,6 @@ class SoftwareRepairWorker(
                     monthlySpendLimitUsd = settings.monthlySpendLimitUsd
                 )
                 if (result.success) {
-                    repaired++
                     FinancialNotificationHelper.emitAlert(
                         dao = app.database.dao(),
                         context = applicationContext,

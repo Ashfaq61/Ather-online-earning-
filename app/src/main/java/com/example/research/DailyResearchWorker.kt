@@ -33,7 +33,8 @@ class DailyResearchWorker(
         val settings = (app?.settingsStore ?: AppSettingsDataStore(applicationContext))
             .settingsFlow.first()
 
-        if (settings.emergencyStopActive) return Result.success()
+        // Respect both the global kill switch and the user's autonomous-mode setting.
+        if (settings.emergencyStopActive || !settings.autonomousModeEnabled) return Result.success()
 
         return try {
             val engine = app?.marketResearchEngine
@@ -54,7 +55,7 @@ class DailyResearchWorker(
                 alertType = "DAILY_OPEN_SOURCE_RESEARCH",
                 title = "AETHER daily research completed",
                 message = "Daily scan completed: ${opportunities.size} research reports (including freelance marketplace API/MCP options), $evidenceCount with live evidence, $unknownCount needing verification. Encrypted GitHub token used if configured. Candidates saved for review; no code was auto-installed.",
-                severity = if (unknownCount > 0) "INFO" else "INFO"
+                severity = "INFO"
             )
             Result.success()
         } catch (error: Exception) {
