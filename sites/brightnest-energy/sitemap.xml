@@ -1,2 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://REPLACE-WITH-CUSTOM-DOMAIN/</loc></url><url><loc>https://REPLACE-WITH-CUSTOM-DOMAIN/about.html</loc></url><url><loc>https://REPLACE-WITH-CUSTOM-DOMAIN/contact.html</loc></url><url><loc>https://REPLACE-WITH-CUSTOM-DOMAIN/privacy.html</loc></url><url><loc>https://REPLACE-WITH-CUSTOM-DOMAIN/terms.html</loc></url></urlset>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>https://brightnest-energy-site.pages.dev/</loc></url>
+<url><loc>https://brightnest-energy-site.pages.dev/about.html</loc></url>
+<url><loc>https://brightnest-energy-site.pages.dev/contact.html</loc></url>
+<url><loc>https://brightnest-energy-site.pages.dev/privacy.html</loc></url>
+<url><loc>https://brightnest-energy-site.pages.dev/terms.html</loc></url>
+<url><loc>https://brightnest-energy-site.pages.dev/winter-heating-checklist.html</loc></url>
+<url><loc>https://brightnest-energy-site.pages.dev/understanding-energy-bills.html</loc></url>
+<url><loc>https://brightnest-energy-site.pages.dev/smart-home-privacy-check.html</loc></url>
+</urlset>
