@@ -1,0 +1,46 @@
+services:
+  egress-proxy:
+    build:
+      context: ./backend/agent-sidecar
+    command: ["python", "egress_proxy.py"]
+    environment:
+      EGRESS_PROXY_BIND: "0.0.0.0"
+      EGRESS_PROXY_PORT: "8888"
+      EGRESS_PROXY_TOKEN: "${AETHER_PROXY_TOKEN:?set AETHER_PROXY_TOKEN to a random secret}"
+      EGRESS_ALLOWED_DOMAINS: "example.com"
+    networks:
+      - browser_net
+      - egress_net
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+
+  browser-network-test:
+    image: python:3.12-slim
+    command: ["python", "-c", "import time; time.sleep(3600)"]
+    environment:
+      AETHER_PROXY_TOKEN: "${AETHER_PROXY_TOKEN:?set AETHER_PROXY_TOKEN to a random secret}"
+    volumes:
+      - ./backend/agent-sidecar/integration_test_network.py:/tests/integration_test_network.py:ro
+    networks:
+      - browser_net
+    depends_on:
+      - egress-proxy
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+
+networks:
+  browser_net:
+    internal: true
+  egress_net: {}
