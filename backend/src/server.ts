@@ -74,7 +74,7 @@ function requireAuth(req: express.Request, res: express.Response, next: express.
 async function callAgentSidecar(route: string, payload: Record<string, unknown>) {
   const baseUrl = process.env.AETHER_SIDECAR_URL || "";
   const token = process.env.AETHER_SIDECAR_TOKEN || "";
-  if (!baseUrl || token.length < 32) {
+  if (!baseUrl || token.length < 32 || token.toLowerCase().includes("replace-with") || token.toLowerCase().includes("change_me")) {
     throw new Error("Private AETHER sidecar URL/token is not configured.");
   }
   let parsed: URL;
