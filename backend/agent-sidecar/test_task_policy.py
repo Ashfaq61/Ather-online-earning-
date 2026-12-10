@@ -109,9 +109,11 @@ class TaskPolicyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 issue_task_policy(path, ["127.0.0.1"], ttl_seconds=60)
 
-    def test_empty_policy_document_fails_closed(self):
+    def test_empty_policy_document_authorizes_no_task(self):
+        policies = self.load([])
+        self.assertEqual(policies, ())
         with self.assertRaises(TaskPolicyError):
-            self.load([])
+            authorize_task_credential(self.token, policies, now=1000)
 
 
 if __name__ == "__main__":
