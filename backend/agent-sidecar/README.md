@@ -57,8 +57,8 @@ CI verifies direct public-IP TCP and UDP DNS denial, absence of a default route 
 
 ## Security and rollout limits
 
-- The Node coordinator can issue/revoke task credentials, but Browser Use is not yet wired to the proxy or task lifecycle.
-- `GET /ready` validates configuration only; it does not prove Ollama is reachable or that a model is installed.
+- The Node coordinator can issue/revoke task credentials, but Browser Use is not yet wired to the proxy or task lifecycle. Browser Use 1.0.11's local Chromium API does not expose a local proxy option; safe integration needs a reviewed CDP/Chromium launcher plus per-task proxy-auth adapter, or transparent network-level enforcement. Do not pass credentials to model-generated code.
+- `GET /ready` performs a bounded three-second check against the private Ollama `/api/tags` endpoint and confirms the configured model is present. This still does not enable execution.
 - CI Docker isolation does not prove host firewall rules or every bypass path on the target deployment. Host-level default-deny egress, DNS/DoH/UDP bypass testing, redirect revalidation, cancellation/worker teardown, and audit correlation still need real-environment verification.
 - Do not publish ports 8090 or 8888 publicly. Basic proxy authentication is not encrypted; use it only on a private isolated network.
 - No paid infrastructure or external API is required by these changes. No production deployment is performed.
