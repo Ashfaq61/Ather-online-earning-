@@ -24,6 +24,12 @@ def validate_domains(domains):
     result = []
     for domain in domains:
         normalized = normalize_hostname(domain)
+        # Browserless is intended for explicitly named public DNS hosts, not
+        # single-label names or numeric pseudo-TLDs that may be interpreted
+        # inconsistently by URL parsers and resolvers.
+        labels = normalized.split(".")
+        if len(labels) < 2 or labels[-1].isdigit():
+            raise ValueError("a fully qualified public hostname is required")
         if normalized not in result:
             result.append(normalized)
     return result
