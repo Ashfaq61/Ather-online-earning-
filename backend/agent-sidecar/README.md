@@ -50,6 +50,7 @@ The sidecar control API and proxy must read the same `EGRESS_TASK_POLICY_FILE`. 
 ```sh
 docker build -t aether-agent-sidecar backend/agent-sidecar
 docker build -f backend/agent-sidecar/Dockerfile.egress -t aether-egress-proxy backend/agent-sidecar
+docker build -f backend/agent-sidecar/Dockerfile.worker -t aether-browser-worker backend/agent-sidecar
 ```
 
 ## CI-only network integration
@@ -62,7 +63,6 @@ docker build -f backend/agent-sidecar/Dockerfile.egress -t aether-egress-proxy b
 Run from repository root:
 
 ```sh
-export AETHER_PROXY_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(36))')"
 docker compose -f compose.agent-egress.yml up -d --build
 docker compose -f compose.agent-egress.yml exec -T browser-network-test python /tests/integration_test_network.py
 docker compose -f compose.agent-egress.yml down --volumes --remove-orphans
@@ -75,7 +75,7 @@ CI verifies direct public-IP TCP and UDP DNS denial, absence of a default route 
 - Browser Use 1.0.11 is now attached through the reviewed CDP/Chromium launcher. Actual Agent task execution is still disabled until the production coordinator provisions a separate proxy and private network for each task, pins the worker peer IP, enforces host-level default-deny egress, and tears down the worker on cancellation.
 - `GET /ready` performs a bounded three-second check against the private Ollama `/api/tags` endpoint and confirms the configured model is present. This still does not enable execution.
 - CI Docker isolation does not prove host firewall rules or every bypass path on the target deployment. Host-level default-deny egress, DNS/DoH/UDP bypass testing, redirect revalidation, cancellation/worker teardown, and audit correlation still need real-environment verification.
-- Do not publish ports 8090 or 8888 publicly. Basic proxy authentication is not encrypted; use it only on a private isolated network.
+- Do not publish ports 8090 or 8888 publicly. Peer-bound proxy mode has no browser password; it is safe only when the private network is dedicated to exactly one worker and its proxy, and the proxy verifies the worker's exact assigned IP.
 - No paid infrastructure or external API is required by these changes. No production deployment is performed.
 
 Keep browser execution disabled until the complete rollout gate in `docs/AGENT_EGRESS_PROXY_DESIGN.md` is met.
