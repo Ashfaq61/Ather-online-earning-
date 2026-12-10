@@ -1,3 +1,4 @@
+import asyncio
 import unittest
 from unittest.mock import patch
 
@@ -34,7 +35,6 @@ class BrowserlessProviderTests(unittest.TestCase):
         provider = BrowserlessRemoteBrowser(["example.com"], env={})
         with patch("builtins.__import__", side_effect=AssertionError("must not import Browser Use")):
             with self.assertRaisesRegex(ValueError, "BROWSERLESS_TOKEN"):
-                import asyncio
                 asyncio.run(provider.start())
 
     def test_free_plan_cap_is_under_two_minutes(self):
