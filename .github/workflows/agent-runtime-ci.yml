@@ -7,6 +7,7 @@ on:
       - "backend/**"
       - "docs/ADVANCED_AGENT_RUNTIME_INTEGRATION.md"
       - "docs/ADVANCED_AGENT_NETWORK_SECURITY_GATE.md"
+      - "docs/AGENT_EGRESS_PROXY_DESIGN.md"
       - ".github/workflows/agent-runtime-ci.yml"
   push:
     branches: [feature/advanced-agent-runtime]
@@ -14,6 +15,7 @@ on:
       - "backend/**"
       - "docs/ADVANCED_AGENT_RUNTIME_INTEGRATION.md"
       - "docs/ADVANCED_AGENT_NETWORK_SECURITY_GATE.md"
+      - "docs/AGENT_EGRESS_PROXY_DESIGN.md"
       - ".github/workflows/agent-runtime-ci.yml"
 
 permissions:
