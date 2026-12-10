@@ -207,7 +207,7 @@ fun CeoCommandCenterScreen(
                     )
                     AnimatedAiBrainCanvas(
                         isThinking = transient.isBusy && !emergencyStopActive,
-                        activeCount = activeAgents,
+                        activeCount = readyAgents,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
