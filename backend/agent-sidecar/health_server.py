@@ -1,10 +1,12 @@
-"""Private readiness-only endpoint. Browser task execution is deliberately absent."""
+"""Private readiness and authenticated task-policy control endpoints."""
 import hmac
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import PackageNotFoundError, version
 from urllib.parse import urlsplit
+
+from task_policy import TaskPolicyError, issue_task_policy, revoke_task_policy
 
 
 def browser_use_version():
@@ -54,23 +56,7 @@ def readiness_payload(env=None):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        route = urlsplit(self.path).path
-        if route == "/health":
-            payload = {"status": "ok"}
-            status = 200
-        elif route == "/ready":
-            token = os.environ.get("AETHER_SIDECAR_TOKEN", "")
-            supplied = self.headers.get("Authorization", "")
-            if not token or not hmac.compare_digest(supplied, f"Bearer {token}"):
-                self.send_error(401)
-                return
-            payload, ready = readiness_payload()
-            status = 200 if ready else 503
-        else:
-            self.send_error(404)
-            return
-
+    def _json(self, status, payload):
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -78,6 +64,60 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
+
+    def _authorized(self):
+        token = os.environ.get("AETHER_SIDECAR_TOKEN", "")
+        supplied = self.headers.get("Authorization", "")
+        return bool(token and hmac.compare_digest(supplied, f"Bearer {token}"))
+
+    def do_GET(self):
+        route = urlsplit(self.path).path
+        if route == "/health":
+            self._json(200, {"status": "ok"})
+        elif route == "/ready":
+            if not self._authorized():
+                self.send_error(401)
+                return
+            payload, ready = readiness_payload()
+            self._json(200 if ready else 503, payload)
+        else:
+            self.send_error(404)
+
+    def do_POST(self):
+        route = urlsplit(self.path).path
+        if route not in ("/tasks/issue", "/tasks/revoke"):
+            self.send_error(404)
+            return
+        if not self._authorized():
+            self.send_error(401)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.send_error(400)
+            return
+        if length <= 0 or length > 16 * 1024:
+            self.send_error(413 if length > 16 * 1024 else 400)
+            return
+        try:
+            payload = json.loads(self.rfile.read(length))
+            if not isinstance(payload, dict):
+                raise ValueError("JSON object required")
+            policy_path = os.environ.get("EGRESS_TASK_POLICY_FILE", "/run/aether/task-policies.json")
+            if route == "/tasks/issue":
+                issued = issue_task_policy(
+                    policy_path,
+                    payload.get("allowed_domains"),
+                    payload.get("ttl_seconds", 900),
+                    payload.get("task_id"),
+                )
+                # The proxy password is returned once; only its digest is stored.
+                self._json(201, issued)
+            else:
+                revoked = revoke_task_policy(policy_path, payload.get("task_id"))
+                self._json(200, {"revoked": revoked, "task_id": payload.get("task_id")})
+        except (TaskPolicyError, ValueError, TypeError) as exc:
+            self._json(400, {"error": str(exc)[:180]})
 
     def log_message(self, _format, *_args):
         return
