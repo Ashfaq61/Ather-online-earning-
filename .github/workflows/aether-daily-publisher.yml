@@ -1,0 +1,42 @@
+name: AETHER Daily Trending Posts
+on:
+  schedule:
+    # 06:15 Brussels time in winter; GitHub cron is UTC and does not shift for DST.
+    - cron: "15 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: aether-daily-trending-publisher
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout production content branch
+        uses: actions/checkout@v4
+        with:
+          ref: ceo/europe-content-sites-free-v1
+          token: \${{ secrets.GITHUB_TOKEN }}
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Generate original, source-checked posts
+        env:
+          AETHER_LLM_API_KEY: \${{ secrets.AETHER_LLM_API_KEY }}
+          AETHER_LLM_BASE_URL: \${{ vars.AETHER_LLM_BASE_URL }}
+          AETHER_LLM_MODEL: \${{ vars.AETHER_LLM_MODEL }}
+        run: node scripts/aether-daily-publisher.mjs
+      - name: Commit and publish both site updates
+        run: |
+          if git diff --quiet; then
+            echo "No relevant, validated trend articles were produced today."
+            exit 0
+          fi
+          git config user.name "AETHER Daily Publisher"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sites/flowai-guides sites/brightnest-energy
+          git commit -m "Publish daily Europe trend articles"
+          git push origin HEAD:ceo/europe-content-sites-free-v1
