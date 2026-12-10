@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - "scripts/aether-daily-publisher.mjs"
+      - "backend/src/server.ts"
       - ".github/workflows/aether-daily-publisher.yml"
   schedule:
     # 06:15 Brussels time in winter; GitHub cron is UTC and does not shift for DST.
