@@ -155,7 +155,7 @@ class UnifiedAiGateway(
             }
 
             var activeSlotState = slot
-            val modelToUse = resolveModelIdForSlot(
+            var modelToUse = resolveModelIdForSlot(
                 slot = slot,
                 activePrimarySlotId = activePrimarySlotId,
                 preferredProvider = preferredProvider,
