@@ -29,14 +29,14 @@ class ProxyParsingTests(unittest.TestCase):
                 self.fail(f"unsafe authority accepted: {value}")
 
     def test_only_connect_requests_are_accepted(self):
-        raw = b"CONNECT example.com:443 HTTP/1.1\\r\\nHost: example.com:443\\r\\n\\r\\n"
+        raw = b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"
         authority, headers = parse_request(raw)
         self.assertEqual(authority, "example.com")
         self.assertEqual(headers["host"], "example.com:443")
         for raw_bad in (
-            b"GET http://example.com/ HTTP/1.1\\r\\n\\r\\n",
-            b"CONNECT example.com:443 HTTP/1.1\\r\\nX: 1\\r\\nX: 2\\r\\n\\r\\n",
-            b"CONNECT example.com:443 HTTP/1.1\\r\\nBadHeader\\r\\n\\r\\n",
+            b"GET http://example.com/ HTTP/1.1\r\n\r\n",
+            b"CONNECT example.com:443 HTTP/1.1\r\nX: 1\r\nX: 2\r\n\r\n",
+            b"CONNECT example.com:443 HTTP/1.1\r\nBadHeader\r\n\r\n",
         ):
             with self.subTest(raw=raw_bad), self.assertRaises(EgressPolicyError):
                 parse_request(raw_bad)
