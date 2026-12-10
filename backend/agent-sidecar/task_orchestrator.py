@@ -105,7 +105,10 @@ class PerTaskOrchestrator:
             raise OrchestrationError("invalid_policy_ttl")
         domains = []
         for domain in allowed_domains:
-            if not isinstance(domain, str) or not re.fullmatch(r"(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}", domain):
+            if not isinstance(domain, str) or not re.fullmatch(
+                r"(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z]{2,63}",
+                domain,
+            ):
                 raise OrchestrationError("invalid_domain_allowlist")
             normalized = domain.lower().rstrip(".")
             if normalized not in domains:
@@ -118,6 +121,9 @@ class PerTaskOrchestrator:
         with self._lock:
             self._records[task_id] = record
         policy = network = proxy = worker = None
+        result = None
+        primary_error = None
+        cleanup_errors = []
         outcome = TaskState.FAILED
         try:
             self._check_live()
@@ -135,14 +141,12 @@ class PerTaskOrchestrator:
             result = self.adapters.run_worker(worker, task, timeout_seconds)
             self._check_live()
             outcome = TaskState.SUCCEEDED
-            return {"taskId": task_id, "state": outcome.value, "result": result}
         except Exception as exc:
+            primary_error = exc
             outcome = TaskState.CANCELLED if str(exc) == "emergency_stop_active" else TaskState.FAILED
             record.error_code = str(exc)[:100]
-            raise
         finally:
             # Revoke first so active CONNECT tunnels terminate before containers disappear.
-            cleanup_errors = []
             for method, value in (
                 ("revoke_policy", task_id), ("destroy_worker", worker),
                 ("destroy_proxy", proxy), ("destroy_network", network),
@@ -153,6 +157,9 @@ class PerTaskOrchestrator:
                     getattr(self.adapters, method)(value)
                 except Exception:
                     cleanup_errors.append(method)
+            if cleanup_errors and outcome == TaskState.SUCCEEDED:
+                outcome = TaskState.FAILED
+                record.error_code = "cleanup_failed:" + ",".join(cleanup_errors)
             record.state = outcome
             record.updated_at = time.time()
             try:
@@ -161,8 +168,20 @@ class PerTaskOrchestrator:
                     "state": outcome.value, "cleanup_errors": cleanup_errors,
                     "error_code": record.error_code,
                 })
+            except Exception:
+                cleanup_errors.append("audit")
+                if outcome == TaskState.SUCCEEDED:
+                    outcome = TaskState.FAILED
+                    record.state = outcome
+                    record.error_code = "audit_failed"
             finally:
                 self._semaphore.release()
+
+        if primary_error is not None:
+            raise primary_error
+        if cleanup_errors:
+            raise OrchestrationError("task_cleanup_or_audit_failed")
+        return {"taskId": task_id, "state": outcome.value, "result": result}
 
     def _check_live(self):
         if self.emergency_stop():
