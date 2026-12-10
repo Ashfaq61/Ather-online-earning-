@@ -13,10 +13,9 @@ const DOMAIN_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)
 const BLOCKED_HOSTS = new Set(["localhost", "localhost.localdomain", "metadata.google.internal"]);
 
 function isBlockedAddress(host: string): boolean {
-  const value = host.toLowerCase().replace(/^\\[|\\]$/g, "");
-  // Reject every IP literal. This avoids IPv4/IPv6 private, loopback, link-local,
-  // mapped-address and metadata bypasses; approved destinations must be DNS names.
-  return /^\\d+(?:\\.\\d+){3}$/.test(value) || value.includes(":") || BLOCKED_HOSTS.has(value);
+  const value = host.toLowerCase().replace(/^\[|\]$/g, "");
+  // Reject every IP literal to avoid private, loopback, link-local, and mapped-address bypasses.
+  return /^\d+(?:\.\d+){3}$/.test(value) || value.includes(":") || BLOCKED_HOSTS.has(value);
 }
 
 export function getAgentRuntimeDiagnostics(env: NodeJS.ProcessEnv = process.env) {
@@ -72,9 +71,8 @@ export function isAgentDomainAllowed(targetUrl: string, allowedDomains: string[]
   try { url = new URL(targetUrl); } catch { return false; }
   if (url.protocol !== "https:" && url.protocol !== "http:") return false;
   const host = url.hostname.toLowerCase();
-  if (BLOCKED_HOSTS.has(host) || /^127\./.test(host) || /^10\./.test(host) ||
-      /^192\.168\./.test(host) || /^169\.254\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host === "::1") return false;
+  if (url.username || url.password || isBlockedAddress(host)) return false;
+  if (url.port && !((url.protocol === "https:" && url.port === "443") || (url.protocol === "http:" && url.port === "80"))) return false;
   return allowedDomains.some((entry) => {
     const domain = entry.toLowerCase().replace(/^\*\./, "");
     return host === domain || host.endsWith(`.${domain}`);
