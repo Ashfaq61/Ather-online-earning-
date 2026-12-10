@@ -33,9 +33,15 @@ class BrowserlessProviderTests(unittest.TestCase):
 
     def test_provider_requires_token_before_importing_browser_use(self):
         provider = BrowserlessRemoteBrowser(["example.com"], env={})
-        with patch("builtins.__import__", side_effect=AssertionError("must not import Browser Use")):
-            with self.assertRaisesRegex(ValueError, "BROWSERLESS_TOKEN"):
-                asyncio.run(provider.start())
+
+        async def attempt_start():
+            # Patch only after asyncio has created its event loop; otherwise
+            # the mock also blocks asyncio's own lazy imports.
+            with patch("builtins.__import__", side_effect=AssertionError("must not import Browser Use")):
+                with self.assertRaisesRegex(ValueError, "BROWSERLESS_TOKEN"):
+                    await provider.start()
+
+        asyncio.run(attempt_start())
 
     def test_free_plan_cap_is_under_two_minutes(self):
         self.assertEqual(MAX_SESSION_SECONDS, 100)
