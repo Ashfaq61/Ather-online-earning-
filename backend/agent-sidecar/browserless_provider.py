@@ -50,31 +50,38 @@ class BrowserlessRemoteBrowser:
         self.env = os.environ if env is None else env
         self.allowed_domains = validate_domains(allowed_domains)
         self.browser = None
+        self._starting = False
 
     async def start(self):
-        if self.browser is not None:
-            raise RuntimeError("Browserless session already started")
-        token = self.env.get("BROWSERLESS_TOKEN", "")
-        region = self.env.get("BROWSERLESS_REGION", "ams").strip().lower()
-        cdp_url = build_browserless_cdp_url(token, region, MAX_SESSION_SECONDS)
-        from browser_use import Browser
-
-        browser = Browser(
-            cdp_url=cdp_url,
-            allowed_domains=self.allowed_domains,
-            block_ip_addresses=True,
-            live_view=False,
-        )
+        # Set synchronously before the first await so concurrent callers cannot
+        # create two remote sessions for the same provider instance.
+        if self.browser is not None or self._starting:
+            raise RuntimeError("Browserless session already started or starting")
+        self._starting = True
         try:
-            await browser.start()
-        except BaseException:
+            token = self.env.get("BROWSERLESS_TOKEN", "")
+            region = self.env.get("BROWSERLESS_REGION", "ams").strip().lower()
+            cdp_url = build_browserless_cdp_url(token, region, MAX_SESSION_SECONDS)
+            from browser_use import Browser
+
+            browser = Browser(
+                cdp_url=cdp_url,
+                allowed_domains=self.allowed_domains,
+                block_ip_addresses=True,
+                live_view=False,
+            )
             try:
-                await browser.stop()
-            except Exception:
-                pass
-            raise
-        self.browser = browser
-        return self
+                await browser.start()
+            except BaseException:
+                try:
+                    await browser.stop()
+                except Exception:
+                    pass
+                raise
+            self.browser = browser
+            return self
+        finally:
+            self._starting = False
 
     async def close(self):
         if self.browser is not None:
