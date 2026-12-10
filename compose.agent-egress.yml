@@ -53,6 +53,8 @@ services:
       context: ./backend/agent-sidecar
       dockerfile: Dockerfile.worker
     command: ["python", "-c", "import time; time.sleep(3600)"]
+    environment:
+      PYTHONPATH: "/app"
     volumes:
       - ./backend/agent-sidecar/integration_test_network.py:/tests/integration_test_network.py:ro
     networks:
