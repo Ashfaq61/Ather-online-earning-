@@ -13,7 +13,7 @@
     "build": "tsc -p ./tsconfig.json",
     "start": "node dist/server.js",
     "dev": "tsx src/server.ts",
-    "test": "node --import tsx --test test/server.test.mjs test/paperclip.test.mjs test/finance.test.mjs test/empire.test.mjs test/business.test.mjs"
+    "test": "node --import tsx --test test/server.test.mjs test/paperclip.test.mjs test/finance.test.mjs test/empire.test.mjs test/business.test.mjs test/eu-trends.test.mjs"
   },
   "dependencies": {
     "dotenv": "^16.4.5",
