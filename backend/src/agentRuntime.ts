@@ -57,7 +57,7 @@ export function validateAgentTask(input: unknown): AgentTaskValidation {
   for (const item of body.allowedDomains) {
     if (typeof item !== "string") return { valid: false, error: "Every allowed domain must be a hostname string." };
     const domain = item.trim().toLowerCase().replace(/^\*\./, "");
-    if (!DOMAIN_PATTERN.test(domain) || BLOCKED_HOSTS.has(domain) || /^\d+(?:\.\d+){3}$/.test(domain)) {
+    if (!DOMAIN_PATTERN.test(domain) || isBlockedAddress(domain)) {
       return { valid: false, error: `Invalid or blocked domain: ${item}` };
     }
     if (!domains.includes(domain)) domains.push(domain);
