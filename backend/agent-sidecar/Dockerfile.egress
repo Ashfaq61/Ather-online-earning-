@@ -1,8 +1,8 @@
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
-RUN if ! getent passwd 10002 >/dev/null; then useradd --create-home --uid 10002 aetherproxy; fi
-COPY egress_policy.py egress_proxy.py ./
+RUN groupadd --gid 10003 aetherpolicy && useradd --create-home --uid 10002 --gid 10003 aetherproxy
+COPY egress_policy.py egress_proxy.py task_policy.py ./
 USER 10002
 EXPOSE 8888
 ENTRYPOINT ["python", "egress_proxy.py"]
