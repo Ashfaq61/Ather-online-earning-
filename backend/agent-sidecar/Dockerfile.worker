@@ -9,8 +9,8 @@ RUN apt-get update \
     && groupadd --gid 10004 aetherbrowser \
     && useradd --create-home --uid 10004 --gid 10004 aetherbrowser
 
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.worker.txt ./
+RUN pip install --no-cache-dir -r requirements.worker.txt
 
 COPY egress_policy.py chromium_proxy.py ./
 USER 10004:10004
