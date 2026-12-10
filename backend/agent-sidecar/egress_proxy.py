@@ -1,6 +1,7 @@
 """Task-scoped HTTP CONNECT proxy with fail-closed DNS pinning."""
 import base64
 import hmac
+import json
 import os
 import select
 import socket
