@@ -14,14 +14,34 @@ def browser_use_version():
         return None
 
 
+def is_safe_local_ollama_endpoint(raw_url):
+    """Allow only the private Docker service endpoint; never arbitrary URLs."""
+    try:
+        parsed = urlsplit(raw_url.strip())
+        port = parsed.port
+    except (AttributeError, ValueError):
+        return False
+    return bool(
+        parsed.scheme == "http"
+        and parsed.hostname == "ollama"
+        and port == 11434
+        and not parsed.username
+        and not parsed.password
+        and parsed.path in ("", "/")
+        and not parsed.query
+        and not parsed.fragment
+    )
+
+
 def readiness_payload(env=None):
     env = os.environ if env is None else env
     installed = browser_use_version()
-    model_configured = bool(
-        env.get("AGENT_MODEL_PROVIDER", "").strip()
-        and env.get("AGENT_MODEL_NAME", "").strip()
-        and env.get("AGENT_MODEL_BASE_URL", "").strip()
+    provider = env.get("AGENT_MODEL_PROVIDER", "").strip().lower()
+    model_name = env.get("AGENT_MODEL_NAME", "").strip()
+    endpoint_valid = provider == "ollama" and is_safe_local_ollama_endpoint(
+        env.get("AGENT_MODEL_BASE_URL", "")
     )
+    model_configured = bool(provider and model_name and endpoint_valid)
     ready = bool(installed and model_configured)
     return {
         "service": "aether-browser-agent-sidecar",
