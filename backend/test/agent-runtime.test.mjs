@@ -20,6 +20,7 @@ test("task contract requires explicit valid allow-listed domains", () => {
   assert.equal(validateAgentTask({ task: "Research", allowedDomains: ["printer.local"] }).valid, false);
   assert.equal(validateAgentTask({ task: "Research", allowedDomains: ["service.internal"] }).valid, false);
   assert.equal(validateAgentTask({ task: "Research", allowedDomains: ["dev.localhost"] }).valid, false);
+  assert.equal(validateAgentTask({ task: "Research", allowedDomains: ["*.example.com"] }).valid, false);
   assert.equal(validateAgentTask({ task: "x".repeat(2001), allowedDomains: ["example.com"] }).valid, false);
 });
 
@@ -34,6 +35,7 @@ test("domain policy allows exact/subdomains and blocks private targets", () => {
   assert.equal(isAgentDomainAllowed("http://dev.localhost", ["localhost"]), false);
   assert.equal(isAgentDomainAllowed("https://docs.example.com./guide", ["example.com"]), true);
   assert.equal(isAgentDomainAllowed("https://example.com.evil.test", ["example.com"]), false);
+  assert.equal(isAgentDomainAllowed("https://sub.example.com", ["*.example.com"]), false);
 });
 
 test("sensitive browser steps stop for manual user action", () => {
