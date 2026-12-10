@@ -56,8 +56,9 @@ export function validateAgentTask(input: unknown): AgentTaskValidation {
   const domains: string[] = [];
   for (const item of body.allowedDomains) {
     if (typeof item !== "string") return { valid: false, error: "Every allowed domain must be a hostname string." };
-    const domain = item.trim().toLowerCase().replace(/^\*\./, "");
-    if (!DOMAIN_PATTERN.test(domain) || isBlockedAddress(domain)) {
+    const domain = item.trim().toLowerCase();
+    // Wildcards are rejected: task egress policies require explicit hostnames.
+    if (domain.startsWith("*.") || !DOMAIN_PATTERN.test(domain) || isBlockedAddress(domain)) {
       return { valid: false, error: `Invalid or blocked domain: ${item}` };
     }
     if (!domains.includes(domain)) domains.push(domain);
@@ -81,8 +82,8 @@ export function isAgentDomainAllowed(targetUrl: string, allowedDomains: string[]
   if (url.username || url.password || isBlockedAddress(host)) return false;
   if (url.port && !((url.protocol === "https:" && url.port === "443") || (url.protocol === "http:" && url.port === "80"))) return false;
   return allowedDomains.some((entry) => {
-    const domain = entry.toLowerCase().replace(/^\*\./, "").replace(/\.$/, "");
-    return !isBlockedAddress(domain) && (host === domain || host.endsWith("." + domain));
+    const domain = entry.toLowerCase().replace(/\.$/, "");
+    return !domain.startsWith("*.") && !isBlockedAddress(domain) && (host === domain || host.endsWith("." + domain));
   });
 }
 
