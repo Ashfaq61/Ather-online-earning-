@@ -36,6 +36,20 @@ object CompanyBootstrapSeeder {
             dao.upsertAgents(missingAgents)
         }
 
+        // ACTIVE is a runtime state, not an enabled/available flag. Reconcile stale
+        // bootstrap statuses while preserving agents that still own a RUNNING task.
+        val coreAgentIds = targetAgents.map { it.id }.toSet()
+        val runningAgentIds = dao.getAllTasksOnce()
+            .filter { it.status == "RUNNING" }
+            .map { it.assignedAgentId }
+            .toSet()
+        val staleActiveAgents = dao.getAgentsOnce()
+            .filter { it.id in coreAgentIds && it.status == "ACTIVE" && it.id !in runningAgentIds }
+            .map { it.copy(status = "IDLE") }
+        if (staleActiveAgents.isNotEmpty()) {
+            dao.upsertAgents(staleActiveAgents)
+        }
+
         val existingSlots = dao.getAllApiSlotsOnce().associateBy { it.id }
         val targetSlots = buildDefaultSlots()
         val missingSlots = targetSlots.filter { it.id !in existingSlots }
@@ -43,12 +57,8 @@ object CompanyBootstrapSeeder {
             dao.upsertApiSlots(missingSlots)
         }
 
-        // Add newly supported platforms to existing installations without overwriting
-        // user edits, account connections, verification results, or per-platform settings.
-        val existingPlatforms = dao.getPlatformsOnce().associateBy { it.id }
-        val missingPlatforms = buildBaselinePlatforms().filter { it.id !in existingPlatforms }
-        if (missingPlatforms.isNotEmpty()) {
-            dao.upsertPlatforms(missingPlatforms)
+        if (dao.getPlatformsOnce().isEmpty()) {
+            dao.upsertPlatforms(buildBaselinePlatforms())
         }
 
         if (dao.getRecentMemoryOnce(1).isEmpty()) {
@@ -100,9 +110,6 @@ object CompanyBootstrapSeeder {
                     lastErrorDetail = "",
                     secretAlias = "api_key_slot_gemini_direct"
                 )
-            } else if (slot.providerType == AiProviderType.HUGGINGFACE.name && slot.isFreeTier) {
-                // Hugging Face Inference Providers can consume credits; do not prioritize as free.
-                slot.copy(isFreeTier = false)
             } else if (slot.lastTestStatus == "KEY_NOT_SET" || slot.lastTestStatus == "FIREBASE_REQUIRED") {
                 slot.copy(lastTestStatus = "KEY_NOT_CONFIGURED")
             } else {
@@ -140,7 +147,7 @@ object CompanyBootstrapSeeder {
             modelProvider = AiProviderType.GEMINI_DIRECT.name,
             modelId = AiProviderType.GEMINI_DIRECT.defaultModel,
             permissionsCsv = "READ_PUBLIC_WEB,SEARCH_GITHUB_HF,READ_COMPANY_MEMORY,WRITE_COMPANY_MEMORY,ANALYZE_FINANCE",
-            status = "ACTIVE"
+            status = "IDLE"
         ),
         AgentEntity(
             id = "agent_research",
@@ -220,7 +227,7 @@ object CompanyBootstrapSeeder {
             modelProvider = AiProviderType.GEMINI_DIRECT.name,
             modelId = AiProviderType.GEMINI_DIRECT.defaultModel,
             permissionsCsv = "READ_COMPANY_MEMORY,ANDROID_NODE_INSPECT",
-            status = "ACTIVE"
+            status = "IDLE"
         ),
         AgentEntity(
             id = "agent_finance",
@@ -288,7 +295,7 @@ object CompanyBootstrapSeeder {
             baseUrl = AiProviderType.HUGGINGFACE.defaultBaseUrl,
             modelId = AiProviderType.HUGGINGFACE.defaultModel,
             priorityOrder = 4,
-            isFreeTier = false,
+            isFreeTier = true,
             isEnabled = true,
             lastTestStatus = "KEY_NOT_CONFIGURED",
             secretAlias = "api_key_slot_hf_router"
@@ -350,102 +357,6 @@ object CompanyBootstrapSeeder {
             competitionLevel = "High",
             automationPolicy = "No automated messaging, fake orders, or artificial reviews",
             termsSummary = "Permits AI services & software gigs when delivered honestly by account owner.",
-            verificationStatus = "UNVERIFIED"
-        ),
-        PlatformEntity(
-            id = "plat_freelancer",
-            name = "Freelancer.com",
-            officialUrl = "https://www.freelancer.com",
-            category = "Freelancing Marketplace",
-            acceptsPakistan = true,
-            registrationRequirements = "Email/phone verification, profile, skills and identity checks where requested.",
-            paymentMethods = "Verify current Pakistan withdrawal methods and fees in account before accepting work.",
-            feesDescription = "Project and withdrawal fees vary; verify current terms.",
-            taskAvailability = "Requires live project search",
-            earningPotentialNote = "Unverified — depends on portfolio, bids, and client demand",
-            competitionLevel = "High",
-            automationPolicy = "Human must complete registration, KYC, bids, contracts and client decisions; no fake reviews or spam.",
-            termsSummary = "AI may assist genuine work and drafts; account owner remains responsible for submissions.",
-            verificationStatus = "UNVERIFIED"
-        ),
-        PlatformEntity(
-            id = "plat_facebook_page",
-            name = "Facebook Pages",
-            officialUrl = "https://www.facebook.com/pages",
-            category = "Social Media",
-            acceptsPakistan = true,
-            registrationRequirements = "User-owned Facebook account and Page role; Meta app permissions for API publishing.",
-            paymentMethods = "Monetization eligibility and payout methods vary by country and product.",
-            feesDescription = "No general posting fee; ads and monetization have separate terms.",
-            taskAvailability = "Page content and audience development",
-            earningPotentialNote = "Unverified — reach and monetization eligibility are not guaranteed",
-            competitionLevel = "High",
-            automationPolicy = "Use official Meta APIs; routine approved posts only; no unsolicited DMs, fake engagement, or paid ads without approval.",
-            termsSummary = "Account owner must authorize Page access and review sensitive claims.",
-            verificationStatus = "UNVERIFIED"
-        ),
-        PlatformEntity(
-            id = "plat_instagram",
-            name = "Instagram",
-            officialUrl = "https://www.instagram.com",
-            category = "Social Media",
-            acceptsPakistan = true,
-            registrationRequirements = "User-owned account; professional account and Meta permissions may be required for publishing API.",
-            paymentMethods = "Creator monetization and payout availability varies by country.",
-            feesDescription = "No general posting fee; ads are separate.",
-            taskAvailability = "Reels, posts and audience development",
-            earningPotentialNote = "Unverified — eligibility and earnings depend on platform rules and audience",
-            competitionLevel = "High",
-            automationPolicy = "Official APIs only where eligible; approved routine content; no bot likes/follows, spam DMs, or paid ads without approval.",
-            termsSummary = "Respect music, image, disclosure and branded-content rights.",
-            verificationStatus = "UNVERIFIED"
-        ),
-        PlatformEntity(
-            id = "plat_tiktok",
-            name = "TikTok",
-            officialUrl = "https://www.tiktok.com",
-            category = "Social Media",
-            acceptsPakistan = true,
-            registrationRequirements = "User-owned account; developer app/API approval and publishing scopes may be required.",
-            paymentMethods = "Creator monetization availability is country- and program-dependent.",
-            feesDescription = "No general organic posting fee; promotions and ads are separate.",
-            taskAvailability = "Short-form video publishing",
-            earningPotentialNote = "Unverified — monetization programs may not be available in Pakistan",
-            competitionLevel = "High",
-            automationPolicy = "Use approved TikTok APIs; user authorization required; no fake engagement, spam, or paid promotions without approval.",
-            termsSummary = "Follow music licensing, branded-content and community guidelines.",
-            verificationStatus = "UNVERIFIED"
-        ),
-        PlatformEntity(
-            id = "plat_youtube",
-            name = "YouTube",
-            officialUrl = "https://www.youtube.com",
-            category = "Social Media & Video",
-            acceptsPakistan = true,
-            registrationRequirements = "Google account, channel ownership and OAuth consent for YouTube Data API.",
-            paymentMethods = "AdSense/YouTube Partner Program eligibility and payout setup required.",
-            feesDescription = "API quotas apply; monetization revenue share follows current YouTube terms.",
-            taskAvailability = "Video publishing, metadata and channel analytics",
-            earningPotentialNote = "Unverified — YPP eligibility and revenue are not guaranteed",
-            competitionLevel = "High",
-            automationPolicy = "Use official YouTube API; upload only user-authorized content; no artificial views/subscribers or misleading metadata.",
-            termsSummary = "Respect copyright, synthetic-content disclosure and monetization policies.",
-            verificationStatus = "UNVERIFIED"
-        ),
-        PlatformEntity(
-            id = "plat_pinterest",
-            name = "Pinterest",
-            officialUrl = "https://www.pinterest.com",
-            category = "Social Media & Discovery",
-            acceptsPakistan = true,
-            registrationRequirements = "User-owned business account and approved Pinterest API access where needed.",
-            paymentMethods = "Direct monetization varies; treat as traffic/referral channel until verified.",
-            feesDescription = "Organic publishing has no general fee; ads are separate.",
-            taskAvailability = "Pins, product discovery and referral traffic",
-            earningPotentialNote = "Unverified — traffic and conversions are not guaranteed",
-            competitionLevel = "Medium",
-            automationPolicy = "Use official APIs and approved scheduled content; no spam, deceptive links, or paid campaigns without approval.",
-            termsSummary = "Disclose affiliate links and respect image/content rights.",
             verificationStatus = "UNVERIFIED"
         ),
         PlatformEntity(
