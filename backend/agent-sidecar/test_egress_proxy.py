@@ -10,6 +10,7 @@ from egress_proxy import (
     authorize_proxy_request,
     parse_authority,
     parse_proxy_credential,
+    task_policy_is_active,
     parse_request,
 )
 from task_policy import TaskPolicyError, issue_task_policy
@@ -66,6 +67,15 @@ class ProxyParsingTests(unittest.TestCase):
                 records = json.load(handle)
             self.assertNotIn(issued["proxy_token"], json.dumps(records))
             self.assertEqual(records[0]["task_id"], "task_test123")
+
+    def test_active_tunnel_policy_is_invalidated_by_revoke(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "policies.json")
+            issue_task_policy(path, ["example.com"], 300, "task_tunnel123")
+            self.assertTrue(task_policy_is_active(path, "task_tunnel123"))
+            from task_policy import revoke_task_policy
+            self.assertTrue(revoke_task_policy(path, "task_tunnel123"))
+            self.assertFalse(task_policy_is_active(path, "task_tunnel123"))
 
     def test_peer_mode_authorizes_only_exact_worker_ip_and_task(self):
         with tempfile.TemporaryDirectory() as directory:
