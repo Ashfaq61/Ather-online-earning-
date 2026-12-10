@@ -28,8 +28,8 @@ Do not publish port 8888 on a public host interface. Do not put real tokens in s
 ## Current limitations — execution stays disabled
 
 - The proxy is packaged in the image but is **not wired to Browser Use**, the Node API, or a task coordinator.
-- Its allow-list is process-wide/static, not a short-lived per-task policy.
-- `compose.agent-egress.yml` and CI integration tests provide a test-only isolated Docker network with an authenticated proxy path. This is not a production browser worker deployment and does not replace host firewall verification. Host-gateway probing, comprehensive DoH/UDP bypass testing, redirect-policy integration, task credential issuance/revocation, and production deployment remain outstanding.
+- The proxy still uses a process-wide/static allow-list and shared proxy credential. `task_policy.py` now provides tested primitives for validating coordinator-issued, SHA-256-hashed, expiring per-task credentials and domain allow-lists, but the proxy and coordinator do not consume these policies yet.
+- `compose.agent-egress.yml` and CI integration tests provide a test-only isolated Docker network with an authenticated proxy path. This is not a production browser worker deployment and does not replace host firewall verification. The CI test confirms the isolated worker has no default route, probes direct UDP/53 and TCP egress, and tests proxy allow/deny. Comprehensive DoH/UDP bypass testing, redirect-policy integration, task credential issuance/revocation, and production deployment remain outstanding.
 - The proxy's liveness is not covered by the sidecar's 8090 health check; CI exercises it by making an authenticated HTTPS request through the proxy.
 - `GET /ready` is a configuration check only; it does not prove Ollama is reachable or that the configured model is installed.
 - Browser task execution remains disabled; no task or browser-control endpoint exists.
@@ -46,4 +46,4 @@ docker compose -f compose.agent-egress.yml exec -T browser-network-test python /
 docker compose -f compose.agent-egress.yml down --volumes --remove-orphans
 ```
 
-The test proves direct public-IP TCP egress is blocked from the isolated test container, approved HTTPS succeeds through the authenticated proxy, and a non-allow-listed hostname is denied. It is not a substitute for testing the actual host firewall and production network.
+The test proves the isolated test container has no default route, direct public-IP TCP and UDP DNS egress are blocked, approved HTTPS succeeds through the authenticated proxy, and a non-allow-listed hostname is denied. It is not a substitute for testing the actual host firewall and production network.
