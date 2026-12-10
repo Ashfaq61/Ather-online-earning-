@@ -34,8 +34,11 @@ def proxy_blocks_unapproved_host():
     )
     try:
         opener.open("https://example.org/", timeout=10)
-    except urllib.error.HTTPError as exc:
-        assert exc.code == 403, exc.code
+    except urllib.error.URLError as exc:
+        # HTTPS CONNECT failures are surfaced by urllib as URLError wrapping
+        # an OSError rather than as HTTPError.
+        reason = str(exc.reason)
+        assert "403" in reason, reason
         return
     raise AssertionError("proxy unexpectedly allowed a host outside the allow-list")
 
