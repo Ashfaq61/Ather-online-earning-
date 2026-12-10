@@ -655,8 +655,18 @@ app.post("/api/empire/v3/finance/pnl", requireAuth, (req, res) => {
 app.post("/api/emergency-stop", requireAuth, async (req, res) => {
   emergencyStopActive = Boolean(req.body?.active ?? true);
   let pausedTasks = 0;
+  let egressRevocation: { succeeded: boolean; revokedCount?: number; error?: string } | null = null;
   if (emergencyStopActive) {
     paperclipBridge.pauseAllAgentsForEmergencyStop();
+    try {
+      const revoked = await callAgentSidecar("/tasks/revoke-all", {});
+      egressRevocation = { succeeded: true, revokedCount: Number(revoked.revokedCount || 0) };
+    } catch (error) {
+      egressRevocation = {
+        succeeded: false,
+        error: error instanceof Error ? error.message : "Sidecar emergency revocation failed.",
+      };
+    }
   }
   if (pool && emergencyStopActive) {
     const upd = await pool.query(
@@ -664,7 +674,7 @@ app.post("/api/emergency-stop", requireAuth, async (req, res) => {
     );
     pausedTasks = upd.rowCount ?? 0;
   }
-  res.json({ emergencyStopActive, pausedTasks });
+  res.json({ emergencyStopActive, pausedTasks, egressRevocation });
 });
 
 app.post("/api/ceo/objectives", requireAuth, async (req, res) => {
