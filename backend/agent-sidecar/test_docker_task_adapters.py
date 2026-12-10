@@ -15,6 +15,10 @@ class FakeNetwork:
         self.id = network_id
         self.attrs = attrs or {}
         self.removed = False
+        self.connected = []
+
+    def connect(self, container):
+        self.connected.append(container)
 
     def remove(self):
         self.removed = True
