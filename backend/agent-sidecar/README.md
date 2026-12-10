@@ -1,12 +1,13 @@
 # AETHER Browser Agent Sidecar
 
-The image contains two separate processes, neither of which enables browser task execution:
+The sidecar image contains the readiness service; the lightweight `Dockerfile.egress` image contains the standalone proxy. Neither enables browser task execution:
 - `python health_server.py` starts the private readiness-only endpoint on 8090.
 - `python egress_proxy.py` starts the standalone HTTP CONNECT proxy on 8888.
 
 ## Build
 ```sh
 docker build -t aether-agent-sidecar backend/agent-sidecar
+docker build -f backend/agent-sidecar/Dockerfile.egress -t aether-egress-proxy backend/agent-sidecar
 ```
 
 ## Run the proxy (isolated network only)
