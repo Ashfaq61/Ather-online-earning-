@@ -19,6 +19,7 @@ class TaskPolicyError(ValueError):
 
 
 _POLICY_LOCK = threading.RLock()
+MAX_ACTIVE_TASK_POLICIES = 1000
 
 
 def _read_records(path):
@@ -95,6 +96,8 @@ def load_task_policies(path, now=None):
                 "expires_at": float(expires_at),
                 "allowed_domains": tuple(normalized_domains),
             })
+    if len(policies) > MAX_ACTIVE_TASK_POLICIES:
+        raise TaskPolicyError("active task policy limit exceeded")
     return tuple(policies)
 
 
@@ -122,9 +125,13 @@ def issue_task_policy(path, allowed_domains, ttl_seconds=900, task_id=None, now=
     }
     with _POLICY_LOCK:
         records = _read_records(path)
-        if any(not isinstance(item, dict) or item.get("task_id") == identifier for item in records):
-            raise TaskPolicyError("task ID already exists or policy store is malformed")
-        records = [item for item in records if isinstance(item, dict) and item.get("expires_at", 0) > current]
+        # Validate the complete existing store before pruning or mutating it.
+        load_task_policies(path, now=current)
+        records = [item for item in records if item["expires_at"] > current]
+        if any(item.get("task_id") == identifier for item in records):
+            raise TaskPolicyError("task ID already exists")
+        if len(records) >= MAX_ACTIVE_TASK_POLICIES:
+            raise TaskPolicyError("active task policy limit exceeded")
         records.append(record)
         _write_records(path, records)
     return {"task_id": identifier, "proxy_token": token, "expires_at": record["expires_at"], "allowed_domains": domains}
