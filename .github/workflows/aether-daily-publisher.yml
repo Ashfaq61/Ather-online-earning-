@@ -33,16 +33,16 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ceo/europe-content-sites-free-v1
-          token: \${{ secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: "24"
       - name: Generate original, source-checked posts
         env:
-          AETHER_LLM_API_KEY: \${{ secrets.AETHER_LLM_API_KEY }}
-          AETHER_LLM_BASE_URL: \${{ vars.AETHER_LLM_BASE_URL }}
-          AETHER_LLM_MODEL: \${{ vars.AETHER_LLM_MODEL }}
+          AETHER_LLM_API_KEY: ${{ secrets.AETHER_LLM_API_KEY }}
+          AETHER_LLM_BASE_URL: ${{ vars.AETHER_LLM_BASE_URL }}
+          AETHER_LLM_MODEL: ${{ vars.AETHER_LLM_MODEL }}
         run: node scripts/aether-daily-publisher.mjs
       - name: Commit and publish both site updates
         run: |
