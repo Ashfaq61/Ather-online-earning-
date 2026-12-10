@@ -92,6 +92,32 @@ class BrowserlessLifecycleTests(unittest.IsolatedAsyncioTestCase):
         fake_browser.stop.assert_awaited_once_with()
         self.assertIsNone(provider.browser)
 
+    async def test_concurrent_start_is_rejected_without_opening_second_session(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, Mock, patch
+
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def delayed_start():
+            started.set()
+            await release.wait()
+
+        fake_browser = SimpleNamespace(start=delayed_start, stop=AsyncMock())
+        browser_factory = Mock(return_value=fake_browser)
+        provider = BrowserlessRemoteBrowser(
+            ["example.com"], env={"BROWSERLESS_TOKEN": "test-token"}
+        )
+        with patch.dict("sys.modules", {"browser_use": SimpleNamespace(Browser=browser_factory)}):
+            first = asyncio.create_task(provider.start())
+            await started.wait()
+            with self.assertRaisesRegex(RuntimeError, "already started or starting"):
+                await provider.start()
+            browser_factory.assert_called_once()
+            release.set()
+            self.assertIs(await first, provider)
+            await provider.close()
+
     async def test_close_is_idempotent_without_active_session(self):
         provider = BrowserlessRemoteBrowser(["example.com"], env={})
         await provider.close()
