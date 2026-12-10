@@ -15,7 +15,7 @@ def browser_use_version():
 
 
 def readiness_payload(env=None):
-    env = env or os.environ
+    env = os.environ if env is None else env
     installed = browser_use_version()
     model_configured = bool(
         env.get("AGENT_MODEL_PROVIDER", "").strip()
@@ -36,18 +36,23 @@ def readiness_payload(env=None):
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         route = urlsplit(self.path).path
-        if route not in ("/health", "/ready"):
-            self.send_error(404)
-            return
-        if route == "/ready":
+        if route == "/health":
+            payload = {"status": "ok"}
+            status = 200
+        elif route == "/ready":
             token = os.environ.get("AETHER_SIDECAR_TOKEN", "")
             supplied = self.headers.get("Authorization", "")
             if not token or not hmac.compare_digest(supplied, f"Bearer {token}"):
                 self.send_error(401)
                 return
-        payload, ready = readiness_payload()
+            payload, ready = readiness_payload()
+            status = 200 if ready else 503
+        else:
+            self.send_error(404)
+            return
+
         body = json.dumps(payload).encode("utf-8")
-        self.send_response(200 if route == "/health" or ready else 503)
+        self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
