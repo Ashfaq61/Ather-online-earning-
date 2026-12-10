@@ -55,7 +55,7 @@ The proxy now reads a task-policy store for every CONNECT request. In peer-bound
 - connection and byte limits;
 - a policy version and audit correlation ID.
 
-The proxy must fail closed if the task policy is missing, expired, malformed, or cannot be authenticated. Do not accept client-supplied forwarded headers, Host headers, or task identity headers as proof of authorization. Bind policy identity to a short-lived credential delivered out-of-band to that worker.
+The proxy must fail closed if the task policy is missing, expired, malformed, or cannot be authenticated. It rechecks the policy during active CONNECT tunnels and closes them after revocation/expiry (maximum one-second poll interval). Do not accept client-supplied forwarded headers, Host headers, or task identity headers as proof of authorization. Bind policy identity to a short-lived credential delivered out-of-band to that worker.
 
 ## Browser worker restrictions
 
