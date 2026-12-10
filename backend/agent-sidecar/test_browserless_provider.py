@@ -1,0 +1,45 @@
+import unittest
+from unittest.mock import patch
+
+from browserless_provider import (
+    BrowserlessRemoteBrowser,
+    MAX_SESSION_SECONDS,
+    build_browserless_cdp_url,
+    validate_domains,
+)
+
+
+class BrowserlessProviderTests(unittest.TestCase):
+    def test_builds_bounded_region_url_and_encodes_token(self):
+        url = build_browserless_cdp_url("secret token", "ams", 90)
+        self.assertTrue(url.startswith("wss://production-ams.browserless.io?"))
+        self.assertIn("token=secret+token", url)
+        self.assertIn("timeout=90000", url)
+
+    def test_rejects_missing_token_unknown_region_and_long_session(self):
+        for args in [("", "ams", 90), ("token", "unknown", 90), ("token", "ams", 101)]:
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                build_browserless_cdp_url(*args)
+
+    def test_rejects_ip_and_local_domains(self):
+        with self.assertRaises(ValueError):
+            validate_domains(["127.0.0.1"])
+        with self.assertRaises(ValueError):
+            validate_domains(["metadata.google.internal"])
+
+    def test_domain_allowlist_is_normalized_and_deduplicated(self):
+        self.assertEqual(validate_domains(["Example.com", "example.com"]), ["example.com"])
+
+    def test_provider_requires_token_before_importing_browser_use(self):
+        provider = BrowserlessRemoteBrowser(["example.com"], env={})
+        with patch("builtins.__import__", side_effect=AssertionError("must not import Browser Use")):
+            with self.assertRaisesRegex(ValueError, "BROWSERLESS_TOKEN"):
+                import asyncio
+                asyncio.run(provider.start())
+
+    def test_free_plan_cap_is_under_two_minutes(self):
+        self.assertEqual(MAX_SESSION_SECONDS, 100)
+
+
+if __name__ == "__main__":
+    unittest.main()
