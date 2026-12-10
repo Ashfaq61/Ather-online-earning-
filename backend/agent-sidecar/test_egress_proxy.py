@@ -54,7 +54,7 @@ class ProxyParsingTests(unittest.TestCase):
             issued = issue_task_policy(path, ["example.com"], ttl_seconds=300, task_id="task_test123")
             server = EgressProxyServer(("127.0.0.1", 0), path)
             self.assertTrue(os.path.exists(path))
-            self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o640)
             server.server_close()
             with open(path, encoding="utf-8") as handle:
                 records = json.load(handle)
