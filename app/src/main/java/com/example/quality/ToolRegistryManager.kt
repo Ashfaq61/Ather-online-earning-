@@ -7,6 +7,7 @@ import com.example.data.local.AuditLogEntity
 import com.example.data.local.ToolRegistryEntity
 import com.example.data.local.ToolVersionHistoryEntity
 import java.util.UUID
+import java.net.URI
 
 data class ToolRegistrationResult(
     val accepted: Boolean,
@@ -30,7 +31,7 @@ class ToolRegistryManager(private val dao: AetherDao) {
         if (norm.isBlank() || norm == "UNKNOWN" || norm == "NOASSERTION" || norm == "NONE") {
             return false
         }
-        return norm in allowedLicenses || norm.startsWith("MIT ") || norm.startsWith("APACHE")
+        return norm in allowedLicenses
     }
 
     suspend fun getTool(toolId: String): ToolRegistryEntity? = dao.getToolByIdOnce(toolId)
@@ -57,6 +58,23 @@ class ToolRegistryManager(private val dao: AetherDao) {
     ): ToolRegistrationResult {
         if (name.isBlank() || version.isBlank()) {
             return ToolRegistrationResult(false, null, "Blocked: Tool name and version are required.")
+        }
+
+        val source = runCatching { URI(sourceUrl.trim()) }.getOrNull()
+        val sourceHost = source?.host?.lowercase()
+        if (source == null || source.scheme != "https" || sourceHost !in setOf("github.com", "gitlab.com", "huggingface.co")) {
+            return ToolRegistrationResult(
+                false, null,
+                "Blocked: Tool source must be a public HTTPS repository on GitHub, GitLab, or Hugging Face."
+            )
+        }
+        if (dependencies.size > 50 || dependencies.any { dependency ->
+                dependency.isBlank() || dependency.any { it.isISOControl() } || dependency.length > 200
+            }) {
+            return ToolRegistrationResult(
+                false, null,
+                "Blocked: Dependency manifest is invalid (maximum 50 non-empty, control-character-free entries)."
+            )
         }
         val cleanBranch = prUrlOrBranch.trim()
         val lowerBranch = cleanBranch.lowercase()
