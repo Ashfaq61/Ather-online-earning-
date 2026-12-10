@@ -67,6 +67,7 @@ jobs:
       - name: Start isolated browser and egress proxy networks
         run: |
           AETHER_PROXY_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+          export AETHER_PROXY_TOKEN
           echo "AETHER_PROXY_TOKEN=$AETHER_PROXY_TOKEN" >> "$GITHUB_ENV"
           docker compose -f compose.agent-egress.yml up -d --build
       - name: Test direct-egress denial and authenticated proxy access
