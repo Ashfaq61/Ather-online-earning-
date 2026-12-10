@@ -19,6 +19,7 @@ MAX_HEADER_BYTES = 16 * 1024
 CONNECT_TIMEOUT_SECONDS = 8
 IDLE_TIMEOUT_SECONDS = 60
 MAX_TUNNEL_SECONDS = 300
+MAX_TUNNEL_BYTES = 50 * 1024 * 1024
 
 
 def parse_authority(authority):
@@ -88,6 +89,17 @@ def connect_pinned(address_records, timeout=CONNECT_TIMEOUT_SECONDS):
     raise OSError("no validated destination address could be reached") from last_error
 
 
+def audit_event(task_id, hostname, decision, address=None):
+    """Emit metadata-only audit events; never include credentials or URLs."""
+    print(json.dumps({
+        "timestamp": time.time(),
+        "task_id": task_id,
+        "hostname": str(hostname)[:253],
+        "decision": decision,
+        "resolved_address": address,
+    }, separators=(",", ":")), flush=True)
+
+
 class ProxyHandler(socketserver.BaseRequestHandler):
     def handle(self):
         self.request.settimeout(5)
@@ -102,19 +114,23 @@ class ProxyHandler(socketserver.BaseRequestHandler):
             host, headers = parse_request(bytes(raw))
             token = parse_proxy_credential(headers)
             if not token:
+                audit_event(None, host, "missing_credential")
                 self._respond(407, "Proxy Authentication Required")
                 return
             try:
                 policies = load_task_policies(self.server.policy_file)
                 policy = authorize_task_credential(token, policies)
             except TaskPolicyError:
+                audit_event(None, host, "invalid_or_expired_credential")
                 self._respond(407, "Invalid or Expired Task Credential")
                 return
             if not task_allows_hostname(host, policy):
+                audit_event(policy["task_id"], host, "domain_denied")
                 self._respond(403, "Destination Outside Task Allow-list")
                 return
             _normalized, records = resolve_and_validate(host)
             upstream = connect_pinned(records)
+            audit_event(policy["task_id"], _normalized, "connected", records[0][3][0])
             self.request.sendall(
                 b"HTTP/1.1 200 Connection Established\r\nProxy-Agent: AETHER\r\n\r\n"
             )
@@ -137,8 +153,9 @@ class ProxyHandler(socketserver.BaseRequestHandler):
 
 def relay(client, upstream):
     deadline = time.monotonic() + MAX_TUNNEL_SECONDS
+    transferred = 0
     sockets = (client, upstream)
-    while time.monotonic() < deadline:
+    while time.monotonic() < deadline and transferred < MAX_TUNNEL_BYTES:
         readable, _, exceptional = select.select(sockets, (), sockets, 1)
         if exceptional:
             return
@@ -146,6 +163,9 @@ def relay(client, upstream):
             destination = upstream if source is client else client
             data = source.recv(65536)
             if not data:
+                return
+            transferred += len(data)
+            if transferred > MAX_TUNNEL_BYTES:
                 return
             destination.sendall(data)
 
