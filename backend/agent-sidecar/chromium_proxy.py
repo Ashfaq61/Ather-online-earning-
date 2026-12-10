@@ -63,6 +63,7 @@ def build_chromium_args(executable, profile_dir, proxy_url=PROXY_URL):
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-background-networking",
+        "--dns-prefetch-disable",
         "--disable-sync",
         "--disable-component-update",
         "--disable-default-apps",
@@ -91,50 +92,57 @@ class IsolatedChromium:
         if self.process is not None:
             raise RuntimeError("Chromium session already started")
         self.temp_dir = tempfile.mkdtemp(prefix="aether-chromium-")
-        profile = str(Path(self.temp_dir) / "profile")
-        os.makedirs(profile, mode=0o700)
-        args = build_chromium_args(self.executable, profile)
-        self.process = subprocess.Popen(
-            args,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            close_fds=True,
-            start_new_session=True,
-        )
-        active_port = Path(profile) / "DevToolsActivePort"
-        deadline = time.monotonic() + DEVTOOLS_TIMEOUT_SECONDS
-        port = None
-        while time.monotonic() < deadline:
-            if self.process.poll() is not None:
-                raise RuntimeError("Chromium exited before its private DevTools endpoint became ready")
-            try:
-                lines = active_port.read_text(encoding="ascii").splitlines()
-                candidate = int(lines[0])
-                if 1 <= candidate <= 65535 and len(lines) >= 2 and lines[1].startswith("/devtools/browser/"):
-                    port = candidate
-                    break
-            except (OSError, ValueError, IndexError):
-                pass
-            await asyncio.sleep(0.1)
-        if port is None:
-            raise TimeoutError("Chromium DevTools endpoint did not become ready")
-        self.cdp_url = f"http://127.0.0.1:{port}"
-        from browser_use import Browser
+        try:
+            profile = str(Path(self.temp_dir) / "profile")
+            os.makedirs(profile, mode=0o700)
+            args = build_chromium_args(self.executable, profile)
+            self.process = subprocess.Popen(
+                args,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                close_fds=True,
+                start_new_session=True,
+            )
+            active_port = Path(profile) / "DevToolsActivePort"
+            deadline = time.monotonic() + DEVTOOLS_TIMEOUT_SECONDS
+            port = None
+            while time.monotonic() < deadline:
+                if self.process.poll() is not None:
+                    raise RuntimeError("Chromium exited before its private DevTools endpoint became ready")
+                try:
+                    lines = active_port.read_text(encoding="ascii").splitlines()
+                    candidate = int(lines[0])
+                    if 1 <= candidate <= 65535 and len(lines) >= 2 and lines[1].startswith("/devtools/browser/"):
+                        port = candidate
+                        break
+                except (OSError, ValueError, IndexError):
+                    pass
+                await asyncio.sleep(0.1)
+            if port is None:
+                raise TimeoutError("Chromium DevTools endpoint did not become ready")
+            self.cdp_url = f"http://127.0.0.1:{port}"
+            from browser_use import Browser
 
-        self.browser = Browser(
-            cdp_url=self.cdp_url,
-            allowed_domains=self.allowed_domains,
-            block_ip_addresses=True,
-            live_view=False,
-        )
-        await self.browser.start()
-        return self
+            self.browser = Browser(
+                cdp_url=self.cdp_url,
+                allowed_domains=self.allowed_domains,
+                block_ip_addresses=True,
+                live_view=False,
+            )
+            await self.browser.start()
+            return self
+        except BaseException:
+            await self.close()
+            raise
 
     async def close(self):
         if self.browser is not None:
             try:
                 await self.browser.stop()
+            except Exception:
+                # Chromium process teardown below is the final cleanup boundary.
+                pass
             finally:
                 self.browser = None
         if self.process is not None:
