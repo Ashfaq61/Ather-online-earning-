@@ -638,7 +638,7 @@ async function verifyGitHubActionsIdentity(token: string): Promise<boolean> {
     const jwks = await jwksResponse.json() as { keys?: Array<JsonWebKey & { kid?: string }> };
     const jwk = jwks.keys?.find((key) => key.kid === header.kid);
     if (!jwk) return false;
-    const publicKey = crypto.createPublicKey({ key: jwk, format: "jwk" });
+    const publicKey = crypto.createPublicKey({ key: jwk as never, format: "jwk" });
     return crypto.verify("RSA-SHA256", Buffer.from(parts[0] + "." + parts[1]), publicKey, Buffer.from(parts[2], "base64url"));
   } catch {
     return false;
