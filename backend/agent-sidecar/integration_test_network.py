@@ -20,7 +20,7 @@ def direct_egress_is_blocked():
 def direct_udp_dns_is_blocked():
     query = (
         struct.pack("!HHHHHH", 0xA37E, 0x0100, 1, 0, 0, 0)
-        + b"\\x07example\\x03com\\x00"
+        + b"\x07example\x03com\x00"
         + struct.pack("!HH", 1, 1)
     )
     client = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
