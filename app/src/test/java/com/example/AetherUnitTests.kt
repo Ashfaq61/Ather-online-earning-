@@ -9,6 +9,7 @@ import com.example.ai.OllamaHostMode
 import com.example.ai.ProviderTestResult
 import com.example.ai.TaskComplexity
 import com.example.ai.UnifiedAiGateway
+import com.example.ai.resolveModelIdForSlot
 import com.example.automation.android.AutomationTelemetryBus
 import com.example.automation.browser.BrowserAgentController
 import com.example.continuity.BackupPayloadCipher
@@ -133,6 +134,40 @@ import javax.crypto.spec.GCMParameterSpec
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AetherUnitTests {
+
+    @Test
+    fun `selected primary slot keeps its saved model instead of agent default`() {
+        val primary = ApiSlotEntity(
+            id = "slot_groq_fast",
+            label = "Groq",
+            providerType = AiProviderType.GROQ.name,
+            baseUrl = AiProviderType.GROQ.defaultBaseUrl,
+            modelId = "llama-3.1-8b-instant",
+            priorityOrder = 1,
+            isFreeTier = true,
+            isEnabled = true,
+            secretAlias = "groq_key"
+        )
+
+        assertEquals(
+            "llama-3.1-8b-instant",
+            resolveModelIdForSlot(
+                slot = primary,
+                activePrimarySlotId = primary.id,
+                preferredProvider = AiProviderType.GROQ.name,
+                preferredModel = "agent-default-model"
+            )
+        )
+        assertEquals(
+            "agent-default-model",
+            resolveModelIdForSlot(
+                slot = primary.copy(id = "slot_groq_backup"),
+                activePrimarySlotId = "slot_groq_fast",
+                preferredProvider = AiProviderType.GROQ.name,
+                preferredModel = "agent-default-model"
+            )
+        )
+    }
 
     @Test
     fun `primary provider selection survives settings store recreation`() = runTest(testDispatcher) {
