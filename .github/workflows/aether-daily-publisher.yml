@@ -1,5 +1,9 @@
 name: AETHER Daily Trending Posts
 on:
+  pull_request:
+    paths:
+      - "scripts/aether-daily-publisher.mjs"
+      - ".github/workflows/aether-daily-publisher.yml"
   schedule:
     # 06:15 Brussels time in winter; GitHub cron is UTC and does not shift for DST.
     - cron: "15 5 * * *"
@@ -10,7 +14,18 @@ concurrency:
   group: aether-daily-trending-publisher
   cancel-in-progress: false
 jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Validate publisher JavaScript syntax
+        run: node --check scripts/aether-daily-publisher.mjs
   publish:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
