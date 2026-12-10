@@ -7,6 +7,7 @@ for production durability; this module cannot certify its own storage substrate.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import sqlite3
@@ -116,7 +117,7 @@ class SQLiteAuditWriter:
                 if sequence != expected or linked_previous != previous:
                     raise AuditStoreError("audit_chain_sequence_or_link_invalid")
                 calculated = hashlib.sha256((previous + "|" + repr(timestamp) + "|" + body).encode()).hexdigest()
-                if not hashlib.compare_digest(calculated, digest):
+                if not hmac.compare_digest(calculated, digest):
                     raise AuditStoreError("audit_chain_hash_invalid")
                 try:
                     decoded = json.loads(body)
