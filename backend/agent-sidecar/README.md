@@ -81,3 +81,9 @@ CI verifies direct public-IP TCP and UDP DNS denial, absence of a default route 
 - No paid infrastructure or external API is required by these changes. No production deployment is performed.
 
 Keep browser execution disabled until the complete rollout gate in `docs/AGENT_EGRESS_PROXY_DESIGN.md` is met.
+
+## Per-task orchestration contract
+
+`task_orchestrator.py` now provides a fail-closed lifecycle coordinator for deployment adapters. It requires all six production gates (host default-deny, metadata blocking, renderer sandbox, bypass testing, Ollama model verification, durable audit) before it will accept an execution request. For each task it requires a unique task network, exact worker/proxy peer identity, a hardened worker with read-only root and dropped capabilities, and proof that neither the sidecar bearer token nor proxy password entered the worker. It revokes the task policy before destroying worker, proxy, and network, then emits a cleanup audit event. Concurrency and task timeout are bounded.
+
+This is a tested orchestration contract, **not a Docker/VM provisioner**. The repository does not yet include a production adapter that creates and destroys isolated cloud workers/networks, host firewall rules, or a durable audit backend. Do not mark the production gates true based on CI or mock adapters. Browser execution remains disabled until a real deployment adapter is implemented and verified in the target environment.
