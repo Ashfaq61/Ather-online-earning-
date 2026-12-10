@@ -70,7 +70,7 @@ export function isAgentDomainAllowed(targetUrl: string, allowedDomains: string[]
   let url: URL;
   try { url = new URL(targetUrl); } catch { return false; }
   if (url.protocol !== "https:" && url.protocol !== "http:") return false;
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/\\.$/, "");
   if (url.username || url.password || isBlockedAddress(host)) return false;
   if (url.port && !((url.protocol === "https:" && url.port === "443") || (url.protocol === "http:" && url.port === "80"))) return false;
   return allowedDomains.some((entry) => {
