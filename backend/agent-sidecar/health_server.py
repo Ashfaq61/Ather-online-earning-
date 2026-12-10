@@ -47,7 +47,8 @@ def ollama_model_status(model_name, endpoint_valid):
         method="GET",
     )
     try:
-        with urllib.request.urlopen(request, timeout=3) as response:
+        local_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with local_opener.open(request, timeout=3) as response:
             if response.status != 200:
                 return False, False
             payload = json.loads(response.read(1024 * 1024))
