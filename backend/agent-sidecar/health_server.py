@@ -1,8 +1,10 @@
-"""Private readiness-only endpoint. No browser actions are exposed in this phase."""
+"""Private readiness-only endpoint. Browser task execution is deliberately absent."""
+import hmac
 import json
 import os
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import PackageNotFoundError, version
+from urllib.parse import urlsplit
 
 
 def browser_use_version():
@@ -12,29 +14,43 @@ def browser_use_version():
         return None
 
 
+def readiness_payload(env=None):
+    env = env or os.environ
+    installed = browser_use_version()
+    model_configured = bool(
+        env.get("AGENT_MODEL_PROVIDER", "").strip()
+        and env.get("AGENT_MODEL_NAME", "").strip()
+        and env.get("AGENT_MODEL_BASE_URL", "").strip()
+    )
+    ready = bool(installed and model_configured)
+    return {
+        "service": "aether-browser-agent-sidecar",
+        "status": "READY" if ready else "NOT_CONFIGURED",
+        "browserUseVersion": installed,
+        "modelConfigured": model_configured,
+        "executionEnabled": False,
+        "note": "Readiness only; browser task execution is disabled.",
+    }, ready
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path not in ("/health", "/ready"):
+        route = urlsplit(self.path).path
+        if route not in ("/health", "/ready"):
             self.send_error(404)
             return
-        token = os.environ.get("AETHER_SIDECAR_TOKEN", "")
-        supplied = self.headers.get("Authorization", "")
-        if self.path == "/ready" and (not token or supplied != f"Bearer {token}"):
-            self.send_error(401)
-            return
-        model_configured = bool(os.environ.get("AGENT_MODEL_PROVIDER") and os.environ.get("AGENT_MODEL_NAME"))
-        payload = {
-            "service": "aether-browser-agent-sidecar",
-            "status": "READY" if model_configured and browser_use_version() else "NOT_CONFIGURED",
-            "browserUseVersion": browser_use_version(),
-            "modelConfigured": model_configured,
-            "executionEnabled": False,
-            "note": "Readiness only; task execution is intentionally disabled in this integration phase.",
-        }
+        if route == "/ready":
+            token = os.environ.get("AETHER_SIDECAR_TOKEN", "")
+            supplied = self.headers.get("Authorization", "")
+            if not token or not hmac.compare_digest(supplied, f"Bearer {token}"):
+                self.send_error(401)
+                return
+        payload, ready = readiness_payload()
         body = json.dumps(payload).encode("utf-8")
-        self.send_response(200)
+        self.send_response(200 if route == "/health" or ready else 503)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
@@ -43,5 +59,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    server = HTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8090"))), Handler)
+    server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8090"))), Handler)
     server.serve_forever()
