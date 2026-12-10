@@ -106,7 +106,7 @@ class PerTaskOrchestrator:
         domains = []
         for domain in allowed_domains:
             if not isinstance(domain, str) or not re.fullmatch(
-                r"(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z]{2,63}",
+                r"(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}",
                 domain,
             ):
                 raise OrchestrationError("invalid_domain_allowlist")
