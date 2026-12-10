@@ -12,6 +12,13 @@ export type AgentTaskValidation =
 const DOMAIN_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 const BLOCKED_HOSTS = new Set(["localhost", "localhost.localdomain", "metadata.google.internal"]);
 
+function isBlockedAddress(host: string): boolean {
+  const value = host.toLowerCase().replace(/^\\[|\\]$/g, "");
+  // Reject every IP literal. This avoids IPv4/IPv6 private, loopback, link-local,
+  // mapped-address and metadata bypasses; approved destinations must be DNS names.
+  return /^\\d+(?:\\.\\d+){3}$/.test(value) || value.includes(":") || BLOCKED_HOSTS.has(value);
+}
+
 export function getAgentRuntimeDiagnostics(env: NodeJS.ProcessEnv = process.env) {
   const enabled = env.AGENT_RUNTIME_ENABLED === "true";
   const endpoint = (env.AGENT_RUNTIME_URL || "").trim();
