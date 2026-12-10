@@ -12,6 +12,7 @@ from task_policy import (
     task_allows_hostname,
     issue_task_policy,
     revoke_task_policy,
+    revoke_all_task_policies,
 )
 
 
@@ -88,6 +89,17 @@ class TaskPolicyTests(unittest.TestCase):
             self.assertFalse(revoke_task_policy(path, "task_issue123"))
             with self.assertRaises(TaskPolicyError):
                 authorize_task_credential(issued["proxy_token"], load_task_policies(path), now=1002)
+
+    def test_revoke_all_invalidates_every_active_credential(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "policies.json")
+            first = issue_task_policy(path, ["example.com"], 120, "task_first123", now=1000)
+            second = issue_task_policy(path, ["example.net"], 120, "task_second123", now=1000)
+            self.assertEqual(revoke_all_task_policies(path), 2)
+            policies = load_task_policies(path, now=1001)
+            for token in (first["proxy_token"], second["proxy_token"]):
+                with self.assertRaises(TaskPolicyError):
+                    authorize_task_credential(token, policies, now=1001)
 
     def test_issue_rejects_bad_ttl_and_ip_allowlist(self):
         with tempfile.TemporaryDirectory() as directory:
