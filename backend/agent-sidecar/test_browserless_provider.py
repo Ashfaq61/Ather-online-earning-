@@ -49,3 +49,67 @@ class BrowserlessProviderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BrowserlessLifecycleTests(unittest.IsolatedAsyncioTestCase):
+    async def test_start_uses_allowlist_and_close_stops_browser(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, Mock
+        from unittest.mock import patch
+
+        fake_browser = SimpleNamespace(start=AsyncMock(), stop=AsyncMock())
+        browser_factory = Mock(return_value=fake_browser)
+        provider = BrowserlessRemoteBrowser(
+            ["example.com"], env={"BROWSERLESS_TOKEN": "test-token", "BROWSERLESS_REGION": "lon"}
+        )
+        with patch.dict("sys.modules", {"browser_use": SimpleNamespace(Browser=browser_factory)}):
+            self.assertIs(await provider.start(), provider)
+            browser_factory.assert_called_once_with(
+                cdp_url=build_browserless_cdp_url("test-token", "lon", MAX_SESSION_SECONDS),
+                allowed_domains=["example.com"],
+                block_ip_addresses=True,
+                live_view=False,
+            )
+            fake_browser.start.assert_awaited_once_with()
+            await provider.close()
+            fake_browser.stop.assert_awaited_once_with()
+            self.assertIsNone(provider.browser)
+
+    async def test_failed_start_attempts_cleanup_and_does_not_retain_browser(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, Mock, patch
+
+        fake_browser = SimpleNamespace(
+            start=AsyncMock(side_effect=RuntimeError("connection failed")),
+            stop=AsyncMock(),
+        )
+        provider = BrowserlessRemoteBrowser(
+            ["example.com"], env={"BROWSERLESS_TOKEN": "test-token"}
+        )
+        with patch.dict("sys.modules", {"browser_use": SimpleNamespace(Browser=Mock(return_value=fake_browser))}):
+            with self.assertRaisesRegex(RuntimeError, "connection failed"):
+                await provider.start()
+        fake_browser.stop.assert_awaited_once_with()
+        self.assertIsNone(provider.browser)
+
+    async def test_close_is_idempotent_without_active_session(self):
+        provider = BrowserlessRemoteBrowser(["example.com"], env={})
+        await provider.close()
+        await provider.close()
+        self.assertIsNone(provider.browser)
+
+
+class BrowserlessInputBoundaryTests(unittest.TestCase):
+    def test_rejects_empty_or_oversized_domain_lists(self):
+        for domains in ([], [f"host{i}.example" for i in range(11)]):
+            with self.subTest(domains=domains), self.assertRaises(ValueError):
+                validate_domains(domains)
+
+    def test_rejects_non_list_domain_input(self):
+        with self.assertRaises(ValueError):
+            validate_domains("example.com")
+
+    def test_rejects_invalid_timeout_types_and_lower_bound(self):
+        for timeout in (True, 4, 101, "30"):
+            with self.subTest(timeout=timeout), self.assertRaises(ValueError):
+                build_browserless_cdp_url("token", "ams", timeout)
