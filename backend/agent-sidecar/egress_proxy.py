@@ -1,6 +1,7 @@
 """Task-scoped HTTP CONNECT proxy with fail-closed DNS pinning."""
 import base64
 import hmac
+import ipaddress
 import json
 import os
 import select
@@ -101,6 +102,36 @@ def audit_event(task_id, hostname, decision, address=None):
     }, separators=(",", ":")), flush=True)
 
 
+def authorize_proxy_request(headers, peer_ip, policy_file, env=None):
+    """Authorize either a task token or a peer-bound isolated worker network."""
+    env = os.environ if env is None else env
+    mode = env.get("EGRESS_PROXY_AUTH_MODE", "token").strip().lower()
+    policies = load_task_policies(policy_file)
+    if mode == "peer":
+        task_id = env.get("EGRESS_PROXY_TASK_ID", "")
+        allowed_raw = env.get("EGRESS_PROXY_ALLOWED_PEER_IPS", "")
+        try:
+            peer = ipaddress.ip_address(peer_ip)
+            allowed = {
+                ipaddress.ip_address(value.strip())
+                for value in allowed_raw.split(",") if value.strip()
+            }
+        except ValueError as exc:
+            raise TaskPolicyError("invalid peer authorization configuration") from exc
+        if not task_id or peer not in allowed:
+            raise TaskPolicyError("browser peer is not authorized")
+        matches = [policy for policy in policies if policy["task_id"] == task_id]
+        if len(matches) != 1:
+            raise TaskPolicyError("isolated task policy is missing or ambiguous")
+        return matches[0]
+    if mode != "token":
+        raise TaskPolicyError("unsupported proxy authentication mode")
+    token = parse_proxy_credential(headers)
+    if not token:
+        raise TaskPolicyError("missing proxy credential")
+    return authorize_task_credential(token, policies)
+
+
 class ProxyHandler(socketserver.BaseRequestHandler):
     def handle(self):
         self.request.settimeout(5)
@@ -113,17 +144,13 @@ class ProxyHandler(socketserver.BaseRequestHandler):
                     return
                 raw.extend(chunk)
             host, headers = parse_request(bytes(raw))
-            token = parse_proxy_credential(headers)
-            if not token:
-                audit_event(None, host, "missing_credential")
-                self._respond(407, "Proxy Authentication Required")
-                return
             try:
-                policies = load_task_policies(self.server.policy_file)
-                policy = authorize_task_credential(token, policies)
+                policy = authorize_proxy_request(
+                    headers, self.client_address[0], self.server.policy_file
+                )
             except TaskPolicyError:
-                audit_event(None, host, "invalid_or_expired_credential")
-                self._respond(407, "Invalid or Expired Task Credential")
+                audit_event(None, host, "unauthorized_proxy_client")
+                self._respond(407, "Proxy Client Not Authorized")
                 return
             if not task_allows_hostname(host, policy):
                 audit_event(policy["task_id"], host, "domain_denied")
