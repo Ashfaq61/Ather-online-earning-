@@ -39,6 +39,14 @@ class AuditStoreTests(unittest.TestCase):
             writer._db.execute("DELETE FROM audit_events")
         writer.close()
 
+    def test_rejects_database_symlink(self):
+        target = os.path.join(self.temp.name, "target.sqlite3")
+        open(target, "wb").close()
+        link = os.path.join(self.temp.name, "linked.sqlite3")
+        os.symlink(target, link)
+        with self.assertRaisesRegex(AuditStoreError, "must_not_be_symlink"):
+            SQLiteAuditWriter(link)
+
     def test_hash_tampering_is_detected(self):
         writer = SQLiteAuditWriter(self.path)
         writer({"event": "task_finished", "task_id": "task_abc"})
