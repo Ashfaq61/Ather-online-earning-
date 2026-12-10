@@ -11,7 +11,7 @@ This document specifies the network boundary required before Browser Use can be 
 - `browser-network-test` attaches only to an internal Docker network with no normal external route.
 - `egress-proxy` attaches to that internal network and a separate outbound network.
 - The proxy port is not published on the host.
-- The CI integration test verifies direct TCP and UDP DNS egress are blocked, selected host-gateway control-plane/model ports are unreachable, approved HTTPS succeeds through authenticated CONNECT, and an unapproved hostname is denied. These checks are representative probes, not an exhaustive proof that every host service or bypass path is inaccessible.
+- The CI integration test verifies the isolated browser container has no default route, direct TCP and UDP DNS egress are blocked, approved HTTPS succeeds through authenticated CONNECT, and an unapproved hostname is denied. With no default route there is no host-gateway next hop in this test namespace; this is not an exhaustive proof of host firewall behavior on a production deployment.
 
 This is a CI harness, not yet the production browser worker topology. It does not prove host firewall behavior on every deployment platform, access to every possible host-gateway service, or protection against a compromised Docker daemon/host. Keep host-level default-deny rules and the acceptance tests below mandatory.
 
@@ -45,7 +45,7 @@ A domain allow-list is a task authorization control, not a substitute for destin
 
 ## Proxy policy model
 
-The proxy policy should be generated from a validated per-task contract, not from arbitrary browser input. Each task policy contains:
+The proxy policy should be generated from a validated per-task contract, not from arbitrary browser input. `backend/agent-sidecar/task_policy.py` now contains unit-tested validation primitives for policy records, SHA-256 credential digests, exact domain allow-lists, and expiries capped at one hour. These primitives are not yet wired into the proxy or a task coordinator; shared static proxy authorization remains the current prototype. Each task policy contains:
 
 - a random task ID;
 - exact allowed hostnames (and explicitly approved subdomains only);
