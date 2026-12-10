@@ -705,41 +705,16 @@ app.post("/api/ceo/objectives", requireAuth, async (req, res) => {
   res.status(201).json({ taskId, status: "QUEUED", databasePersisted: Boolean(pool) });
 });
 
-app.post("/api/browser/inspect", requireAuth, async (req, res) => {
-  const targetUrl = String(req.body?.url || "");
-  let parsed: URL;
-  try {
-    parsed = new URL(targetUrl);
-  } catch {
-    res.status(400).json({ error: "Invalid URL" });
-    return;
-  }
-  if (!["http:", "https:"].includes(parsed.protocol)) {
-    res.status(400).json({ error: "Only http/https URLs are permitted" });
-    return;
-  }
-  if (["localhost", "127.0.0.1", "169.254.169.254"].includes(parsed.hostname)) {
-    res.status(403).json({ error: "Loopback/metadata host blocked (SSRF protection)" });
-    return;
-  }
-
-  const browser = await chromium.launch({ headless: true });
-  try {
-    const page = await browser.newPage();
-    await page.goto(parsed.toString(), { waitUntil: "domcontentloaded", timeout: 25000 });
-    const title = await page.title();
-    const elements = await page.evaluate(() => {
-      return Array.from(document.querySelectorAll("a, button, input"))
-        .slice(0, 20)
-        .map((el) => ({
-          tag: el.tagName.toLowerCase(),
-          text: (el.textContent || (el as HTMLInputElement).placeholder || "").trim().slice(0, 60),
-        }));
-    });
-    res.json({ verified: true, url: page.url(), title, elements });
-  } finally {
-    await browser.close();
-  }
+app.post("/api/browser/inspect", requireAuth, (_req, res) => {
+  // Fail closed: the legacy in-process Playwright path does not run inside the
+  // isolated per-task Chromium/proxy network and must never perform live browsing.
+  // Keep the route for backwards-compatible clients, but require the hardened
+  // sidecar task executor before enabling any browser navigation.
+  res.status(503).json({
+    verified: false,
+    executionEnabled: false,
+    error: "Browser inspection is disabled until the isolated per-task executor and production egress gates are deployed.",
+  });
 });
 
 cron.schedule("*/10 * * * *", async () => {
