@@ -1,0 +1,48 @@
+name: AETHER Agent Runtime CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "docs/ADVANCED_AGENT_RUNTIME_INTEGRATION.md"
+      - ".github/workflows/agent-runtime-ci.yml"
+  push:
+    branches: [feature/advanced-agent-runtime]
+    paths:
+      - "backend/**"
+      - ".github/workflows/agent-runtime-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.11.0"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Backend tests
+        working-directory: backend
+        run: npm test
+      - name: Backend TypeScript build
+        working-directory: backend
+        run: npm run build
+
+  python-sidecar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Sidecar readiness unit tests
+        working-directory: backend/agent-sidecar
+        run: python -m unittest -v
