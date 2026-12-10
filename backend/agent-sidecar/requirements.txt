@@ -1,1 +1,2 @@
 browser-use==1.0.11
+playwright==1.57.0
