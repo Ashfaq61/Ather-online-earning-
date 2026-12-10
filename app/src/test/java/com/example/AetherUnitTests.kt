@@ -10,6 +10,7 @@ import com.example.ai.ProviderTestResult
 import com.example.ai.TaskComplexity
 import com.example.ai.UnifiedAiGateway
 import com.example.ai.resolveModelIdForSlot
+import com.example.ai.resolveAutoSelectedModelId
 import com.example.automation.android.AutomationTelemetryBus
 import com.example.automation.browser.BrowserAgentController
 import com.example.continuity.BackupPayloadCipher
@@ -170,6 +171,37 @@ class AetherUnitTests {
     }
 
     @Test
+    @Test
+    fun `provider model auto selection keeps an available model and falls back to live chat model`() {
+        val models = listOf(
+            com.example.ai.DiscoveredModel(
+                id = "text-embedding-model",
+                displayName = "Embedding",
+                providerType = AiProviderType.GROQ,
+                supportsChat = false,
+                isVerifiedFree = true
+            ),
+            com.example.ai.DiscoveredModel(
+                id = "llama-live",
+                displayName = "Llama Live",
+                providerType = AiProviderType.GROQ,
+                supportsChat = true,
+                isVerifiedFree = true
+            ),
+            com.example.ai.DiscoveredModel(
+                id = "qwen-live",
+                displayName = "Qwen Live",
+                providerType = AiProviderType.GROQ,
+                supportsChat = true,
+                isVerifiedFree = false
+            )
+        )
+
+        assertEquals("qwen-live", resolveAutoSelectedModelId("qwen-live", models))
+        assertEquals("llama-live", resolveAutoSelectedModelId("missing-model", models))
+        assertEquals(null, resolveAutoSelectedModelId("missing-model", models.take(1)))
+    }
+
     fun `primary provider selection survives settings store recreation`() = runTest(testDispatcher) {
         val context = RuntimeEnvironment.getApplication()
         val firstStore = AppSettingsDataStore(context)
