@@ -45,7 +45,7 @@ A domain allow-list is a task authorization control, not a substitute for destin
 
 ## Proxy policy model
 
-The proxy policy should be generated from a validated per-task contract, not from arbitrary browser input. `backend/agent-sidecar/task_policy.py` now contains unit-tested validation primitives for policy records, SHA-256 credential digests, exact domain allow-lists, and expiries capped at one hour. These primitives are not yet wired into the proxy or a task coordinator; shared static proxy authorization remains the current prototype. Each task policy contains:
+The proxy now reads a task-policy store for every CONNECT request. The sidecar exposes authenticated `POST /tasks/issue` and `POST /tasks/revoke` operations; the raw random credential is returned once, while only its SHA-256 digest is persisted. Each task has its own exact domain allow-list and a 30–3,600 second lifetime. The Node coordinator is not yet wired to these endpoints, and the browser worker must never receive the coordinator bearer token. Each task policy contains:
 
 - a random task ID;
 - exact allowed hostnames (and explicitly approved subdomains only);
