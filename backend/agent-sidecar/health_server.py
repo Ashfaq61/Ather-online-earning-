@@ -2,6 +2,8 @@
 import hmac
 import json
 import os
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import PackageNotFoundError, version
 from urllib.parse import urlsplit
@@ -35,6 +37,31 @@ def is_safe_local_ollama_endpoint(raw_url):
     )
 
 
+def ollama_model_status(model_name, endpoint_valid):
+    """Bounded check against the one permitted private Ollama service."""
+    if not model_name or not endpoint_valid:
+        return False, False
+    request = urllib.request.Request(
+        "http://ollama:11434/api/tags",
+        headers={"Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=3) as response:
+            if response.status != 200:
+                return False, False
+            payload = json.loads(response.read(1024 * 1024))
+    except (OSError, urllib.error.URLError, ValueError, json.JSONDecodeError):
+        return False, False
+    models = payload.get("models", []) if isinstance(payload, dict) else []
+    available = any(
+        isinstance(item, dict)
+        and str(item.get("name") or item.get("model") or "").split(":")[0] == model_name.split(":")[0]
+        for item in models
+    ) if isinstance(models, list) else False
+    return True, available
+
+
 def readiness_payload(env=None):
     env = os.environ if env is None else env
     installed = browser_use_version()
@@ -44,14 +71,17 @@ def readiness_payload(env=None):
         env.get("AGENT_MODEL_BASE_URL", "")
     )
     model_configured = bool(provider and model_name and endpoint_valid)
-    ready = bool(installed and model_configured)
+    model_reachable, model_available = ollama_model_status(model_name, endpoint_valid)
+    ready = bool(installed and model_configured and model_reachable and model_available)
     return {
         "service": "aether-browser-agent-sidecar",
         "status": "READY" if ready else "NOT_CONFIGURED",
         "browserUseVersion": installed,
         "modelConfigured": model_configured,
+        "modelReachable": model_reachable,
+        "modelAvailable": model_available,
         "executionEnabled": False,
-        "note": "Readiness only; browser task execution is disabled.",
+        "note": "Readiness only; browser task execution remains disabled pending deployment security gates.",
     }, ready
 
 
