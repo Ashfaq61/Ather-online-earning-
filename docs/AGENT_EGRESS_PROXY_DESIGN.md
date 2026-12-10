@@ -4,6 +4,17 @@
 
 This document specifies the network boundary required before Browser Use can be allowed to browse. It is not a deployable firewall configuration and does not claim that the current repository enforces egress isolation. The sidecar remains readiness-only and task execution remains disabled.
 
+## Implemented CI topology (not production deployment)
+
+`compose.agent-egress.yml` defines a test-only two-network topology:
+
+- `browser-network-test` attaches only to an internal Docker network with no normal external route.
+- `egress-proxy` attaches to that internal network and a separate outbound network.
+- The proxy port is not published on the host.
+- The CI integration test verifies a direct TCP connection to a public IP fails, approved HTTPS succeeds through authenticated CONNECT, and an unapproved hostname is denied.
+
+This is a CI harness, not yet the production browser worker topology. It does not prove host firewall behavior on every deployment platform, access to every possible host-gateway service, or protection against a compromised Docker daemon/host. Keep host-level default-deny rules and the acceptance tests below mandatory.
+
 ## Required topology
 
 Use four separate trust zones:
@@ -87,7 +98,7 @@ Tests must include DNS rebinding/answer changes between requests and connection 
 
 ## Rollout gate
 
-Browser execution remains **disabled** until an operator has reviewed the real firewall and proxy configuration, all network integration tests pass in the target environment, the model endpoint has a bounded private health check, and task approval/audit/stop controls are implemented. A successful CI build or readiness endpoint alone does not satisfy this gate.
+Browser execution remains **disabled**. The CI topology tests are an initial network-boundary check only. Do not enable browser actions until an operator has reviewed the real firewall and proxy configuration, target-environment integration tests pass (including host-gateway and bypass checks), the model endpoint has a bounded private health check, and per-task policy/credential issuance, approval, audit, and stop/revocation controls are implemented. A successful CI build or readiness endpoint alone does not satisfy this gate.
 
 ## Cost and deployment boundary
 
