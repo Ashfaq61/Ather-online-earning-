@@ -1,18 +1,16 @@
 services:
   policy-init:
     image: python:3.12-slim
-    environment:
-      AETHER_PROXY_TOKEN: "${AETHER_PROXY_TOKEN:?set AETHER_PROXY_TOKEN to a random secret}"
     volumes:
       - task_policies:/run/aether
     command:
       - python
       - -c
       - |
-        import hashlib,json,os,time
+        import hashlib,json,os,secrets,time
         path='/run/aether/task-policies.json'
         os.makedirs('/run/aether',exist_ok=True)
-        token=os.environ['AETHER_PROXY_TOKEN']
+        token=secrets.token_urlsafe(32)
         if len(token)<32: raise SystemExit('proxy task token must be at least 32 characters')
         with open(path,'w',encoding='utf-8') as f:
             json.dump([{'task_id':'ci_task_0001','credential_sha256':hashlib.sha256(token.encode()).hexdigest(),'expires_at':time.time()+1800,'allowed_domains':['example.com']}],f)
@@ -64,7 +62,7 @@ services:
       - egress-proxy
     read_only: true
     tmpfs:
-      - /tmp:size=16m,noexec,nosuid
+      - /tmp:size=512m,noexec,nosuid
     cap_drop:
       - ALL
     security_opt:
