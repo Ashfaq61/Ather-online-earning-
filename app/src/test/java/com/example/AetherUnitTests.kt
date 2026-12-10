@@ -2575,6 +2575,25 @@ class AetherUnitTests {
         assertFalse(missingPr.accepted)
         assertTrue(missingPr.message.contains("Pull Request"))
 
+        // Untrusted or insecure source hosts are rejected before registry writes.
+        val insecureSource = manager.registerOrUpgradeToolViaPr(
+            id = null,
+            name = "unsafe-source-tool",
+            category = "AUTOMATION",
+            version = "1.0.0",
+            sourceUrl = "http://example.com/tool",
+            licenseName = "MIT",
+            permissions = listOf("READ_WEB"),
+            dependencies = listOf("gson:2.10"),
+            securityReviewNote = "Reviewed source and read-only permissions.",
+            prUrlOrBranch = "ceo/unsafe-source-tool",
+            ciSandboxRunId = 102L,
+            testsPassedInCi = true,
+            description = "Must reject non-HTTPS source"
+        )
+        assertFalse(insecureSource.accepted)
+        assertTrue(insecureSource.message.contains("public HTTPS repository"))
+
         // Tests failed in CI sandbox check rejection
         val failedTests = manager.registerOrUpgradeToolViaPr(
             id = null,
