@@ -171,7 +171,6 @@ class AetherUnitTests {
     }
 
     @Test
-    @Test
     fun `provider model auto selection keeps an available model and falls back to live chat model`() {
         val models = listOf(
             com.example.ai.DiscoveredModel(
