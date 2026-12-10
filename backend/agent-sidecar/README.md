@@ -6,7 +6,7 @@ This package contains the coordinator sidecar, task-scoped egress proxy, and iso
 - `chromium_proxy.py`: launches headless Chromium with a private loopback-only CDP port, pins all browser traffic to the egress proxy, and attaches Browser Use 1.0.11 through `Browser(cdp_url=...)`.
 - `Dockerfile.worker`: non-root Browser Use + Chromium worker image with Debian's `chromium-sandbox` helper.
 
-The worker container drops all Linux capabilities, uses a read-only root filesystem and a bounded temporary filesystem. The CI worker intentionally does not set Docker's `no-new-privileges` flag because that prevents Chromium's packaged setuid sandbox helper from starting. Production must verify that Chromium's renderer sandbox is active under the chosen container runtime; do not silently add `--no-sandbox`.
+The worker container drops all Linux capabilities, uses a read-only root filesystem, a bounded temporary filesystem, and `no-new-privileges`. The GitHub-hosted CI runner blocks Chromium's user-namespace sandbox, so the test harness sets both `AETHER_CONTAINER_ISOLATED=true` and `AETHER_CHROMIUM_NO_SANDBOX=true`; the launcher honors `--no-sandbox` only when both are explicitly set. Production must leave these flags unset and verify Chromium's renderer sandbox (or run the worker inside a suitable gVisor/VM boundary). Browser task execution remains disabled until this production sandbox gate passes.
 
 The CDP/proxy adapter is implemented, but general task execution remains disabled until a production per-task network orchestrator and host-firewall gate are deployed and verified.
 
