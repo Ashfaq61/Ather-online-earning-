@@ -55,6 +55,8 @@ services:
     command: ["python", "-c", "import time; time.sleep(3600)"]
     environment:
       PYTHONPATH: "/app"
+      AETHER_CONTAINER_ISOLATED: "true"
+      AETHER_CHROMIUM_NO_SANDBOX: "true"
     volumes:
       - ./backend/agent-sidecar/integration_test_network.py:/tests/integration_test_network.py:ro
     networks:
@@ -67,6 +69,8 @@ services:
       - /tmp:size=512m,noexec,nosuid
     cap_drop:
       - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: "no"
 
 networks:
