@@ -29,7 +29,7 @@ class HostnamePolicyTests(unittest.TestCase):
     def test_allowlist_requires_exact_or_dot_boundary_subdomain(self):
         self.assertTrue(hostname_is_allowed("www.example.com", ["example.com"]))
         self.assertTrue(hostname_is_allowed("example.com.", ["example.com"]))
-        self.assertFalse(hostname_is_allowed("example.com.evil.test", ["example.com"]))
+        self.assertFalse(hostname_is_allowed("example.com.evil.net", ["example.com"]))
         self.assertFalse(hostname_is_allowed("notexample.com", ["example.com"]))
 
 
