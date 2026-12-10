@@ -65,9 +65,12 @@ class HttpEndpointTests(unittest.TestCase):
         cls.server.server_close()
         cls.thread.join(timeout=2)
 
-    def request(self, path, headers=None):
+    def request(self, path, headers=None, method="GET", body=None):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=2)
-        connection.request("GET", path, headers=headers or {})
+        request_headers = headers or {}
+        if body is not None:
+            request_headers = {"Content-Type": "application/json", **request_headers}
+        connection.request(method, path, body=body, headers=request_headers)
         response = connection.getresponse()
         body = response.read()
         content_type = response.getheader("Content-Type", "")
@@ -99,6 +102,53 @@ class HttpEndpointTests(unittest.TestCase):
         self.assertEqual(status, 503)
         self.assertEqual(payload["status"], "NOT_CONFIGURED")
         self.assertFalse(payload["executionEnabled"])
+
+    def test_task_policy_issue_requires_coordinator_token_and_returns_one_time_secret(self):
+        import os
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "policies.json")
+            env = {"AETHER_SIDECAR_TOKEN": "coordinator-secret-" + "x" * 32,
+                   "EGRESS_TASK_POLICY_FILE": path}
+            body = json.dumps({"allowed_domains": ["example.com"], "ttl_seconds": 120})
+            with patch.dict("os.environ", env, clear=True):
+                status, denied = self.request("/tasks/issue", method="POST", body=body)
+                self.assertEqual(status, 401)
+                status, issued = self.request(
+                    "/tasks/issue",
+                    {"Authorization": "Bearer " + env["AETHER_SIDECAR_TOKEN"]},
+                    method="POST",
+                    body=body,
+                )
+                self.assertEqual(status, 201)
+                self.assertTrue(issued["proxy_token"])
+                self.assertEqual(issued["allowed_domains"], ["example.com"])
+                status, revoked = self.request(
+                    "/tasks/revoke",
+                    {"Authorization": "Bearer " + env["AETHER_SIDECAR_TOKEN"]},
+                    method="POST",
+                    body=json.dumps({"task_id": issued["task_id"]}),
+                )
+                self.assertEqual(status, 200)
+                self.assertTrue(revoked["revoked"])
+
+    def test_task_policy_issue_rejects_unsafe_domains(self):
+        import os
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            env = {"AETHER_SIDECAR_TOKEN": "coordinator-secret-" + "x" * 32,
+                   "EGRESS_TASK_POLICY_FILE": os.path.join(directory, "policies.json")}
+            with patch.dict("os.environ", env, clear=True):
+                status, payload = self.request(
+                    "/tasks/issue",
+                    {"Authorization": "Bearer " + env["AETHER_SIDECAR_TOKEN"]},
+                    method="POST",
+                    body=json.dumps({"allowed_domains": ["127.0.0.1"], "ttl_seconds": 60}),
+                )
+                self.assertEqual(status, 400)
+                self.assertIn("error", payload)
 
     def test_unknown_route_returns_404(self):
         status, _ = self.request("/not-a-route")
