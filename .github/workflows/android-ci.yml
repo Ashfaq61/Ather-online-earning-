@@ -73,7 +73,6 @@ jobs:
       - name: Set up Gradle Cache
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-root-directory: ${{ steps.detect.outputs.android_root }}
 
       - name: Verify Gradle Wrapper & Version
         working-directory: ${{ steps.detect.outputs.android_root }}
