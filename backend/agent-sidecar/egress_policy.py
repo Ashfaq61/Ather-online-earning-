@@ -22,6 +22,9 @@ def normalize_hostname(hostname):
         value = value.encode("idna").decode("ascii")
     except UnicodeError as exc:
         raise EgressPolicyError("invalid IDN hostname") from exc
+    reserved_suffixes = ("localhost", "local", "internal", "test", "invalid", "home.arpa", "lan", "onion")
+    if any(value == suffix or value.endswith("." + suffix) for suffix in reserved_suffixes):
+        raise EgressPolicyError("local or reserved hostname is not allowed")
     labels = value.split(".")
     if any(not label or len(label) > 63 or not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", label) for label in labels):
         raise EgressPolicyError("invalid hostname labels")
