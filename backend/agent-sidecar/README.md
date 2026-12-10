@@ -5,10 +5,9 @@ This package contains the coordinator sidecar, task-scoped egress proxy, and iso
 - `egress_proxy.py`: task-scoped HTTP CONNECT proxy on port 8888.
 - `chromium_proxy.py`: launches headless Chromium with a private loopback-only CDP port, pins all browser traffic to the egress proxy, and attaches Browser Use 1.0.11 through `Browser(cdp_url=...)`.
 - `Dockerfile.worker`: non-root Browser Use + Chromium worker image with Debian's `chromium-sandbox` helper.
+- `docker_task_adapters.py`: Docker Engine adapter that creates one internal network, peer-bound proxy, and hardened worker container per task.
 
 The worker container drops all Linux capabilities, uses a read-only root filesystem, a bounded temporary filesystem, and `no-new-privileges`. The GitHub-hosted CI runner blocks Chromium's user-namespace sandbox, so the test harness sets both `AETHER_CONTAINER_ISOLATED=true` and `AETHER_CHROMIUM_NO_SANDBOX=true`; the launcher honors `--no-sandbox` only when both are explicitly set. Production must leave these flags unset and verify Chromium's renderer sandbox (or run the worker inside a suitable gVisor/VM boundary). Browser task execution remains disabled until this production sandbox gate passes.
-
-The CDP/proxy adapter is implemented, but general task execution remains disabled until a production per-task network orchestrator and host-firewall gate are deployed and verified.
 
 ## Task credential lifecycle
 
@@ -43,6 +42,14 @@ It then attaches Browser Use 1.0.11 using `Browser(cdp_url=...)`, with the task 
 
 The CI integration test starts this Chromium adapter, attaches Browser Use through CDP, opens `https://example.com` through the proxy, and verifies that `example.org` is denied. It also asserts that no proxy token is present in the browser worker environment.
 
+## Docker per-task provisioning adapter
+
+`DockerTaskAdapters` is now implemented against the pinned Docker SDK (`docker==7.1.0`). It creates a fresh internal IPv4 bridge for each task, assigns fixed worker/proxy peer addresses, starts a task-dedicated proxy, and connects only that proxy to the configured outbound Docker network. The worker is attached only to the task's internal network. Worker and proxy containers use digest-pinned images, read-only root filesystems, all capabilities dropped, `no-new-privileges`, bounded memory/PIDs, and no worker environment variables containing coordinator or proxy credentials.
+
+The policy directory is mounted read-only into the proxy (not the policy file itself), because policy updates use atomic file replacement. Policy revocation runs before worker/proxy/network teardown. If Docker refuses to remove a network, its subnet remains reserved rather than being reused.
+
+**Important:** the adapter requires an independently configured `worker_runner` callback and durable `audit_writer`; it fails closed if either is absent. It does not assert host firewall or metadata protections, and it does not automatically set the six `ProductionGates`. Docker socket access is root-equivalent and must remain inside a trusted coordinator. A real Browser Use task runner, Ollama reachability design, host firewall/metadata enforcement, renderer sandbox verification, and durable audit implementation remain required before live execution.
+
 ## Shared policy store
 
 The sidecar control API and proxy must read the same `EGRESS_TASK_POLICY_FILE`. In a real deployment, mount one private shared volume into both containers. The sidecar needs write access; the proxy must mount it read-only. Use a dedicated group and directory permissions so only these two services can access the policy file. The file contains credential digests, not raw proxy passwords. Do not expose the policy volume to the browser worker.
@@ -74,7 +81,7 @@ CI verifies direct public-IP TCP and UDP DNS denial, absence of a default route 
 
 ## Security and rollout limits
 
-- Browser Use 1.0.11 is now attached through the reviewed CDP/Chromium launcher. Actual Agent task execution is still disabled until the production coordinator provisions a separate proxy and private network for each task, pins the worker peer IP, enforces host-level default-deny egress, and tears down the worker on cancellation.
+- Browser Use 1.0.11 is attached through the CDP/Chromium launcher. The Docker adapter now provisions per-task network/proxy/worker resources, but execution remains disabled until the worker runner and all production gates are implemented and independently verified.
 - `GET /ready` performs a bounded three-second check against the private Ollama `/api/tags` endpoint and confirms the configured model is present. This still does not enable execution.
 - CI Docker isolation does not prove host firewall rules or every bypass path on the target deployment. Host-level default-deny egress, DNS/DoH/UDP bypass testing, redirect revalidation, cancellation/worker teardown, and audit correlation still need real-environment verification.
 - Do not publish ports 8090 or 8888 publicly. Peer-bound proxy mode has no browser password; it is safe only when the private network is dedicated to exactly one worker and its proxy, and the proxy verifies the worker's exact assigned IP.
@@ -84,6 +91,6 @@ Keep browser execution disabled until the complete rollout gate in `docs/AGENT_E
 
 ## Per-task orchestration contract
 
-`task_orchestrator.py` now provides a fail-closed lifecycle coordinator for deployment adapters. It requires all six production gates (host default-deny, metadata blocking, renderer sandbox, bypass testing, Ollama model verification, durable audit) before it will accept an execution request. For each task it requires a unique task network, exact worker/proxy peer identity, a hardened worker with read-only root and dropped capabilities, and proof that neither the sidecar bearer token nor proxy password entered the worker. It revokes the task policy before destroying worker, proxy, and network, then emits a cleanup audit event. Concurrency and task timeout are bounded.
+`task_orchestrator.py` provides a fail-closed lifecycle coordinator. It requires all six production gates (host default-deny, metadata blocking, renderer sandbox, bypass testing, Ollama model verification, durable audit) before it will accept an execution request. It verifies task peer identity, hardened worker flags, and credential isolation; revokes policy before resource cleanup; and treats cleanup/audit failures as task failure.
 
-This is a tested orchestration contract, **not a Docker/VM provisioner**. The repository does not yet include a production adapter that creates and destroys isolated cloud workers/networks, host firewall rules, or a durable audit backend. Do not mark the production gates true based on CI or mock adapters. Browser execution remains disabled until a real deployment adapter is implemented and verified in the target environment.
+CI and mock adapters do not prove production gates. Do not mark the gates true without evidence from the target environment.
