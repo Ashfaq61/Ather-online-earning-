@@ -11,7 +11,7 @@ This document specifies the network boundary required before Browser Use can be 
 - `browser-network-test` attaches only to an internal Docker network with no normal external route.
 - `egress-proxy` attaches to that internal network and a separate outbound network.
 - The proxy port is not published on the host.
-- The CI integration test verifies a direct TCP connection to a public IP fails, approved HTTPS succeeds through authenticated CONNECT, and an unapproved hostname is denied.
+- The CI integration test verifies direct TCP and UDP DNS egress are blocked, selected host-gateway control-plane/model ports are unreachable, approved HTTPS succeeds through authenticated CONNECT, and an unapproved hostname is denied. These checks are representative probes, not an exhaustive proof that every host service or bypass path is inaccessible.
 
 This is a CI harness, not yet the production browser worker topology. It does not prove host firewall behavior on every deployment platform, access to every possible host-gateway service, or protection against a compromised Docker daemon/host. Keep host-level default-deny rules and the acceptance tests below mandatory.
 
