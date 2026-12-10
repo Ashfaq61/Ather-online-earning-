@@ -6,11 +6,14 @@ on:
     paths:
       - "backend/**"
       - "docs/ADVANCED_AGENT_RUNTIME_INTEGRATION.md"
+      - "docs/ADVANCED_AGENT_NETWORK_SECURITY_GATE.md"
       - ".github/workflows/agent-runtime-ci.yml"
   push:
     branches: [feature/advanced-agent-runtime]
     paths:
       - "backend/**"
+      - "docs/ADVANCED_AGENT_RUNTIME_INTEGRATION.md"
+      - "docs/ADVANCED_AGENT_NETWORK_SECURITY_GATE.md"
       - ".github/workflows/agent-runtime-ci.yml"
 
 permissions:
