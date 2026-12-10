@@ -108,13 +108,13 @@ class HttpEndpointTests(unittest.TestCase):
 
     def test_ready_endpoint_returns_503_when_not_configured(self):
         env = {
-            "AETHER_SIDECAR_TOKEN": "test-token",
+            "AETHER_SIDECAR_TOKEN": "test-token-" + "x" * 32,
             "AGENT_MODEL_PROVIDER": "ollama",
             "AGENT_MODEL_NAME": "qwen2.5",
         }
         with patch.dict("os.environ", env, clear=True):
             with patch.object(health_server, "browser_use_version", return_value="1.0.11"):
-                status, payload = self.request("/ready", {"Authorization": "Bearer test-token"})
+                status, payload = self.request("/ready", {"Authorization": "Bearer " + env["AETHER_SIDECAR_TOKEN"]})
         self.assertEqual(status, 503)
         self.assertEqual(payload["status"], "NOT_CONFIGURED")
         self.assertFalse(payload["executionEnabled"])
