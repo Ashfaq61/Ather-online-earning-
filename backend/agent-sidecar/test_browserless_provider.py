@@ -135,6 +135,11 @@ class BrowserlessInputBoundaryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_domains("example.com")
 
+    def test_rejects_single_label_and_numeric_pseudo_tld_domains(self):
+        for domain in ("localhostname", "service.123"):
+            with self.subTest(domain=domain), self.assertRaises(ValueError):
+                validate_domains([domain])
+
     def test_rejects_invalid_timeout_types_and_lower_bound(self):
         for timeout in (True, 4, 101, "30"):
             with self.subTest(timeout=timeout), self.assertRaises(ValueError):
