@@ -36,7 +36,7 @@ function readTag(block: string, tag: string): string {
 }
 
 export function parseGoogleTrendsRss(xml: string, region: string): EuropeTrendSignal[] {
-  const items = xml.match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/gi) ?? [];
+  const items = xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) ?? [];
   return items.flatMap((item) => {
     const query = readTag(item, "title");
     const url = readTag(item, "link");
@@ -102,7 +102,7 @@ export async function runEuropeTrendResearch(
 
   const evidence = signals.map((signal) =>
     `- [${signal.region}] ${signal.query} | ${signal.publishedAt || "publication time unavailable"} | ${signal.url}`
-  ).join("\\n");
+  ).join("\n");
   const description = [
     "Research the following current Google Trends RSS signals for the AETHER Studio website and its FlowAI Guides / BrightNest Energy content sites.",
     "Treat each item as a trend signal, not proof of search volume or customer demand. Verify relevance, freshness, source quality and country fit.",
@@ -112,7 +112,7 @@ export async function runEuropeTrendResearch(
     `Regions with feed failures: ${failedRegions.join(", ") || "none"}`,
     "Trend evidence:",
     evidence,
-  ].join("\\n\\n");
+  ].join("\n\n");
 
   await pool.query(
     "INSERT INTO tasks (id, title, description, department, status, priority, requires_approval, approval_category) VALUES ($1, $2, $3, 'RESEARCH', 'QUEUED', 2, FALSE, 'NONE')",
