@@ -70,6 +70,48 @@ function requireAuth(req: express.Request, res: express.Response, next: express.
   next();
 }
 
+
+async function callAgentSidecar(route: string, payload: Record<string, unknown>) {
+  const baseUrl = process.env.AETHER_SIDECAR_URL || "";
+  const token = process.env.AETHER_SIDECAR_TOKEN || "";
+  if (!baseUrl || token.length < 32) {
+    throw new Error("Private AETHER sidecar URL/token is not configured.");
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    throw new Error("AETHER_SIDECAR_URL is invalid.");
+  }
+  if (
+    parsed.protocol !== "http:" ||
+    parsed.hostname !== "agent-sidecar" ||
+    parsed.port !== "8090" ||
+    parsed.username ||
+    parsed.password ||
+    parsed.pathname !== "/" ||
+    parsed.search ||
+    parsed.hash
+  ) {
+    throw new Error("Sidecar URL must be the private http://agent-sidecar:8090 service.");
+  }
+  const response = await fetch(`${parsed.origin}${route}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(5000),
+  });
+  const result = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (!response.ok) {
+    throw new Error(`Sidecar policy request failed (HTTP ${response.status}).`);
+  }
+  return result;
+}
+
+
 app.get("/health", async (_req, res) => {
   let queueDepth = 0;
   if (pool) {
@@ -205,6 +247,68 @@ app.post("/api/paperclip/mcp/dispatch", requireAuth, async (req, res) => {
     : {}) as Record<string, string>;
   const out = await paperclipBridge.checkAndDispatchMcpTool(agentId, toolName, args);
   res.status(out.allowed ? 200 : 403).json(out);
+});
+
+// --- TASK-SCOPED EGRESS CREDENTIAL CONTROL ---
+
+app.post("/api/agents/tasks/:id/egress/issue", requireAuth, async (req, res) => {
+  if (emergencyStopActive) {
+    res.status(423).json({ error: "Emergency stop is active; no browser credentials may be issued." });
+    return;
+  }
+  const taskId = String(req.params.id || "");
+  const domains = Array.isArray(req.body?.allowedDomains)
+    ? req.body.allowedDomains.map((value: unknown) => String(value))
+    : [];
+  const ttlSeconds = Number(req.body?.ttlSeconds ?? 900);
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(taskId) || domains.length < 1 || domains.length > 50 ||
+      domains.some((domain: string) => !domain || domain.length > 253) ||
+      !Number.isInteger(ttlSeconds) || ttlSeconds < 30 || ttlSeconds > 3600) {
+    res.status(400).json({ error: "Provide a valid task ID, 1–50 explicit domains, and TTL from 30 to 3600 seconds." });
+    return;
+  }
+  try {
+    const issued = await callAgentSidecar("/tasks/issue", {
+      task_id: taskId,
+      allowed_domains: domains,
+      ttl_seconds: ttlSeconds,
+    });
+    res.status(201).json({
+      taskId: issued.task_id,
+      proxyToken: issued.proxy_token,
+      expiresAt: issued.expires_at,
+      allowedDomains: issued.allowed_domains,
+      oneTimeCredential: true,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Sidecar policy issuance failed.";
+    res.status(503).json({ error: message });
+  }
+});
+
+app.post("/api/agents/tasks/:id/egress/revoke", requireAuth, async (req, res) => {
+  const taskId = String(req.params.id || "");
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(taskId)) {
+    res.status(400).json({ error: "Invalid task ID." });
+    return;
+  }
+  try {
+    const result = await callAgentSidecar("/tasks/revoke", { task_id: taskId });
+    res.json({ taskId, revoked: Boolean(result.revoked) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Sidecar policy revocation failed.";
+    res.status(503).json({ error: message });
+  }
+});
+
+app.post("/api/agents/tasks/egress/revoke-all", requireAuth, async (_req, res) => {
+  try {
+    const result = await callAgentSidecar("/tasks/revoke-all", {});
+    res.json({ revokedCount: Number(result.revokedCount || 0) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Sidecar emergency revocation failed.";
+    res.status(503).json({ error: message });
+  }
 });
 
 // --- ADVANCED AGENT RUNTIME: DIAGNOSTICS & VALIDATION ONLY ---
