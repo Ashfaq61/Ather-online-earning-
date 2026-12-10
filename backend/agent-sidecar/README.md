@@ -1,10 +1,12 @@
 # AETHER Browser Agent Sidecar
 
-This package contains two separately run services:
+This package contains the coordinator sidecar, task-scoped egress proxy, and isolated Chromium worker adapter:
 - `health_server.py`: authenticated readiness and task-policy control API on port 8090.
 - `egress_proxy.py`: task-scoped HTTP CONNECT proxy on port 8888.
+- `chromium_proxy.py`: launches headless Chromium with a private loopback-only CDP port, pins all browser traffic to the egress proxy, and attaches Browser Use 1.0.11 through `Browser(cdp_url=...)`.
+- `Dockerfile.worker`: non-root Browser Use + Chromium worker image.
 
-Browser task execution remains disabled. These services issue and enforce short-lived network credentials; they do not run Browser Use tasks.
+The CDP/proxy adapter is implemented, but general task execution remains disabled until a production per-task network orchestrator and host-firewall gate are deployed and verified.
 
 ## Task credential lifecycle
 
@@ -24,7 +26,20 @@ Authenticated Node API routes:
 - `POST /api/agents/tasks/:id/egress/revoke`: revokes one task.
 - `POST /api/agents/tasks/egress/revoke-all`: revokes every task token.
 
-Each credential is generated randomly, returned once, and stored only as a SHA-256 digest. The proxy reloads the policy store on each CONNECT request, verifies the task credential, checks the task-specific exact hostname/subdomain allow-list, validates DNS answers, and connects to a pinned public sockaddr. Policies allow 1–50 domains and expire after 30–3,600 seconds. IP literals and wildcard domains are rejected. The emergency-stop API attempts revoke-all and reports whether revocation succeeded.
+Each credential is generated randomly, returned once, and stored only as a SHA-256 digest. The proxy reloads the policy store on each CONNECT request, checks the task-specific exact hostname/subdomain allow-list, validates DNS answers, and connects to a pinned public sockaddr. It supports either token authentication or peer-bound mode. In peer-bound mode, a task-specific proxy is attached to a dedicated private network and accepts connections only from the worker's exact static IP; the worker receives no proxy password or coordinator secret. Policies allow 1–50 domains and expire after 30–3,600 seconds. IP literals and wildcard domains are rejected. The emergency-stop API attempts revoke-all and reports whether revocation succeeded.
+
+## Browser Use CDP proxy adapter
+
+`IsolatedChromium` launches Chromium with:
+- `--proxy-server=http://egress-proxy:8888` and loopback bypass explicitly disabled;
+- QUIC and non-proxied WebRTC UDP disabled;
+- browser DNS resolution restricted to the proxy service name;
+- a random CDP port bound only to 127.0.0.1;
+- a disposable profile and no proxy/coordinator credentials in the Browser Use process.
+
+It then attaches Browser Use 1.0.11 using `Browser(cdp_url=...)`, with the task hostname allow-list and IP-address blocking enabled. Peer-bound proxy mode is preferred for this adapter because Browser Use's Python REPL can read files and environment variables in its worker process; a proxy password must therefore never be placed in that process. Production must use one private proxy/network per task and pin the worker IP at the network layer.
+
+The CI integration test starts this Chromium adapter, attaches Browser Use through CDP, opens `https://example.com` through the proxy, and verifies that `example.org` is denied. It also asserts that no proxy token is present in the browser worker environment.
 
 ## Shared policy store
 
@@ -53,11 +68,11 @@ docker compose -f compose.agent-egress.yml exec -T browser-network-test python /
 docker compose -f compose.agent-egress.yml down --volumes --remove-orphans
 ```
 
-CI verifies direct public-IP TCP and UDP DNS denial, absence of a default route in the browser namespace, approved HTTPS through the proxy, task-domain denial, and invalid task-credential rejection. Unit tests cover issue/revoke/revoke-all and expiry.
+CI verifies direct public-IP TCP and UDP DNS denial, absence of a default route in the browser namespace, peer-IP-bound proxy authorization, approved HTTPS through the proxy, task-domain denial, and a real Chromium + Browser Use CDP navigation through the proxy. Unit tests cover issue/revoke/revoke-all, expiry, peer identity and launcher flags.
 
 ## Security and rollout limits
 
-- The Node coordinator can issue/revoke task credentials, but Browser Use is not yet wired to the proxy or task lifecycle. Browser Use 1.0.11's local Chromium API does not expose a local proxy option; safe integration needs a reviewed CDP/Chromium launcher plus per-task proxy-auth adapter, or transparent network-level enforcement. Do not pass credentials to model-generated code.
+- Browser Use 1.0.11 is now attached through the reviewed CDP/Chromium launcher. Actual Agent task execution is still disabled until the production coordinator provisions a separate proxy and private network for each task, pins the worker peer IP, enforces host-level default-deny egress, and tears down the worker on cancellation.
 - `GET /ready` performs a bounded three-second check against the private Ollama `/api/tags` endpoint and confirms the configured model is present. This still does not enable execution.
 - CI Docker isolation does not prove host firewall rules or every bypass path on the target deployment. Host-level default-deny egress, DNS/DoH/UDP bypass testing, redirect revalidation, cancellation/worker teardown, and audit correlation still need real-environment verification.
 - Do not publish ports 8090 or 8888 publicly. Basic proxy authentication is not encrypted; use it only on a private isolated network.
