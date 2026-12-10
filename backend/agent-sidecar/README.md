@@ -98,3 +98,15 @@ CI and mock adapters do not prove production gates. Do not mark the gates true w
 ## Tamper-evident audit journal
 
 The trusted coordinator can construct `SQLiteAuditWriter("/var/lib/aether/audit.sqlite3")` from `audit_store.py` and inject it as `DockerTaskAdapters(audit_writer=writer)`. The coordinator must mount `/var/lib/aether` as a persistent private volume with restricted ownership and backups. The writer uses SQLite WAL with FULL synchronous mode, immutable-row triggers, a sequential SHA-256 hash chain, bounded metadata fields, and a startup integrity scan. It deliberately rejects prompts, URLs, page contents, and arbitrary fields. Call `writer.verify()` during deployment health checks and before recovery; store backups separately because local hash chaining does not prevent a privileged host administrator from replacing the entire database and chain. A container-local ephemeral filesystem does not satisfy the production durable-audit gate.
+
+
+## Optional Browserless remote-browser connector (not execution-enabled)
+
+browserless_provider.py adds a bounded Browser Use 1.0.11 CDP connector for the Browserless hosted browser:
+- Set BROWSERLESS_TOKEN only in the Railway API service's secret variables. Never print or return it.
+- Optional BROWSERLESS_REGION is restricted to ams, lon, or sfo; default is ams.
+- Browserless Free sessions are capped here at 100 seconds (below the documented two-minute plan maximum).
+- The connector accepts only 1–10 explicit public hostnames and configures Browser Use's domain allow-list and IP-address blocking.
+- Session teardown runs through the async context manager / close().
+
+**This is a connector primitive, not a production task runner.** Browserless runs outside AETHER's Docker task network, so the existing peer-bound proxy, default-deny host firewall, metadata blocking, and DNS pinning do not apply to it. Do not use it for logins, passwords, OTPs, payments, payouts, account settings, or any sensitive workflow. Do not set executionAvailable=true or bypass ProductionGates based on this connector. A live authenticated connection test and independent redirect/egress controls are still required before even public read-only task execution is enabled.
