@@ -48,6 +48,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Sidecar readiness unit tests
+      - name: Sidecar and egress proxy unit tests
         working-directory: backend/agent-sidecar
         run: python -m unittest -v
+      - name: Build sidecar image (no push)
+        run: docker build --tag aether-agent-sidecar:ci backend/agent-sidecar
