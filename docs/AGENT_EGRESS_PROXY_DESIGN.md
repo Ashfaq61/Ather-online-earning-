@@ -1,6 +1,6 @@
 # AETHER Browser Egress Proxy — Design and Verification Plan
 
-## Status: design only; not enabled
+## Status: task-scoped policy enforcement implemented; browser execution not enabled
 
 This document specifies the network boundary required before Browser Use can be allowed to browse. It is not a deployable firewall configuration and does not claim that the current repository enforces egress isolation. The sidecar remains readiness-only and task execution remains disabled.
 
@@ -45,7 +45,7 @@ A domain allow-list is a task authorization control, not a substitute for destin
 
 ## Proxy policy model
 
-The proxy now reads a task-policy store for every CONNECT request. The sidecar exposes authenticated `POST /tasks/issue` and `POST /tasks/revoke` operations; the raw random credential is returned once, while only its SHA-256 digest is persisted. Each task has its own exact domain allow-list and a 30–3,600 second lifetime. The Node coordinator is not yet wired to these endpoints, and the browser worker must never receive the coordinator bearer token. Each task policy contains:
+The proxy now reads a task-policy store for every CONNECT request. The sidecar exposes authenticated `POST /tasks/issue` and `POST /tasks/revoke` operations; the raw random credential is returned once, while only its SHA-256 digest is persisted. Each task has its own exact domain allow-list and a 30–3,600 second lifetime. The Node API now exposes authenticated issue, revoke, and revoke-all routes that call the private sidecar service using `AETHER_SIDECAR_TOKEN`. The emergency-stop route attempts revoke-all and reports failure rather than claiming successful revocation. The browser worker must never receive the coordinator bearer token. Each task policy contains:
 
 - a random task ID;
 - exact allowed hostnames (and explicitly approved subdomains only);
@@ -98,7 +98,7 @@ Tests must include DNS rebinding/answer changes between requests and connection 
 
 ## Rollout gate
 
-Browser execution remains **disabled**. The CI topology tests are an initial network-boundary check only. Do not enable browser actions until an operator has reviewed the real firewall and proxy configuration, target-environment integration tests pass (including host-gateway and bypass checks), the model endpoint has a bounded private health check, and per-task policy/credential issuance, approval, audit, and stop/revocation controls are implemented. A successful CI build or readiness endpoint alone does not satisfy this gate.
+Browser execution remains **disabled**. The CI topology tests are an initial network-boundary check only. Do not enable browser actions until an operator has reviewed the real firewall and proxy configuration, target-environment integration tests pass (including host-gateway and bypass checks), the model endpoint has a bounded private health check, Browser Use is wired to the isolated worker/proxy, and approval/audit/worker teardown controls are implemented and tested. A successful CI build or readiness endpoint alone does not satisfy this gate.
 
 ## Cost and deployment boundary
 
