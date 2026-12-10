@@ -20,6 +20,12 @@ class HostnamePolicyTests(unittest.TestCase):
             with self.subTest(host=host), self.assertRaises(EgressPolicyError):
                 normalize_hostname(host)
 
+    def test_rejects_local_and_reserved_dns_suffixes(self):
+        for host in ("localhost", "api.localhost", "printer.local", "ollama.internal",
+                     "site.test", "host.invalid", "router.home.arpa", "device.lan"):
+            with self.subTest(host=host), self.assertRaises(EgressPolicyError):
+                normalize_hostname(host)
+
     def test_allowlist_requires_exact_or_dot_boundary_subdomain(self):
         self.assertTrue(hostname_is_allowed("www.example.com", ["example.com"]))
         self.assertTrue(hostname_is_allowed("example.com.", ["example.com"]))
