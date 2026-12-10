@@ -255,7 +255,7 @@ class DockerTaskAdapters:
     def audit(self, event):
         if not callable(self.audit_writer):
             raise DockerAdapterError("durable_audit_writer_not_configured")
-        self.audit_writer(json.dumps(event, sort_keys=True, separators=(",", ":")))
+        self.audit_writer(event)
 
     def _resource(self, task_id):
         with self._lock:
