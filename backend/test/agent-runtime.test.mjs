@@ -33,3 +33,18 @@ test("sensitive browser steps stop for manual user action", () => {
   assert.match(detectManualApprovalBarrier("Enter your one-time code") || "", /OTP/i);
   assert.equal(detectManualApprovalBarrier("Read the public documentation"), null);
 });
+
+test("URL allow-list blocks IP literals, credential URLs, and nonstandard ports", () => {
+  for (const url of [
+    "http://10.0.0.8",
+    "http://172.16.0.1",
+    "http://[::1]",
+    "http://[fd00::1]",
+    "http://[fe80::1]",
+    "https://user:pass@docs.example.com",
+    "http://docs.example.com:8080",
+  ]) {
+    assert.equal(isAgentDomainAllowed(url, ["example.com"]), false, url);
+  }
+  assert.equal(isAgentDomainAllowed("https://docs.example.com:443/guide", ["example.com"]), true);
+});
