@@ -201,6 +201,7 @@ class AetherUnitTests {
         assertEquals(null, resolveAutoSelectedModelId("missing-model", models.take(1)))
     }
 
+    @Test
     fun `primary provider selection survives settings store recreation`() = runTest(testDispatcher) {
         val context = RuntimeEnvironment.getApplication()
         val firstStore = AppSettingsDataStore(context)
