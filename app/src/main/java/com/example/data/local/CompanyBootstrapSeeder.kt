@@ -36,6 +36,20 @@ object CompanyBootstrapSeeder {
             dao.upsertAgents(missingAgents)
         }
 
+        // ACTIVE is a runtime state, not an enabled/available flag. Reconcile stale
+        // bootstrap statuses while preserving agents that still own a RUNNING task.
+        val coreAgentIds = targetAgents.map { it.id }.toSet()
+        val runningAgentIds = dao.getAllTasksOnce()
+            .filter { it.status == "RUNNING" }
+            .map { it.assignedAgentId }
+            .toSet()
+        val staleActiveAgents = dao.getAgentsOnce()
+            .filter { it.id in coreAgentIds && it.status == "ACTIVE" && it.id !in runningAgentIds }
+            .map { it.copy(status = "IDLE") }
+        if (staleActiveAgents.isNotEmpty()) {
+            dao.upsertAgents(staleActiveAgents)
+        }
+
         val existingSlots = dao.getAllApiSlotsOnce().associateBy { it.id }
         val targetSlots = buildDefaultSlots()
         val missingSlots = targetSlots.filter { it.id !in existingSlots }
@@ -133,7 +147,7 @@ object CompanyBootstrapSeeder {
             modelProvider = AiProviderType.GEMINI_DIRECT.name,
             modelId = AiProviderType.GEMINI_DIRECT.defaultModel,
             permissionsCsv = "READ_PUBLIC_WEB,SEARCH_GITHUB_HF,READ_COMPANY_MEMORY,WRITE_COMPANY_MEMORY,ANALYZE_FINANCE",
-            status = "ACTIVE"
+            status = "IDLE"
         ),
         AgentEntity(
             id = "agent_research",
@@ -213,7 +227,7 @@ object CompanyBootstrapSeeder {
             modelProvider = AiProviderType.GEMINI_DIRECT.name,
             modelId = AiProviderType.GEMINI_DIRECT.defaultModel,
             permissionsCsv = "READ_COMPANY_MEMORY,ANDROID_NODE_INSPECT",
-            status = "ACTIVE"
+            status = "IDLE"
         ),
         AgentEntity(
             id = "agent_finance",
