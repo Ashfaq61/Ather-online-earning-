@@ -39,6 +39,19 @@ internal fun resolveModelIdForSlot(
     return slot.modelId
 }
 
+/**
+ * Keep the configured model when the provider confirms it is available.
+ * Otherwise select the first live chat-capable model returned by that provider.
+ */
+internal fun resolveAutoSelectedModelId(
+    currentModelId: String,
+    discoveredModels: List<DiscoveredModel>
+): String? {
+    val chatModels = discoveredModels.filter { it.supportsChat && it.id.isNotBlank() }
+    return chatModels.firstOrNull { it.id == currentModelId }?.id
+        ?: chatModels.firstOrNull()?.id
+}
+
 internal data class ProviderCallOutcome(
     val success: Boolean,
     val content: String = "",
