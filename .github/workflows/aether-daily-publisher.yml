@@ -10,6 +10,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  id-token: write
 concurrency:
   group: aether-daily-trending-publisher
   cancel-in-progress: false
@@ -38,11 +39,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - name: Generate original, source-checked posts
+      - name: Generate original, source-checked posts using AETHER's existing provider key
         env:
-          AETHER_LLM_API_KEY: ${{ secrets.AETHER_LLM_API_KEY }}
-          AETHER_LLM_BASE_URL: ${{ vars.AETHER_LLM_BASE_URL }}
-          AETHER_LLM_MODEL: ${{ vars.AETHER_LLM_MODEL }}
+          AETHER_API_URL: https://aether-api-production-8cc58cfa.up.railway.app
         run: node scripts/aether-daily-publisher.mjs
       - name: Commit and publish both site updates
         run: |
