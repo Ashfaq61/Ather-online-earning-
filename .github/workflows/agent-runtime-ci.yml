@@ -11,7 +11,7 @@ on:
       - "docs/AGENT_EGRESS_PROXY_DESIGN.md"
       - ".github/workflows/agent-runtime-ci.yml"
   push:
-    branches: [feature/advanced-agent-runtime]
+    branches: [feature/advanced-agent-runtime, feature/browserless-remote-browser]
     paths:
       - "backend/**"
       - "compose.agent-egress.yml"
