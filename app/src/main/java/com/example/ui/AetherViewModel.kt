@@ -1952,17 +1952,38 @@ class AetherViewModel constructor(
     }
 
     fun selectSlotModel(slot: ApiSlotEntity, newModelId: String) {
-        if (newModelId.isBlank()) return
+        val normalizedModelId = newModelId.trim()
+        if (normalizedModelId.isBlank()) return
         viewModelScope.launch {
-            dao.upsertApiSlot(slot.copy(modelId = newModelId.trim(), lastTestStatus = "NOT_TESTED"))
-            _transient.update { it.copy(bannerMessage = "${slot.label} switched to $newModelId.") }
+            // Persist the model on its provider row and make that provider primary in
+            // DataStore so the next app launch and AI routing use the same selection.
+            dao.upsertApiSlot(slot.copy(modelId = normalizedModelId, lastTestStatus = "NOT_TESTED"))
+            if (slot.isEnabled) {
+                settingsStore.updateActivePrimarySlot(slot.id)
+                _transient.update {
+                    it.copy(bannerMessage = "${slot.label} / $normalizedModelId saved as the primary AI model.")
+                }
+            } else {
+                _transient.update {
+                    it.copy(bannerMessage = "${slot.label} model saved. Enable this provider before setting it as primary.")
+                }
+            }
         }
     }
 
     fun setActivePrimarySlot(slotId: String) {
         viewModelScope.launch {
-            settingsStore.updateActivePrimarySlot(slotId)
-            _transient.update { it.copy(bannerMessage = "Updated active primary AI provider.") }
+            val slot = apiSlots.value.firstOrNull { it.id == slotId }
+            if (slot == null || !slot.isEnabled) {
+                _transient.update {
+                    it.copy(bannerMessage = "Primary provider not changed: select an existing enabled API slot.")
+                }
+                return@launch
+            }
+            settingsStore.updateActivePrimarySlot(slot.id)
+            _transient.update {
+                it.copy(bannerMessage = "Primary AI provider saved: ${slot.label} / ${slot.modelId}.")
+            }
         }
     }
 
