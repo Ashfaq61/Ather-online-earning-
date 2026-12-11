@@ -230,7 +230,7 @@ abstract class MarketplaceProfileActivity : Activity() {
                                     projectTitle = link.title.take(180),
                                     stage = "DISCOVERED",
                                     proposalDraft = "",
-                                    budgetNote = "Source URL: ${link.url}\\nVisible details: $details"
+                                    budgetNote = "Source URL: ${link.url}\nVisible details: $details"
                                 )
                             }.toList()
                         candidates.forEach { app.database.dao().upsertClientLead(it) }
