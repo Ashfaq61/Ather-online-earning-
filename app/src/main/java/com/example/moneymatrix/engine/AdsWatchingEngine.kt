@@ -27,7 +27,7 @@ class AdsWatchingEngine(
             dailyLimitCount = 30,
             payingStatus = "PAYING",
             supportedWithdrawals = listOf("PayPal", "Crypto", "Visa", "Gift Cards"),
-            notes = "Top-tier verified offerwall. Fast payouts with $0.50 minimum for crypto or $5 for PayPal."
+            notes = "Research listing only; current eligibility, rewards, and payout terms have not been independently verified."
         ),
         EvaluatedAdNetwork(
             name = "Timebucks Rewarded Ads & Slides",
@@ -37,7 +37,7 @@ class AdsWatchingEngine(
             dailyLimitCount = 25,
             payingStatus = "PAYING",
             supportedWithdrawals = listOf("Payeer", "AirTM", "Litecoin"),
-            notes = "Legitimate microtask & ad click site with weekly payments. Supports Pakistan directly via Payeer/AirTM."
+            notes = "Research listing only; current eligibility, rewards, and payout terms have not been independently verified."
         ),
         EvaluatedAdNetwork(
             name = "Cointiply Rewarded Faucet & Ads",
@@ -47,7 +47,7 @@ class AdsWatchingEngine(
             dailyLimitCount = 20,
             payingStatus = "PAYING",
             supportedWithdrawals = listOf("Bitcoin", "Dodgecoin", "Dash"),
-            notes = "Established rewards portal. Reliable crypto payouts with genuine human captcha validation."
+            notes = "Research listing only; current eligibility, rewards, and payout terms have not been independently verified."
         ),
         EvaluatedAdNetwork(
             name = "AdFly Legacy Pay-to-Click",
@@ -67,7 +67,7 @@ class AdsWatchingEngine(
             dailyLimitCount = 15,
             payingStatus = "PAYING",
             supportedWithdrawals = listOf("PayPal", "Crypto", "Gift Cards"),
-            notes = "Verified offerwall aggregator paying out via PayPal and crypto within 48 hours."
+            notes = "Research listing only; current eligibility, rewards, and payout terms have not been independently verified."
         )
     )
 

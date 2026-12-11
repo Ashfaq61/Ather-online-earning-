@@ -26,7 +26,7 @@ class DramaWatchingEngine(
             minWithdrawalPkr = 50.0,
             isVerifiedPaying = true,
             scamRiskScore = 0.05,
-            notes = "Legitimate Pakistani entertainment platform. Daily check-in and promo watch coins redeemable via JazzCash."
+            notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         ),
         EvaluatedDramaPlatform(
             name = "Tapmad Rewards",
@@ -36,7 +36,7 @@ class DramaWatchingEngine(
             minWithdrawalPkr = 100.0,
             isVerifiedPaying = true,
             scamRiskScore = 0.08,
-            notes = "Pakistani sports and drama streaming service with seasonal watch-and-win promo campaigns."
+            notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         ),
         EvaluatedDramaPlatform(
             name = "SnackVideo Creator & Watch Program",
@@ -46,7 +46,7 @@ class DramaWatchingEngine(
             minWithdrawalPkr = 25.0,
             isVerifiedPaying = true,
             scamRiskScore = 0.12,
-            notes = "Short drama series and entertainment videos. Daily coin conversion to PKR with direct JazzCash/Easypaisa payout."
+            notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         ),
         EvaluatedDramaPlatform(
             name = "MyPoints Video / Watch",
@@ -56,7 +56,7 @@ class DramaWatchingEngine(
             minWithdrawalPkr = 2785.0, // $10
             isVerifiedPaying = true,
             scamRiskScore = 0.04,
-            notes = "Long-standing US loyalty portal paying for viewing news, entertainment clips, and trailer playlists."
+            notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         ),
         EvaluatedDramaPlatform(
             name = "Swagbucks Watch",
@@ -66,7 +66,7 @@ class DramaWatchingEngine(
             minWithdrawalPkr = 1392.5, // $5
             isVerifiedPaying = true,
             scamRiskScore = 0.03,
-            notes = "Verified global rewards portal with curated media playlists and verified PayPal/Payoneer redemption."
+            notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         ),
         EvaluatedDramaPlatform(
             name = "ClipClaps Rewards",
@@ -86,7 +86,7 @@ class DramaWatchingEngine(
             minWithdrawalPkr = 100.0,
             isVerifiedPaying = true,
             scamRiskScore = 0.20,
-            notes = "Music and drama video listening platform with low minimum withdrawal ($0.19 to $1.00)."
+            notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         )
     )
 
@@ -108,7 +108,7 @@ class DramaWatchingEngine(
                     rewardCurrency = "PKR",
                     rewardAmount = 15.0,
                     status = "AVAILABLE",
-                    payoutEvidenceNote = "Tamasha reward coins redeemable via JazzCash. Requires genuine human viewing.",
+                    payoutEvidenceNote = "Illustrative opportunity only; no user-specific reward credit or payout receipt is recorded.",
                     countryAvailabilityCsv = "PK",
                     timeSpentMinutes = 0,
                     isVerifiedPaying = true,
@@ -126,7 +126,7 @@ class DramaWatchingEngine(
                     rewardCurrency = "PKR",
                     rewardAmount = 8.5,
                     status = "AVAILABLE",
-                    payoutEvidenceNote = "Coins convert to PKR at midnight; withdrawable to Easypaisa.",
+                    payoutEvidenceNote = "Illustrative opportunity only; no user-specific reward credit or payout receipt is recorded.",
                     countryAvailabilityCsv = "PK,GLOBAL",
                     timeSpentMinutes = 0,
                     isVerifiedPaying = true,
@@ -144,7 +144,7 @@ class DramaWatchingEngine(
                     rewardCurrency = "USD",
                     rewardAmount = 0.40,
                     status = "AVAILABLE",
-                    payoutEvidenceNote = "40 SB credited on completion. Verified PayPal/Payoneer payout proof on file.",
+                    payoutEvidenceNote = "Illustrative opportunity only; no user-specific reward credit or payout receipt is recorded.",
                     countryAvailabilityCsv = "US,UK,CA,AU,GLOBAL",
                     timeSpentMinutes = 0,
                     isVerifiedPaying = true,

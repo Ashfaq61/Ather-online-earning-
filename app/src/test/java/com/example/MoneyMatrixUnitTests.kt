@@ -93,6 +93,7 @@ class MoneyMatrixUnitTests {
         val credited = dramaEngine.confirmRewardCredit(first.id)
         assertNotNull(credited)
         assertEquals("CREDITED", credited!!.status)
+        assertFalse(credited.isVerifiedPaying)
     }
 
     @Test
@@ -115,7 +116,8 @@ class MoneyMatrixUnitTests {
         val completed = adsEngine.recordAdTaskCompletion(task.id)
         assertNotNull(completed)
         assertEquals(1, completed!!.dailyCompletedCount)
-        assertEquals("COMPLETED", completed.status)
+        assertEquals("PENDING_APPROVAL", completed.status)
+        assertEquals("UNVERIFIED", completed.platformPayingStatus)
     }
 
     @Test

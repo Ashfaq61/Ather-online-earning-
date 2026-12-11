@@ -75,6 +75,18 @@ class MoneyMatrixSyncWorker(
         adsEngine.seedInitialAdTasksIfEmpty()
         reviewEngine.seedInitialReviewOpportunitiesIfEmpty()
         discoveryEngine.seedInitialGlobalPlatformsIfEmpty()
+        // Reconcile legacy seeded catalogue rows on existing installs without a Room schema change.
+        // Only app-owned seed IDs are normalized; user-entered records are left untouched.
+        dao.getDramaTasksOnce().filter { it.id in setOf("drama_task_1", "drama_task_2", "drama_task_3") && it.isVerifiedPaying }.forEach {
+            dao.upsertDramaTask(it.copy(isVerifiedPaying = false, updatedAt = now))
+        }
+        dao.getAdTasksOnce().filter { it.id in setOf("ad_task_1", "ad_task_2", "ad_task_3") && it.platformPayingStatus == "PAYING" }.forEach {
+            dao.upsertAdTask(it.copy(platformPayingStatus = "UNVERIFIED", updatedAt = now))
+        }
+        dao.getReviewOpportunitiesOnce().filter { it.id in setOf("rev_opp_1", "rev_opp_2", "rev_opp_3") && it.payoutProofVerified }.forEach {
+            dao.upsertReviewOpportunity(it.copy(payoutProofVerified = false, updatedAt = now))
+        }
+
         accountManager.seedInitialAccountsIfEmpty()
         ceoOrchestrator.seedInitialReportsIfEmpty()
 
