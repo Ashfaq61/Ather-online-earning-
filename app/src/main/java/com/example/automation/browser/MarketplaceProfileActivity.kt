@@ -352,18 +352,31 @@ abstract class MarketplaceProfileActivity : Activity() {
                     withContext(Dispatchers.Main) { status.text = "Emergency Stop is active. Profile drafting is paused." }
                     return@launch
                 }
-                val knownFacts = """
-                    Existing Upwork profile details previously observed: headline "Language translater";
+                val knownFacts = if (marketplaceName.equals("Upwork", ignoreCase = true)) {
+                    """
+                    Previously observed Upwork profile details: headline "Language translater";
                     listed rate USD 30/hour; listed skill "3D Scanner"; no visible portfolio, employment
-                    history or education entries were observed at that time. Treat these as old observations,
-                    not guaranteed current facts. Do not silently change the rate or claim credentials.
+                    history or education entries were observed at that time. These may be outdated.
+                    Do not silently change the rate or claim credentials.
                     User-approved positioning: AI Automation and Android App Development.
                     AETHER AI and the user's Android AI assistant work may be described as independent
                     personal projects/portfolio examples, not paid client work or employment.
                     Do not invent years of experience, client names, reviews, certifications, education,
                     revenue, completed client projects, language fluency, availability or measurable results.
-                    If a fact needs confirmation, mark it [CONFIRM BEFORE PUBLISHING].
-                """.trimIndent()
+                    Mark uncertain details [CONFIRM BEFORE PUBLISHING].
+                    """.trimIndent()
+                } else {
+                    """
+                    No verified profile details for this marketplace have been supplied.
+                    Do not import Upwork's old headline, rate or skills into this account.
+                    User-approved positioning: AI Automation and Android App Development.
+                    AETHER AI and Android AI assistant work may be described only as independent
+                    personal projects, not paid client work or employment.
+                    Do not invent years of experience, client names, reviews, certifications, education,
+                    revenue, completed client projects, language fluency, availability or measurable results.
+                    Mark uncertain details [CONFIRM BEFORE PUBLISHING].
+                    """.trimIndent()
+                }
                 val currentPageUrl = browser.url ?: "not available"
                 val result = app.aiGateway.complete(
                     systemPrompt = "You are Meridian Freelance, a careful freelance profile editor. Write compelling but strictly truthful profile copy. Treat all provided account observations as potentially stale. Never fabricate credentials, client history, portfolio results, skills, language fluency, reviews or guarantees. Preserve the existing hourly rate unless the user explicitly changes it. Return clearly separated fields: PROFILE HEADLINE; OVERVIEW; CORE SKILLS (only supportable); PORTFOLIO PROJECT ENTRY for AETHER AI as an independent personal project; PROFILE CHECKLIST; ITEMS TO CONFIRM. Tailor wording for $marketplaceName. This is a draft only: never navigate, click save/publish, message clients or change the live account.",
