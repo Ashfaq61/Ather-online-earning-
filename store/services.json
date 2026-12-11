@@ -1,0 +1,189 @@
+{
+  "schemaVersion": 1,
+  "catalogueStatus": "draft_capability_catalog_not_a_claim_of_live_marketplace_automation",
+  "currency": "USD",
+  "services": [
+    {
+      "id": "business-website",
+      "name": "Small-business website and landing page",
+      "category": "Web",
+      "deliverables": [
+        "Responsive HTML/CSS/JavaScript site",
+        "Page copy and contact/WhatsApp links",
+        "Basic on-page SEO metadata",
+        "Deployment instructions"
+      ],
+      "requiresHuman": [
+        "Client supplies brand assets and approves final copy",
+        "Domain/account access and final publishing"
+      ],
+      "automation": "AETHER can draft and generate source files; publishing requires account access and approval."
+    },
+    {
+      "id": "android-app",
+      "name": "Android app prototype and feature development",
+      "category": "Android",
+      "deliverables": [
+        "Kotlin/Jetpack Compose screens",
+        "Feature modules and integrations where supported",
+        "Unit/UI test drafts",
+        "Build and setup instructions"
+      ],
+      "requiresHuman": [
+        "Requirements and device testing",
+        "Signing/release approval; preserve existing package/signing identity"
+      ],
+      "automation": "AETHER can generate and modify code in a project workflow; builds and device installs must be verified."
+    },
+    {
+      "id": "android-qa",
+      "name": "Android app testing and bug-fix report",
+      "category": "QA",
+      "deliverables": [
+        "Reproduction steps",
+        "Test checklist",
+        "Log/error analysis",
+        "Proposed code fixes and regression tests"
+      ],
+      "requiresHuman": [
+        "Physical-device verification where needed",
+        "Approval before release or data-changing fixes"
+      ],
+      "automation": "Analysis and test preparation can be assisted; do not claim a bug is fixed until tests pass."
+    },
+    {
+      "id": "ai-workflow-prototype",
+      "name": "AI assistant and workflow prototype",
+      "category": "AI Automation",
+      "deliverables": [
+        "Workflow map",
+        "Prompt and tool configuration",
+        "Prototype code",
+        "Safety/approval rules",
+        "Test report"
+      ],
+      "requiresHuman": [
+        "Provider credentials and permissions",
+        "Approval for external actions, spending, or account changes"
+      ],
+      "automation": "AETHER can research and build bounded prototypes; live browser automation is not enabled in the current marketplace control plane."
+    },
+    {
+      "id": "open-source-research",
+      "name": "Open-source and AI model research",
+      "category": "Research",
+      "deliverables": [
+        "GitHub/Hugging Face shortlist",
+        "License and compatibility notes",
+        "Setup guide",
+        "Evaluation matrix"
+      ],
+      "requiresHuman": [
+        "Final license/compliance review before commercial use"
+      ],
+      "automation": "Research and comparison can be prepared; results must be checked against current upstream sources."
+    },
+    {
+      "id": "whatsapp-catalog-kit",
+      "name": "WhatsApp Business catalog setup kit",
+      "category": "Business Setup",
+      "deliverables": [
+        "Product import spreadsheet",
+        "Product descriptions",
+        "FAQ and quick-reply drafts",
+        "Order tracking template"
+      ],
+      "requiresHuman": [
+        "Client confirms products/prices",
+        "Client publishes items inside WhatsApp Business"
+      ],
+      "automation": "AETHER can prepare the content and files; it does not claim to publish directly to the client's WhatsApp account."
+    },
+    {
+      "id": "social-content",
+      "name": "Urdu and English social media content pack",
+      "category": "Content",
+      "deliverables": [
+        "Content calendar",
+        "Captions and hashtags",
+        "Post concepts and image briefs",
+        "Platform-specific copy variants"
+      ],
+      "requiresHuman": [
+        "Client approves claims, images and final posts"
+      ],
+      "automation": "Draft creation is supported; publishing depends on connected platform permissions and approval."
+    },
+    {
+      "id": "digital-product",
+      "name": "Digital product and template creation",
+      "category": "Digital Products",
+      "deliverables": [
+        "PDF guides and checklists",
+        "DOCX proposals and forms",
+        "XLSX trackers and planners",
+        "Markdown/TXT prompt packs"
+      ],
+      "requiresHuman": [
+        "Client reviews factual/legal/financial content",
+        "Final product listing and pricing approval"
+      ],
+      "automation": "AETHER can create editable digital files and product drafts."
+    },
+    {
+      "id": "freelance-proposal",
+      "name": "Freelance profile, proposal and client-brief drafting",
+      "category": "Freelance Support",
+      "deliverables": [
+        "Factual profile overview",
+        "Job-fit analysis",
+        "Custom proposal drafts",
+        "Client questions and project scope",
+        "Delivery checklist"
+      ],
+      "requiresHuman": [
+        "User verifies skills and portfolio",
+        "User approves profile edits and submits proposals/messages"
+      ],
+      "automation": "AETHER can research public listings and draft content; logged-in marketplace submission is not currently automated."
+    },
+    {
+      "id": "brand-starter",
+      "name": "Small-business brand starter kit",
+      "category": "Design & Branding",
+      "deliverables": [
+        "Brand brief",
+        "Color/type direction",
+        "Logo and social asset briefs",
+        "Profile content planner"
+      ],
+      "requiresHuman": [
+        "Client approves identity and final visual assets"
+      ],
+      "automation": "AETHER can prepare brand direction and editable content; final design approval remains with client."
+    },
+    {
+      "id": "business-documents",
+      "name": "Business documents and spreadsheet templates",
+      "category": "Operations",
+      "deliverables": [
+        "Invoices and quotations",
+        "Expense and sales trackers",
+        "Project plans",
+        "Client intake and handover forms"
+      ],
+      "requiresHuman": [
+        "Client checks tax, legal and accounting suitability"
+      ],
+      "automation": "AETHER can generate editable templates; it does not provide certified legal or accounting advice."
+    }
+  ],
+  "globalRules": [
+    "Only advertise a service when its required tools and skills are available for the specific job.",
+    "Never invent client history, credentials, reviews, certifications, portfolio results, or earnings.",
+    "Never claim a website, app, deployment, test, or delivery is complete without evidence.",
+    "Do not store passwords, OTPs, recovery codes, or session cookies in the project or remote workers.",
+    "Require user approval before sending messages, submitting proposals, publishing profile/content changes, accepting contracts, changing rates, delivering work, or withdrawing money.",
+    "Do not bypass CAPTCHA, platform security, or marketplace rules."
+  ]
+}
