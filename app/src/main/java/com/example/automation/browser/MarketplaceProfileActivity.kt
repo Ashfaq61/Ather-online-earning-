@@ -134,11 +134,26 @@ abstract class MarketplaceProfileActivity : Activity() {
         }
         root.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        restoreLastSavedLead()
         val restored = savedInstanceState?.getBundle("marketplace_webview_state")?.let { state ->
             browser.restoreState(state) != null
         } ?: false
         val savedUrl = profilePreferences.getString("last_url", null)
         if (!restored) navigate(savedUrl?.takeIf(::isMarketplaceAddress) ?: "https://$marketplaceRoot/")
+    }
+
+    private fun restoreLastSavedLead() {
+        val leadId = profilePreferences.getString("last_saved_lead_id", null) ?: return
+        val app = application as? AetherApplication ?: return
+        app.applicationScope.launch {
+            val saved = runCatching { app.database.dao().getClientLeadByIdOnce(leadId) }.getOrNull()
+            if (saved != null) {
+                lastSavedLead = saved
+                withContext(Dispatchers.Main) {
+                    status.text = "Restored saved lead: ${saved.projectTitle}. You can continue its proposal draft."
+                }
+            }
+        }
     }
 
     private fun saveInspectedJobLead() {
@@ -165,6 +180,7 @@ abstract class MarketplaceProfileActivity : Activity() {
                 )
                 app.database.dao().upsertClientLead(lead)
                 lastSavedLead = lead
+                profilePreferences.edit().putString("last_saved_lead_id", lead.id).apply()
             }.onSuccess { withContext(Dispatchers.Main) { status.text = "Saved to AETHER Leads: " + title + ". Proposal is blank; no client was contacted." } }
              .onFailure { error -> withContext(Dispatchers.Main) { status.text = "Could not save lead: " + (error.message ?: "database error") } }
         }
