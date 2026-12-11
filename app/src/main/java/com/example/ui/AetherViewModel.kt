@@ -1906,6 +1906,12 @@ class AetherViewModel constructor(
                 secretAlias = alias
             )
             dao.upsertApiSlot(slot)
+            // Make the first valid enabled provider primary immediately. Preserve an explicitly
+            // selected different primary; do not select a slot whose required key is missing.
+            val activePrimaryId = settings.value.activePrimarySlotId
+            if (slot.isEnabled && keyReady && (activePrimaryId.isBlank() || activePrimaryId == slot.id)) {
+                settingsStore.updateActivePrimarySlot(slot.id)
+            }
             _transient.update { it.copy(bannerMessage = "Saved API slot '${slot.label}' cleanly.") }
         }
     }
