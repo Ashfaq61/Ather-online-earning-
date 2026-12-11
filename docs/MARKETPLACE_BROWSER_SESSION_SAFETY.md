@@ -18,10 +18,15 @@ This change adds a fail-closed navigation/action policy for Upwork, Fiverr and F
 - Fiverr and Freelancer now open in separate Android processes with separate WebView data-directory
   suffixes on Android 9+. Their WebView cookies are flushed locally on pause/destroy and are never
   copied into Room or sent to the backend.
-- Upwork remains in the existing main browser process so the current user login is not discarded
-  by moving it to a fresh profile. It is not yet isolated from other general-browser tabs.
+- Upwork now has a dedicated marketplace activity in the existing main WebView process. This
+  intentionally reuses the main WebView cookie store to avoid silently discarding the current
+  user-reported Upwork login; it is not isolated from other general-browser tabs.
+- Each marketplace browser exposes a read-only page inspection action that displays visible DOM text
+  and detected login/CAPTCHA barriers. This is inspection only; it does not queue or execute freelance work.
 - The new Fiverr/Freelancer profile login and restart persistence still require on-device testing.
   No credentials are auto-filled; the account owner signs in manually.
+- The AccessibilityService now blocks high-impact action labels (submit/send/accept/hire/bid/withdraw)
+  and refuses autofill into password, phone, OTP and verification-code fields.
 - A dedicated human-approval UI and connection from browser actions to the freelance task queue
   are not implemented yet.
 
@@ -29,6 +34,6 @@ This change adds a fail-closed navigation/action policy for Upwork, Fiverr and F
 
 1. Device-test Fiverr/Freelancer profile separation, restart persistence, logout and session expiry.
 2. Add an explicit approval UI and connect browser tasks to the freelance task queue.
-3. Isolate Upwork without losing the existing login, if a safe session migration path becomes available.
+3. If needed, design an opt-in Upwork profile migration that preserves the existing session only through a user-approved platform sign-in; never copy cookies between profiles.
 4. Verify host firewall, renderer sandbox, metadata blocking and task isolation before enabling
    remote browser workers.
