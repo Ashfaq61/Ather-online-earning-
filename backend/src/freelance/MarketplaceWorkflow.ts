@@ -13,27 +13,29 @@ export type FreelanceAction =
   | "EDIT_PROFILE"
   | "WITHDRAW_FUNDS";
 
+const USER_REPORTED_SESSION = {
+  loginState: "USER_REPORTED_LOGGED_IN_NOT_VERIFIED",
+  sessionLocation: "AETHER_DEVICE_BROWSER_USER_REPORTED",
+};
+
 export const MARKETPLACES = [
   {
     id: "upwork" as const,
     name: "Upwork",
     profileUrl: "https://www.upwork.com/freelancers/~018d4bfb427b19cdc",
-    loginState: "USER_REPORTED_SAVED_NOT_VERIFIED",
-    sessionLocation: "DEVICE_BROWSER_ONLY",
+    ...USER_REPORTED_SESSION,
   },
   {
     id: "fiverr" as const,
     name: "Fiverr",
     profileUrl: "https://www.fiverr.com/ishfaq35000",
-    loginState: "LOGIN_REQUIRED",
-    sessionLocation: "NOT_CONNECTED",
+    ...USER_REPORTED_SESSION,
   },
   {
     id: "freelancer" as const,
     name: "Freelancer.com",
     profileUrl: "https://www.freelancer.com/u/Ishfaq35000?sb=t",
-    loginState: "LOGIN_REQUIRED",
-    sessionLocation: "NOT_CONNECTED",
+    ...USER_REPORTED_SESSION,
   },
 ];
 
@@ -43,6 +45,7 @@ const HUMAN_APPROVAL_ACTIONS = new Set<FreelanceAction>([
   "ACCEPT_CONTRACT",
   "ACCEPT_MILESTONE",
   "DELIVER_FILES",
+  "EDIT_PROFILE",
   "WITHDRAW_FUNDS",
 ]);
 
@@ -80,7 +83,7 @@ export function checkFreelanceAction(input: {
   return {
     allowed: !approvalRequired,
     reason: approvalRequired
-      ? "Human approval is required before this external commitment or delivery."
+      ? "Human approval is required before this public profile change, external commitment or delivery."
       : "Permitted for the configured marketplace session, subject to platform terms and truthful profile data.",
     approvalRequired,
     execution: approvalRequired ? "WAITING_FOR_HUMAN_APPROVAL" as const : "ELIGIBLE" as const,
@@ -96,10 +99,12 @@ export function marketplaceStatus(browserRuntimeEnabled: boolean) {
       "Read public job listings and client messages",
       "Score job fit and prepare shortlists",
       "Draft truthful proposals and routine replies",
+      "Audit profile completeness and prepare proposed profile edits",
       "Prepare project workspaces, tests and delivery checklists",
       "Track project status and verified earnings separately",
     ],
     approvalRequiredFor: [
+      "Publishing profile edits or portfolio changes",
       "Submitting proposals or committing to a price/rate",
       "Accepting contracts or milestones",
       "External file delivery",
