@@ -21,8 +21,12 @@ This change adds a fail-closed navigation/action policy for Upwork, Fiverr and F
 - Upwork now has a dedicated marketplace activity in the existing main WebView process. This
   intentionally reuses the main WebView cookie store to avoid silently discarding the current
   user-reported Upwork login; it is not isolated from other general-browser tabs.
+- Each marketplace browser exposes a read-only page inspection action that displays visible DOM text
+  and detected login/CAPTCHA barriers. This is inspection only; it does not queue or execute freelance work.
 - The new Fiverr/Freelancer profile login and restart persistence still require on-device testing.
   No credentials are auto-filled; the account owner signs in manually.
+- The AccessibilityService now blocks high-impact action labels (submit/send/accept/hire/bid/withdraw)
+  and refuses autofill into password, phone, OTP and verification-code fields.
 - A dedicated human-approval UI and connection from browser actions to the freelance task queue
   are not implemented yet.
 
