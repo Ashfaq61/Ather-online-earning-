@@ -365,7 +365,7 @@ class MavenArtifactFetcherTests {
                 val path = exchange.requestURI.path
                 val currentMode = mode.get()
                 if (currentMode == 3) {
-                    runCatching { Thread.sleep(450) }
+                    runCatching { Thread.sleep(1_500) }
                 }
                 if (currentMode == 1) {
                     exchange.sendResponseHeaders(404, -1)
@@ -422,7 +422,7 @@ class MavenArtifactFetcherTests {
 
             val localHttp = OkHttpClient.Builder()
                 .connectTimeout(500, TimeUnit.MILLISECONDS)
-                .readTimeout(150, TimeUnit.MILLISECONDS)
+                .readTimeout(1_000, TimeUnit.MILLISECONDS)
                 .build()
             val baseUrl = "http://127.0.0.1:${server.address.port}"
             val client = GitHubAutonomousClient(
