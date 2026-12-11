@@ -2,6 +2,10 @@ package com.example.automation.browser
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
 import android.view.ViewGroup
@@ -114,6 +118,11 @@ abstract class MarketplaceProfileActivity : Activity() {
             setOnClickListener { draftProposalForSavedLead() }
         }
         controls.addView(draftProposal, LinearLayout.LayoutParams(-1, -2))
+        val profileAssistant = Button(this).apply {
+            text = "Review / draft my freelance profile (free AI)"
+            setOnClickListener { draftProfileRefresh() }
+        }
+        controls.addView(profileAssistant, LinearLayout.LayoutParams(-1, -2))
 
         status = TextView(this).apply {
             text = "Sign in manually. Passwords and OTPs are not read or stored by AETHER."
@@ -321,6 +330,118 @@ abstract class MarketplaceProfileActivity : Activity() {
                 withContext(Dispatchers.Main) { status.text = "Drafting error: " + (error.message ?: "unknown error") }
             }
         }
+    }
+
+    /**
+     * Creates a truthful, editable profile refresh draft. It never edits the marketplace page
+     * or publishes changes; the account owner reviews and pastes approved text manually.
+     */
+    private fun draftProfileRefresh() {
+        val app = application as? AetherApplication
+        if (app == null) { status.text = "AETHER AI is unavailable. No profile was changed."; return }
+        val cached = profilePreferences.getString("profile_refresh_draft", null)
+        if (!cached.isNullOrBlank()) {
+            showProfileDraft(cached)
+            return
+        }
+        status.text = "Preparing a truthful $marketplaceName profile draft with free AI…"
+        // WebView must only be queried on the Android main thread. Capture its URL
+        // before entering the application/background coroutine.
+        val currentPageUrl = if (::browser.isInitialized) browser.url ?: "not available" else "not available"
+        app.applicationScope.launch {
+            try {
+                val settings = app.settingsStore.settingsFlow.first()
+                if (settings.emergencyStopActive) {
+                    withContext(Dispatchers.Main) { status.text = "Emergency Stop is active. Profile drafting is paused." }
+                    return@launch
+                }
+                val knownFacts = if (marketplaceName.equals("Upwork", ignoreCase = true)) {
+                    """
+                    Previously observed Upwork profile details: headline "Language translater";
+                    listed rate USD 30/hour; listed skill "3D Scanner"; no visible portfolio, employment
+                    history or education entries were observed at that time. These may be outdated.
+                    Do not silently change the rate or claim credentials.
+                    User-approved positioning: AI Automation and Android App Development.
+                    AETHER AI and the user's Android AI assistant work may be described as independent
+                    personal projects/portfolio examples, not paid client work or employment.
+                    Do not invent years of experience, client names, reviews, certifications, education,
+                    revenue, completed client projects, language fluency, availability or measurable results.
+                    Mark uncertain details [CONFIRM BEFORE PUBLISHING].
+                    """.trimIndent()
+                } else {
+                    """
+                    No verified profile details for this marketplace have been supplied.
+                    Do not import Upwork's old headline, rate or skills into this account.
+                    User-approved positioning: AI Automation and Android App Development.
+                    AETHER AI and Android AI assistant work may be described only as independent
+                    personal projects, not paid client work or employment.
+                    Do not invent years of experience, client names, reviews, certifications, education,
+                    revenue, completed client projects, language fluency, availability or measurable results.
+                    Mark uncertain details [CONFIRM BEFORE PUBLISHING].
+                    """.trimIndent()
+                }
+                val result = app.aiGateway.complete(
+                    systemPrompt = "You are Meridian Freelance, a careful freelance profile editor. Write compelling but strictly truthful profile copy. Treat all provided account observations as potentially stale. Never fabricate credentials, client history, portfolio results, skills, language fluency, reviews or guarantees. Preserve the existing hourly rate unless the user explicitly changes it. Return clearly separated fields: PROFILE HEADLINE; OVERVIEW; CORE SKILLS (only supportable); PORTFOLIO PROJECT ENTRY for AETHER AI as an independent personal project; PROFILE CHECKLIST; ITEMS TO CONFIRM. Tailor wording for $marketplaceName. This is a draft only: never navigate, click save/publish, message clients or change the live account.",
+                    preferredProvider = null,
+                    preferredModel = null,
+                    userPrompt = "Prepare a refreshed $marketplaceName profile using these known facts and restrictions:\n$knownFacts\nThe current page URL is $currentPageUrl. Do not infer anything from the URL. Optimize the copy for AI Automation and Android App Development while clearly separating personal projects from paid client work. Keep any uncertain claims visibly marked for confirmation. Output plain text suitable for review and manual copy/paste.",
+                    allowFailover = true,
+                    prioritizeFree = true,
+                    complexity = TaskComplexity.STANDARD_REASONING,
+                    agentName = "Meridian Freelance Profile Assistant",
+                    monthlySpendLimitUsd = 0.0,
+                    emergencyStopActive = settings.emergencyStopActive,
+                    otlpEndpoint = settings.telemetryOtlpUrl
+                )
+                when (result) {
+                    is AiCompletionResult.LiveSuccess -> {
+                        profilePreferences.edit()
+                            .putString("profile_refresh_draft", result.content)
+                            .putLong("profile_refresh_draft_at", System.currentTimeMillis())
+                            .apply()
+                        withContext(Dispatchers.Main) {
+                            status.text = "Profile draft saved on this device. Live profile unchanged. Model: " + result.modelId
+                            showProfileDraft(result.content)
+                        }
+                    }
+                    is AiCompletionResult.Failure -> withContext(Dispatchers.Main) {
+                        status.text = "Profile draft not created: " + result.errorMessage
+                    }
+                }
+            } catch (error: Exception) {
+                val errorMessage = error.message ?: "unknown error"
+                withContext(Dispatchers.Main) {
+                    status.text = "Profile drafting error: " + errorMessage
+                }
+            }
+        }
+    }
+
+    private fun showProfileDraft(content: String) {
+        val editor = EditText(this).apply {
+            setText(content)
+            minLines = 12
+            maxLines = 24
+            setPadding(20, 12, 20, 12)
+            setTextIsSelectable(true)
+        }
+        val scroll = android.widget.ScrollView(this).apply {
+            addView(editor, ViewGroup.LayoutParams(-1, -2))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("$marketplaceName profile draft — review only")
+            .setView(scroll)
+            .setPositiveButton("Copy draft") { _, _ ->
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("$marketplaceName profile draft", editor.text.toString()))
+                status.text = "Draft copied. Review every [CONFIRM] item, then paste manually. Nothing was published."
+            }
+            .setNeutralButton("Save edits") { _, _ ->
+                profilePreferences.edit().putString("profile_refresh_draft", editor.text.toString()).apply()
+                status.text = "Your edited draft is saved locally. Live profile remains unchanged."
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private val profilePreferences by lazy {
