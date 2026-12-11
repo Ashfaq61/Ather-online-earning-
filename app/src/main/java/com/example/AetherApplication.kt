@@ -142,6 +142,7 @@ class AetherApplication : Application() {
                 com.example.moneymatrix.worker.MoneyMatrixSyncWorker.schedule(this@AetherApplication)
                 com.example.automation.android.AetherSyncWorker.schedule(this@AetherApplication)
                 com.example.research.DailyResearchWorker.schedule(this@AetherApplication)
+                com.example.automation.android.FlowAiGuidesTrafficAuditWorker.schedule(this@AetherApplication)
                 com.example.upgrade.ReleaseUpdateWorker.schedule(this@AetherApplication)
                 com.example.engineering.SoftwareRepairWorker.schedule(this@AetherApplication)
                 val cur = settingsStore.settingsFlow.first()

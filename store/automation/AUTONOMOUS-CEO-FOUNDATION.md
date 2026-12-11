@@ -150,3 +150,35 @@ AETHER must support a dedicated freelance-business workflow for Upwork and Fiver
 5. Prepare a Fiverr gig draft with original assets and an owner review step.
 6. Verify that platform restrictions, CAPTCHA/MFA, unclear commitments, and account challenges pause automation safely.
 7. Track a test opportunity/order through its visible states and report only verifiable activity and earnings.
+
+
+## FlowAI Guides — CEO traffic diagnosis and organic acquisition
+
+Target site: `https://flowai-guides-site.pages.dev/` (the owner's second website).
+
+### Daily diagnostic loop
+- Treat traffic as unknown until a first-party analytics source is connected and its reporting window is stated. The prior owner-shared Cloudflare screenshot showed 0 visits and 0 page views over the last 24 hours; that is a historical observation, not a current live measurement.
+- Check site availability over HTTPS, redirects, canonical URL, mobile rendering, page load failures, broken internal links, and whether important pages return successful responses.
+- Verify Cloudflare Web Analytics is enabled for the correct Pages project and that the beacon/snippet is present on all intended pages. Confirm the correct project/domain and allow for reporting delay; do not infer zero traffic from a missing or uninstalled tracker.
+- Inspect `robots.txt`, sitemap availability and validity, canonical tags, robots meta directives, accidental `noindex`, internal linking, duplicate/thin pages, and whether the sitemap is submitted in the owner's Google Search Console property.
+- If Search Console is connected, separate indexing coverage, impressions, clicks, CTR, and average position by query/page/country. Distinguish "not indexed", "indexed but no impressions", "impressions but no clicks", and "visits not being measured". Never claim a Google ranking or index status without evidence from Search Console or a verifiable public check.
+- Record each check with timestamp, source, exact URL/property, result, and evidence. Mark unavailable data as UNKNOWN, not zero.
+
+### Organic traffic actions
+- Build a site-specific content map around FlowAI Guides' actual subject matter and visitor intent; publish genuinely useful, original guides with clear titles, descriptions, internal links, examples, and relevant calls to action.
+- Create concise, non-spam excerpts linking to the most relevant guide and share only in communities/platforms where promotion is permitted. Respect platform rules and posting limits; no bulk unsolicited DMs, comment spam, fake engagement, bots, traffic exchanges, autosurf, incentivized visits, or ad-click requests.
+- Prioritize free SEO and organic distribution. Do not buy ads, paid tools, subscriptions, backlinks, or traffic without the owner's separate approval.
+- Track real sessions, engaged visits, referrers, Search Console impressions/clicks, and conversions separately. Report before/after windows and do not promise a traffic volume or earnings outcome.
+
+### CEO reporting and autonomy
+- Add a dedicated "FlowAI Guides Traffic Audit" workstream to the CEO task queue with a daily health/indexing/analytics review and a weekly organic growth review.
+- The CEO may fix safe, reversible site-owned issues (broken internal links, missing sitemap references, metadata, content navigation) through reviewed changes and tests. Require checks before deployment; do not modify DNS, domain ownership, security settings, analytics account access, or paid services without owner approval.
+- Routine original organic content and permitted non-paid promotion may follow the owner's existing authorization and platform-specific safeguards. Never publish unsupported claims or duplicate low-value pages.
+- Dashboard must show per-site analytics connection state, last checked time, measured traffic window, diagnostic findings, actions taken, and unresolved owner steps. If no analytics integration/property access exists, show "Analytics not connected / data unavailable" rather than fabricated live metrics.
+
+### Acceptance criteria
+- A test report identifies whether the site is reachable and whether analytics is actually measuring a test visit.
+- A separate indexability report checks robots/sitemap/canonical/noindex and records which facts are verified versus unavailable.
+- The CEO produces prioritized, evidence-linked causes and safe fixes, not a generic "SEO needed" message.
+- A weekly report distinguishes measured traffic changes from estimates and records each organic distribution action.
+- No traffic generation is considered successful unless real, non-incentivized visits are measured by a valid analytics source.
