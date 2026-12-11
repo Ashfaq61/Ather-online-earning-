@@ -558,7 +558,8 @@ fun AetherRootApp(
                             financeEntries = financeEntries,
                             traceSpans = traceSpans,
                             benchmarks = benchmarks,
-                            onRunBenchmark = viewModel::runBenchmarkForAgent
+                            onRunBenchmark = viewModel::runBenchmarkForAgent,
+                            earningRecords = earningRecords
                         )
                         AetherDestination.SECURITY_CENTER -> SecurityCenterScreen(
                             approvals = approvals,
