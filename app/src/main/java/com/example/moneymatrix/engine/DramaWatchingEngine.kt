@@ -24,7 +24,7 @@ class DramaWatchingEngine(
             officialUrl = "https://tamashaweb.com",
             supportedRewards = listOf("Coins", "JazzCash", "Mobile Balance"),
             minWithdrawalPkr = 50.0,
-            isVerifiedPaying = true,
+            isVerifiedPaying = false,
             scamRiskScore = 0.05,
             notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         ),
@@ -34,7 +34,7 @@ class DramaWatchingEngine(
             officialUrl = "https://www.tapmad.com",
             supportedRewards = listOf("Subscription Discounts", "Easypaisa", "Vouchers"),
             minWithdrawalPkr = 100.0,
-            isVerifiedPaying = true,
+            isVerifiedPaying = false,
             scamRiskScore = 0.08,
             notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         ),
@@ -44,7 +44,7 @@ class DramaWatchingEngine(
             officialUrl = "https://www.snackvideo.com",
             supportedRewards = listOf("Coins", "JazzCash", "Easypaisa"),
             minWithdrawalPkr = 25.0,
-            isVerifiedPaying = true,
+            isVerifiedPaying = false,
             scamRiskScore = 0.12,
             notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         ),
@@ -54,7 +54,7 @@ class DramaWatchingEngine(
             officialUrl = "https://www.mypoints.com",
             supportedRewards = listOf("Points", "PayPal", "Amazon Gift Cards"),
             minWithdrawalPkr = 2785.0, // $10
-            isVerifiedPaying = true,
+            isVerifiedPaying = false,
             scamRiskScore = 0.04,
             notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         ),
@@ -64,7 +64,7 @@ class DramaWatchingEngine(
             officialUrl = "https://www.swagbucks.com",
             supportedRewards = listOf("SB Points", "PayPal", "Payoneer", "Gift Cards"),
             minWithdrawalPkr = 1392.5, // $5
-            isVerifiedPaying = true,
+            isVerifiedPaying = false,
             scamRiskScore = 0.03,
             notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         ),
@@ -84,7 +84,7 @@ class DramaWatchingEngine(
             officialUrl = "https://givvyvideos.com",
             supportedRewards = listOf("Coins", "Payeer", "Coinbase", "Easypaisa (via P2P)"),
             minWithdrawalPkr = 100.0,
-            isVerifiedPaying = true,
+            isVerifiedPaying = false,
             scamRiskScore = 0.20,
             notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         )
@@ -111,7 +111,7 @@ class DramaWatchingEngine(
                     payoutEvidenceNote = "Illustrative opportunity only; no user-specific reward credit or payout receipt is recorded.",
                     countryAvailabilityCsv = "PK",
                     timeSpentMinutes = 0,
-                    isVerifiedPaying = true,
+                    isVerifiedPaying = false,
                     scamRiskScore = 0.05
                 ),
                 MoneyMatrixDramaTaskEntity(
@@ -129,7 +129,7 @@ class DramaWatchingEngine(
                     payoutEvidenceNote = "Illustrative opportunity only; no user-specific reward credit or payout receipt is recorded.",
                     countryAvailabilityCsv = "PK,GLOBAL",
                     timeSpentMinutes = 0,
-                    isVerifiedPaying = true,
+                    isVerifiedPaying = false,
                     scamRiskScore = 0.12
                 ),
                 MoneyMatrixDramaTaskEntity(
@@ -147,7 +147,7 @@ class DramaWatchingEngine(
                     payoutEvidenceNote = "Illustrative opportunity only; no user-specific reward credit or payout receipt is recorded.",
                     countryAvailabilityCsv = "US,UK,CA,AU,GLOBAL",
                     timeSpentMinutes = 0,
-                    isVerifiedPaying = true,
+                    isVerifiedPaying = false,
                     scamRiskScore = 0.03
                 )
             )

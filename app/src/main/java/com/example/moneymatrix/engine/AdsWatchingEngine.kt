@@ -25,7 +25,7 @@ class AdsWatchingEngine(
             adFormat = "REWARDED_VIDEO",
             avgEarningsPerMinuteUsd = 0.035,
             dailyLimitCount = 30,
-            payingStatus = "PAYING",
+            payingStatus = "UNVERIFIED",
             supportedWithdrawals = listOf("PayPal", "Crypto", "Visa", "Gift Cards"),
             notes = "Research listing only; current eligibility, rewards, and payout terms have not been independently verified."
         ),
@@ -35,7 +35,7 @@ class AdsWatchingEngine(
             adFormat = "PTC",
             avgEarningsPerMinuteUsd = 0.015,
             dailyLimitCount = 25,
-            payingStatus = "PAYING",
+            payingStatus = "UNVERIFIED",
             supportedWithdrawals = listOf("Payeer", "AirTM", "Litecoin"),
             notes = "Research listing only; current eligibility, rewards, and payout terms have not been independently verified."
         ),
@@ -45,7 +45,7 @@ class AdsWatchingEngine(
             adFormat = "REWARDED_VIDEO",
             avgEarningsPerMinuteUsd = 0.020,
             dailyLimitCount = 20,
-            payingStatus = "PAYING",
+            payingStatus = "UNVERIFIED",
             supportedWithdrawals = listOf("Bitcoin", "Dodgecoin", "Dash"),
             notes = "Research listing only; current eligibility, rewards, and payout terms have not been independently verified."
         ),
@@ -65,7 +65,7 @@ class AdsWatchingEngine(
             adFormat = "OFFERWALL",
             avgEarningsPerMinuteUsd = 0.025,
             dailyLimitCount = 15,
-            payingStatus = "PAYING",
+            payingStatus = "UNVERIFIED",
             supportedWithdrawals = listOf("PayPal", "Crypto", "Gift Cards"),
             notes = "Research listing only; current eligibility, rewards, and payout terms have not been independently verified."
         )
@@ -88,7 +88,7 @@ class AdsWatchingEngine(
                     dailyLimitCount = 20,
                     dailyCompletedCount = 0,
                     status = "AVAILABLE",
-                    platformPayingStatus = "PAYING"
+                    platformPayingStatus = "UNVERIFIED"
                 ),
                 MoneyMatrixAdTaskEntity(
                     id = "ad_task_2",
@@ -101,7 +101,7 @@ class AdsWatchingEngine(
                     dailyLimitCount = 25,
                     dailyCompletedCount = 0,
                     status = "AVAILABLE",
-                    platformPayingStatus = "PAYING"
+                    platformPayingStatus = "UNVERIFIED"
                 ),
                 MoneyMatrixAdTaskEntity(
                     id = "ad_task_3",
@@ -114,7 +114,7 @@ class AdsWatchingEngine(
                     dailyLimitCount = 15,
                     dailyCompletedCount = 0,
                     status = "AVAILABLE",
-                    platformPayingStatus = "PAYING"
+                    platformPayingStatus = "UNVERIFIED"
                 )
             )
             dao.upsertAdTasks(initial)
