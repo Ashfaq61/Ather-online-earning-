@@ -1,8 +1,11 @@
 package com.example
 
 import android.app.Application
+import android.app.ActivityManager
+import android.os.Process
 import android.os.Build
 import android.util.Log
+import android.webkit.WebView
 import com.example.ai.UnifiedAiGateway
 import com.example.continuity.BackupRecoveryManager
 import com.example.continuity.ResourceAutonomyMonitor
@@ -130,6 +133,25 @@ class AetherApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Fiverr and Freelancer run in dedicated Android processes with separate WebView
+        // data directories. Do this before any WebView can be initialized in those processes.
+        val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Application.getProcessName()
+        } else {
+            val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+            manager.runningAppProcesses?.firstOrNull { it.pid == Process.myPid() }?.processName.orEmpty()
+        }
+        val profileSuffix = when (processName.substringAfterLast(':')) {
+            "marketplace_fiverr" -> "aether_fiverr"
+            "marketplace_freelancer" -> "aether_freelancer"
+            else -> null
+        }
+        if (profileSuffix != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                WebView.setDataDirectorySuffix(profileSuffix)
+            }
+            return // Never start app-wide workers or open Room in isolated browser processes.
+        }
         // Robolectric unit tests instantiate a fresh Application per test method and inject
         // isolated TestScope/InMemoryAetherDao instances; launching real Dispatchers.IO
         // Room/DataStore tasks across test teardown leaks async exceptions before runTest.
