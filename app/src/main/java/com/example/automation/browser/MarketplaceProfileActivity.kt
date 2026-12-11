@@ -160,7 +160,7 @@ abstract class MarketplaceProfileActivity : Activity() {
         // three times the vertical share so job listings are readable on small phones.
         val controlsScroll = android.widget.ScrollView(this).apply {
             isFillViewport = true
-            addView(controls, android.widget.ScrollView.LayoutParams(-1, -2))
+            addView(controls, ViewGroup.LayoutParams(-1, -2))
         }
         root.addView(controlsScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(browser, LinearLayout.LayoutParams(-1, 0, 3f))
