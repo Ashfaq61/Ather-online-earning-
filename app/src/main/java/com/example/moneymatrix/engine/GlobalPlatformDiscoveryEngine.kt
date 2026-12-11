@@ -70,7 +70,7 @@ class GlobalPlatformDiscoveryEngine(
         val finalScore = score.coerceIn(0.0, 100.0)
 
         val status = when {
-            finalScore >= 80.0 -> "GENUINE_VERIFIED"
+            finalScore >= 80.0 -> "UNDER_MONITORING"
             finalScore >= 50.0 -> "UNDER_MONITORING"
             else -> "SCAM_ALERT"
         }
@@ -88,8 +88,8 @@ class GlobalPlatformDiscoveryEngine(
                 actor = "PlatformDiscoveryScoutAgent",
                 action = "GLOBAL_PLATFORM_EVALUATED",
                 target = platform.name,
-                policyResult = if (platform.legitimacyStatus == "SCAM_ALERT") "FLAGGED_SCAM" else "VERIFIED",
-                details = "Evaluated ${platform.name} in category ${platform.category}. Score: ${platform.riskAndScamScore}%. Status: ${platform.legitimacyStatus}."
+                policyResult = if (platform.legitimacyStatus == "SCAM_ALERT") "FLAGGED_SCAM" else "REVIEWED_UNVERIFIED",
+                details = "Screened ${platform.name} in category ${platform.category}. Heuristic score: ${platform.riskAndScamScore}%. Status: ${platform.legitimacyStatus}. A screening score is not independent payout or legitimacy proof."
             )
         )
         return platform
