@@ -29,19 +29,15 @@ data class BrowserDomSnapshot(
 object BrowserAgentController {
 
     fun isUrlPermitted(url: String): Boolean {
+        // Preserve AETHER's general research browser support for public HTTPS sites and
+        // explicitly entered local HTTP endpoints (for example an on-device Ollama server).
+        // Dedicated Fiverr/Freelancer profile windows apply their own strict host allowlist.
         val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
-        if (!uri.scheme.equals("https", ignoreCase = true)) return false
-        if (uri.userInfo != null || uri.port !in listOf(-1, 443)) return false
-        val host = uri.host ?: return false
-        val marketplaceHost = host.equals("upwork.com", true) ||
-            host.equals("www.upwork.com", true) ||
-            host.equals("fiverr.com", true) ||
-            host.equals("www.fiverr.com", true) ||
-            host.equals("freelancer.com", true) ||
-            host.equals("www.freelancer.com", true)
-        return marketplaceHost || host.contains(".")
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "https" && scheme != "http") return false
+        if (uri.userInfo != null) return false
+        return !uri.host.isNullOrBlank()
     }
-
     fun detectSecurityBarrier(title: String, bodyText: String, url: String, hasPasswordInput: Boolean, hasCaptchaFrame: Boolean): String? {
         val combined = "$title $bodyText $url".lowercase()
         return when {
