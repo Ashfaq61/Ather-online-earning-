@@ -67,8 +67,8 @@ abstract class MarketplaceProfileActivity : Activity() {
             setOnClickListener {
                 status.text = "Inspecting visible page…"
                 BrowserAgentController.inspectDom(browser) { snapshot ->
-                    val barrier = snapshot.securityBarrierDetected?.let { "\\nSafety barrier: $it" }.orEmpty()
-                    status.text = "${snapshot.title}\\n${snapshot.url}\\n${snapshot.textPreview}$barrier"
+                    val barrier = snapshot.securityBarrierDetected?.let { "\nSafety barrier: $it" }.orEmpty()
+                    status.text = "${snapshot.title}\n${snapshot.url}\n${snapshot.textPreview}$barrier"
                 }
             }
         }
