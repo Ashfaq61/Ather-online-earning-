@@ -214,6 +214,11 @@ class ReviewEarningEngine(
         notes: String = ""
     ): MoneyMatrixReviewOpportunityEntity? {
         val opp = dao.getReviewOpportunityByIdOnce(opportunityId) ?: return null
+        val allowedStatuses = setOf("DISCOVERED", "ASSIGNED", "OUTLINE_DRAFTED", "SUBMITTED", "APPROVED", "PAID", "REJECTED")
+        if (newStatus !in allowedStatuses) return null
+        // A status label alone is not payout evidence. PAID requires a separately
+        // verified payout proof flag recorded by the evidence workflow.
+        if (newStatus == "PAID" && !opp.payoutProofVerified) return null
         val updated = opp.copy(
             submissionStatus = newStatus,
             updatedAt = System.currentTimeMillis()
