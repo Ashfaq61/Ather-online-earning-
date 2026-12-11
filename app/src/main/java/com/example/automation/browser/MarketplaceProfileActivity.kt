@@ -41,7 +41,7 @@ abstract class MarketplaceProfileActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P && marketplaceRoot != "upwork.com") {
             setContentView(TextView(this).apply {
                 text = "Separate $marketplaceName browser profiles require Android 9 or newer."
                 setPadding(24, 24, 24, 24)
