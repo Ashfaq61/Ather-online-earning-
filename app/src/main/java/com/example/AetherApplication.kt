@@ -6,6 +6,7 @@ import android.os.Process
 import android.os.Build
 import android.util.Log
 import android.webkit.WebView
+import com.example.ai.AiProviderType
 import com.example.ai.UnifiedAiGateway
 import com.example.continuity.BackupRecoveryManager
 import com.example.continuity.ResourceAutonomyMonitor
@@ -167,6 +168,30 @@ class AetherApplication : Application() {
                 com.example.upgrade.ReleaseUpdateWorker.schedule(this@AetherApplication)
                 com.example.engineering.SoftwareRepairWorker.schedule(this@AetherApplication)
                 val cur = settingsStore.settingsFlow.first()
+                val enabledSlots = database.dao().getEnabledApiSlotsOnce()
+                fun hasUsableCredential(slot: com.example.data.local.ApiSlotEntity): Boolean {
+                    val provider = AiProviderType.fromStoredName(slot.providerType)
+                    return !provider.requiresApiKey || vault.hasSecret(slot.secretAlias)
+                }
+                val savedPrimary = enabledSlots.firstOrNull { it.id == cur.activePrimarySlotId }
+                val primarySlot = savedPrimary?.takeIf(::hasUsableCredential)
+                    ?: enabledSlots.firstOrNull(::hasUsableCredential)
+                    ?: savedPrimary
+                    ?: enabledSlots.firstOrNull()
+                if (primarySlot != null) {
+                    if (cur.activePrimarySlotId != primarySlot.id) {
+                        settingsStore.updateActivePrimarySlot(primarySlot.id)
+                    }
+                    val provider = AiProviderType.fromStoredName(primarySlot.providerType)
+                    if (provider.requiresApiKey && vault.hasSecret(primarySlot.secretAlias)) {
+                        runCatching {
+                            aiGateway.ensureSelectedModelAvailable(primarySlot, cur.prioritizeFreeModels)
+                        }.onFailure { error ->
+                            Log.w("AetherApplication", "Primary model auto-discovery failed", error)
+                        }
+                    }
+                }
+                Log.i("AetherApplication", "Bootstrap complete: ${database.dao().getAgentsOnce().size}/11 agents; primary=${primarySlot?.label ?: "none"}")
                 paperclipCoordinator.hydrateFromDaoAgents(
                     budgetMonthlyCents = cur.paperclipBudgetMonthlyCents,
                     defaultAdapter = cur.paperclipDefaultAdapter
