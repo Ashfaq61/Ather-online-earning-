@@ -95,7 +95,7 @@ class MoneyMatrixSyncWorker(
         val dayMs = 24 * 60 * 60 * 1000L
         val adTasks = dao.getAdTasksOnce()
         for (ad in adTasks) {
-            if (ad.dailyCompletedCount > 0 && (now - ad.lastCreditedAt) > dayMs) {
+            if (ad.status == "COMPLETED" && ad.dailyCompletedCount > 0 && (now - ad.lastCreditedAt) > dayMs) {
                 dao.upsertAdTask(
                     ad.copy(
                         dailyCompletedCount = 0,
