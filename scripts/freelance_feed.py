@@ -12,9 +12,9 @@ import urllib.request
 from pathlib import Path
 
 OUT = Path("data/freelance-opportunities.json")
-CONTRACT_TERMS = re.compile(r"\\b(freelanc(?:e|er|ing)|contract(?:or|ual)?|part[- ]time|project[- ]based|hourly|fixed[- ]price|consult(?:ant|ing)|gig)\\b", re.I)
-EXCLUDE = re.compile(r"\\b(onsite|on-site|must be located in|US only|USA only|UK only|no remote)\\b", re.I)
-REMOTE = re.compile(r"\\b(remote|worldwide|anywhere|global|work from home|distributed|Pakistan|EMEA|APAC|Asia)\\b", re.I)
+CONTRACT_TERMS = re.compile(r"\b(freelanc(?:e|er|ing)|contract(?:or|ual)?|part[- ]time|project[- ]based|hourly|fixed[- ]price|consult(?:ant|ing)|gig)\b", re.I)
+EXCLUDE = re.compile(r"\b(onsite|on-site|must be located in|US only|USA only|UK only|no remote)\b", re.I)
+REMOTE = re.compile(r"\b(remote|worldwide|anywhere|global|work from home|distributed|Pakistan|EMEA|APAC|Asia)\b", re.I)
 
 def get_json(url: str):
     req = urllib.request.Request(url, headers={"User-Agent": "AETHER-FreelanceFeed/1.0 (public listing aggregator; source links retained)"})
@@ -24,7 +24,7 @@ def get_json(url: str):
 def clean(value) -> str:
     if isinstance(value, (dict, list)):
         value = json.dumps(value, ensure_ascii=False)
-    return re.sub(r"\\s+", " ", str(value or "")).strip()
+    return re.sub(r"\s+", " ", str(value or "")).strip()
 
 def normalize(title, company, url, description, source, extra=""):
     title, company, url = clean(title), clean(company), clean(url)
@@ -32,11 +32,7 @@ def normalize(title, company, url, description, source, extra=""):
     text = " ".join((title, description, clean(extra)))
     if not title or not url.startswith("http") or not CONTRACT_TERMS.search(text):
         return None
-    if EXCLUDE.search(text):
-        return None
-    # These are remote feeds; require a global/remote signal unless the source itself
-    # explicitly labels the role as worldwide.
-    if not REMOTE.search(text):
+    if EXCLUDE.search(text) or not REMOTE.search(text):
         return None
     return {
         "title": title[:240],
@@ -50,20 +46,20 @@ def normalize(title, company, url, description, source, extra=""):
 def main():
     jobs = {}
     errors = []
-    # Himalayas publishes a no-key public JSON API. Keep the original listing URL.
     try:
         payload = get_json("https://himalayas.app/jobs/api?limit=100")
         rows = payload if isinstance(payload, list) else payload.get("jobs", payload.get("data", []))
         for item in rows if isinstance(rows, list) else []:
             item = item if isinstance(item, dict) else {}
             url = item.get("applicationLink") or item.get("application_url") or item.get("url") or item.get("link")
+            categories = item.get("categories", [])
             row = normalize(
                 item.get("title") or item.get("position"),
                 item.get("companyName") or item.get("company_name") or item.get("company"),
                 url,
                 item.get("description") or item.get("excerpt"),
                 "Himalayas",
-                " ".join(map(clean, item.get("categories", []) if isinstance(item.get("categories"), list) else []))
+                " ".join(map(clean, categories if isinstance(categories, list) else []))
                 + " " + clean(item.get("employmentType") or item.get("employment_type"))
                 + " " + clean(item.get("locationRestrictions") or item.get("location")),
             )
@@ -72,7 +68,6 @@ def main():
     except Exception as exc:
         errors.append("Himalayas: " + str(exc)[:240])
 
-    # Remote OK's public feed includes a leading metadata record; skip it.
     try:
         payload = get_json("https://remoteok.com/api")
         rows = payload[1:] if isinstance(payload, list) else []
@@ -90,6 +85,7 @@ def main():
             )
             if row:
                 jobs[row["url"]] = row
+
     except Exception as exc:
         errors.append("Remote OK: " + str(exc)[:240])
 
@@ -103,7 +99,7 @@ def main():
         "attribution": "Open each original listing; source attribution and canonical URL are retained.",
         "errors": errors,
         "jobs": result,
-    }, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {len(result)} freelance/contract opportunities; source errors={len(errors)}")
     for error in errors:
         print(error)
