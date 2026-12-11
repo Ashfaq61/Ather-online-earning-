@@ -152,7 +152,7 @@ object BrowserAgentController {
                 if (title.length < 8) continue;
                 var url = new URL(a.href, window.location.href).href;
                 var card = a.closest('article, li, [role="listitem"]') || a.parentElement;
-                var summary = ((card && card.innerText) || title).replace(/\\s+/g, ' ').trim();
+                var summary = ((card && card.innerText) || title).replace(/\s+/g, ' ').trim();
                 links.push({ title: title.slice(0, 180), url: url, summary: summary.slice(0, 700) });
               }
               return JSON.stringify({ links: links });
