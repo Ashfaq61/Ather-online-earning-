@@ -23,7 +23,7 @@ class AdsWatchingEngine(
             name = "Freecash Offerwall & Rewarded Video",
             officialUrl = "https://freecash.com",
             adFormat = "REWARDED_VIDEO",
-            avgEarningsPerMinuteUsd = 0.035,
+            avgEarningsPerMinuteUsd = 0.0,
             dailyLimitCount = 30,
             payingStatus = "UNVERIFIED",
             supportedWithdrawals = listOf("PayPal", "Crypto", "Visa", "Gift Cards"),
@@ -33,7 +33,7 @@ class AdsWatchingEngine(
             name = "Timebucks Rewarded Ads & Slides",
             officialUrl = "https://timebucks.com",
             adFormat = "PTC",
-            avgEarningsPerMinuteUsd = 0.015,
+            avgEarningsPerMinuteUsd = 0.0,
             dailyLimitCount = 25,
             payingStatus = "UNVERIFIED",
             supportedWithdrawals = listOf("Payeer", "AirTM", "Litecoin"),
@@ -43,7 +43,7 @@ class AdsWatchingEngine(
             name = "Cointiply Rewarded Faucet & Ads",
             officialUrl = "https://cointiply.com",
             adFormat = "REWARDED_VIDEO",
-            avgEarningsPerMinuteUsd = 0.020,
+            avgEarningsPerMinuteUsd = 0.0,
             dailyLimitCount = 20,
             payingStatus = "UNVERIFIED",
             supportedWithdrawals = listOf("Bitcoin", "Dodgecoin", "Dash"),
@@ -53,7 +53,7 @@ class AdsWatchingEngine(
             name = "AdFly Legacy Pay-to-Click",
             officialUrl = "https://adfly.com",
             adFormat = "PTC",
-            avgEarningsPerMinuteUsd = 0.002,
+            avgEarningsPerMinuteUsd = 0.0,
             dailyLimitCount = 10,
             payingStatus = "STOPPED_PAYING_SCAM",
             supportedWithdrawals = listOf("PayPal", "Payoneer"),
@@ -63,7 +63,7 @@ class AdsWatchingEngine(
             name = "Lootup Rewarded Videos",
             officialUrl = "https://lootup.me",
             adFormat = "OFFERWALL",
-            avgEarningsPerMinuteUsd = 0.025,
+            avgEarningsPerMinuteUsd = 0.0,
             dailyLimitCount = 15,
             payingStatus = "UNVERIFIED",
             supportedWithdrawals = listOf("PayPal", "Crypto", "Gift Cards"),
@@ -82,9 +82,9 @@ class AdsWatchingEngine(
                     platformName = "Freecash Offerwall & Rewarded Video",
                     officialUrl = "https://freecash.com/rewards/ads",
                     adFormat = "REWARDED_VIDEO",
-                    rewardAmountUsd = 0.04,
+                    rewardAmountUsd = 0.0,
                     viewingTimeSeconds = 60,
-                    earningsPerMinuteUsd = calculateEarningsPerMinute(0.04, 60),
+                    earningsPerMinuteUsd = 0.0,
                     dailyLimitCount = 20,
                     dailyCompletedCount = 0,
                     status = "AVAILABLE",
@@ -95,9 +95,9 @@ class AdsWatchingEngine(
                     platformName = "Timebucks Rewarded Ads & Slides",
                     officialUrl = "https://timebucks.com/tasks/clicks",
                     adFormat = "PTC",
-                    rewardAmountUsd = 0.015,
+                    rewardAmountUsd = 0.0,
                     viewingTimeSeconds = 30,
-                    earningsPerMinuteUsd = calculateEarningsPerMinute(0.015, 30),
+                    earningsPerMinuteUsd = 0.0,
                     dailyLimitCount = 25,
                     dailyCompletedCount = 0,
                     status = "AVAILABLE",
@@ -108,9 +108,9 @@ class AdsWatchingEngine(
                     platformName = "Cointiply Rewarded Faucet & Ads",
                     officialUrl = "https://cointiply.com/ptc",
                     adFormat = "REWARDED_VIDEO",
-                    rewardAmountUsd = 0.02,
+                    rewardAmountUsd = 0.0,
                     viewingTimeSeconds = 45,
-                    earningsPerMinuteUsd = calculateEarningsPerMinute(0.02, 45),
+                    earningsPerMinuteUsd = 0.0,
                     dailyLimitCount = 15,
                     dailyCompletedCount = 0,
                     status = "AVAILABLE",
@@ -136,6 +136,20 @@ class AdsWatchingEngine(
     suspend fun recordAdTaskCompletion(taskId: String): MoneyMatrixAdTaskEntity? {
         val task = dao.getAdTaskByIdOnce(taskId) ?: return null
         if (task.dailyCompletedCount >= task.dailyLimitCount) {
+            return null
+        }
+
+        if (task.platformPayingStatus != "PAYING" || task.rewardAmountUsd <= 0.0) {
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    actor = "AdsWatchingAgent",
+                    action = "AD_TASK_BLOCKED_UNVERIFIED",
+                    target = task.platformName,
+                    policyResult = "BLOCKED",
+                    details = "Task not executed: live reward and payout eligibility are not verified."
+                )
+            )
             return null
         }
 
