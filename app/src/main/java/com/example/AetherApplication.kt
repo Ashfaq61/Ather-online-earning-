@@ -165,6 +165,7 @@ class AetherApplication : Application() {
                 com.example.moneymatrix.worker.MoneyMatrixSyncWorker.schedule(this@AetherApplication)
                 com.example.automation.android.AetherSyncWorker.schedule(this@AetherApplication)
                 com.example.automation.android.FreelanceDraftWorker.schedule(this@AetherApplication)
+                com.example.automation.android.FreelanceFeedDiscoveryWorker.schedule(this@AetherApplication)
                 com.example.research.DailyResearchWorker.schedule(this@AetherApplication)
                 com.example.automation.android.FlowAiGuidesTrafficAuditWorker.schedule(this@AetherApplication)
                 com.example.upgrade.ReleaseUpdateWorker.schedule(this@AetherApplication)
