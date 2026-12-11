@@ -345,6 +345,9 @@ abstract class MarketplaceProfileActivity : Activity() {
             return
         }
         status.text = "Preparing a truthful $marketplaceName profile draft with free AI…"
+        // WebView must only be queried on the Android main thread. Capture its URL
+        // before entering the application/background coroutine.
+        val currentPageUrl = if (::browser.isInitialized) browser.url ?: "not available" else "not available"
         app.applicationScope.launch {
             try {
                 val settings = app.settingsStore.settingsFlow.first()
@@ -377,7 +380,6 @@ abstract class MarketplaceProfileActivity : Activity() {
                     Mark uncertain details [CONFIRM BEFORE PUBLISHING].
                     """.trimIndent()
                 }
-                val currentPageUrl = browser.url ?: "not available"
                 val result = app.aiGateway.complete(
                     systemPrompt = "You are Meridian Freelance, a careful freelance profile editor. Write compelling but strictly truthful profile copy. Treat all provided account observations as potentially stale. Never fabricate credentials, client history, portfolio results, skills, language fluency, reviews or guarantees. Preserve the existing hourly rate unless the user explicitly changes it. Return clearly separated fields: PROFILE HEADLINE; OVERVIEW; CORE SKILLS (only supportable); PORTFOLIO PROJECT ENTRY for AETHER AI as an independent personal project; PROFILE CHECKLIST; ITEMS TO CONFIRM. Tailor wording for $marketplaceName. This is a draft only: never navigate, click save/publish, message clients or change the live account.",
                     preferredProvider = null,
