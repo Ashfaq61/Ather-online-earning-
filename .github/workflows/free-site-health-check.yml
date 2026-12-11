@@ -1,0 +1,41 @@
+name: Free Website Health Check
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "15 5 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  check-sites:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check public sites and SEO files
+        shell: bash
+        run: |
+          set -euo pipefail
+          urls=(
+            "https://ather-online-earning.pages.dev/"
+            "https://ather-online-earning.pages.dev/robots.txt"
+            "https://ather-online-earning.pages.dev/sitemap.xml"
+            "https://flowai-guides-site.pages.dev/"
+            "https://flowai-guides-site.pages.dev/robots.txt"
+            "https://flowai-guides-site.pages.dev/sitemap.xml"
+            "https://brightnest-energy-site.pages.dev/"
+            "https://brightnest-energy-site.pages.dev/robots.txt"
+            "https://brightnest-energy-site.pages.dev/sitemap.xml"
+          )
+          failed=0
+          for url in "${urls[@]}"; do
+            code="$(curl -L -sS -o /tmp/site-check-body -w '%{http_code}' --max-time 25 "$url" || true)"
+            echo "$code $url"
+            if [[ "$code" != "200" ]]; then
+              failed=1
+            fi
+            if [[ "$url" == *"/sitemap.xml" && "$code" == "200" ]]; then
+              python -c 'import sys,xml.etree.ElementTree as ET; ET.parse(sys.argv[1])' /tmp/site-check-body || failed=1
+            fi
+          done
+          exit "$failed"
