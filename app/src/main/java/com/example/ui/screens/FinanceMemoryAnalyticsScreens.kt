@@ -47,6 +47,7 @@ import com.example.data.local.AgentEntity
 import com.example.data.local.ApiSlotEntity
 import com.example.data.local.BenchmarkRunEntity
 import com.example.data.local.FinanceEntryEntity
+import com.example.data.local.EarningRecordEntity
 import com.example.data.local.MemoryEntryEntity
 import com.example.data.local.TaskEntity
 import com.example.data.local.TraceSpanEntity
@@ -158,7 +159,8 @@ fun AnalyticsScreen(
     financeEntries: List<FinanceEntryEntity>,
     traceSpans: List<TraceSpanEntity>,
     benchmarks: List<BenchmarkRunEntity>,
-    onRunBenchmark: (AgentEntity) -> Unit
+    onRunBenchmark: (AgentEntity) -> Unit,
+    earningRecords: List<EarningRecordEntity> = emptyList()
 ) {
     val completed = tasks.count { it.status == "COMPLETED" }.toFloat()
     val failed = tasks.count { it.status == "FAILED" }.toFloat()
@@ -197,6 +199,44 @@ fun AnalyticsScreen(
             }
         }
 
+        item {
+            AetherPanelCard(borderColor = SovereignViolet) {
+                Text("Freelance Earnings • Separate Accounts", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                Spacer(Modifier.height(8.dp))
+                listOf("UPWORK", "FIVERR", "FREELANCER").forEach { platform ->
+                    val records = earningRecords.filter { it.platformName.equals(platform, ignoreCase = true) }
+                    val earned = records.filter { it.status in setOf("APPROVED", "PAID", "WITHDRAWABLE", "WITHDRAWN") }.sumOf { it.amountUsd }
+                    val pendingAmount = records.filter { it.status in setOf("IN_PROGRESS", "SUBMITTED", "PENDING_PAYOUT") }.sumOf { it.amountUsd }
+                    val available = records.filter { it.status == "WITHDRAWABLE" }.sumOf { it.amountUsd }
+                    val withdrawn = records.filter { it.status == "WITHDRAWN" || it.settlementStatus == "WITHDRAWN" }.sumOf { it.amountUsd }
+                    val verified = records.filter { it.verificationStatus == "VERIFIED" }.sumOf { it.amountUsd }
+                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(platform, style = MaterialTheme.typography.titleSmall, color = ElectricCyan)
+                            StatusPill(if (records.isEmpty()) "NO RECORDS" else "LOCAL LEDGER", if (records.isEmpty()) TextMuted else AmberWarning)
+                        }
+                        Text("Earned/approved: ${"%.2f".format(earned)}  •  Pending: ${"%.2f".format(pendingAmount)}", style = MaterialTheme.typography.bodySmall)
+                        Text("Available: ${"%.2f".format(available)}  •  Withdrawn: ${"%.2f".format(withdrawn)}", style = MaterialTheme.typography.bodySmall)
+                        Text("Verified evidence total: ${"%.2f".format(verified)}  •  ${records.size} records", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                    }
+                }
+                Text("Local AETHER ledger only. Values are not live marketplace balances unless reconciled with platform evidence.", style = MaterialTheme.typography.labelSmall, color = AmberWarning)
+            }
+        }
+
+        item {
+            AetherPanelCard(borderColor = ElectricCyan) {
+                Text("Website Traffic • Live connection pending", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                Spacer(Modifier.height(6.dp))
+                listOf("FlowAI Guides", "BrightNest Energy").forEach { site ->
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(site, style = MaterialTheme.typography.bodyMedium)
+                        StatusPill("NOT CONNECTED", AmberWarning)
+                    }
+                }
+                Text("Visitors and page-view charts will appear after secure Cloudflare Analytics access is configured. No traffic figures are estimated or fabricated.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            }
+        }
         item {
             AetherPanelCard {
                 Text("Task Pipeline Distribution", style = MaterialTheme.typography.titleMedium)
