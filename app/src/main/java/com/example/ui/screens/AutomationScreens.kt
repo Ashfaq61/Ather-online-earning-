@@ -71,6 +71,7 @@ fun BrowserAutomationScreen(
     onAddTab: (String, String) -> Unit,
     onRecordVerification: (String, String, String, String, String, Boolean) -> Unit
 ) {
+    val context = LocalContext.current
     val activeTab = tabs.getOrElse(activeTabIndex) { BrowserTabState("tab_default", "Hugging Face", "https://huggingface.co") }
     var urlInput by remember(activeTabIndex) { mutableStateOf(activeTab.url) }
     var selectorInput by remember { mutableStateOf("") }
@@ -93,6 +94,17 @@ fun BrowserAutomationScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
+                Spacer(Modifier.height(8.dp))
+                Text("Isolated marketplace profiles (separate local cookies):", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        context.startActivity(Intent(context, com.example.automation.browser.FiverrBrowserActivity::class.java))
+                    }) { Text("Open Fiverr") }
+                    OutlinedButton(onClick = {
+                        context.startActivity(Intent(context, com.example.automation.browser.FreelancerBrowserActivity::class.java))
+                    }) { Text("Open Freelancer") }
+                }
+                Text("Upwork stays in the existing browser profile to preserve its current login session.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
                 Spacer(Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(tabs) { idx, tab ->
