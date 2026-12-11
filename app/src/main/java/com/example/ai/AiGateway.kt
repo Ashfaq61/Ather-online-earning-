@@ -457,6 +457,41 @@ class UnifiedAiGateway(
             result
         }
 
+    suspend fun ensureSelectedModelAvailable(
+        slot: ApiSlotEntity,
+        preferFree: Boolean
+    ): ModelDiscoveryResult = withContext(ioDispatcher) {
+        val apiKey = vault.getSecret(slot.secretAlias)
+        val result = discoveryEngine.discoverModels(slot, apiKey)
+        if (result.success && result.models.isNotEmpty()) {
+            _discoveredModelsBySlot.value = _discoveredModelsBySlot.value + (slot.id to result.models)
+            val selectedStillAvailable = result.models.any { it.supportsChat && it.id == slot.modelId }
+            val replacement = if (selectedStillAvailable) null else {
+                discoveryEngine.pickReplacementModel(
+                    discovered = result.models,
+                    currentModel = slot.modelId,
+                    preferFree = preferFree || slot.isFreeTier
+                ) ?: result.models.firstOrNull { it.supportsChat }
+            }
+            dao.upsertApiSlot(
+                slot.copy(
+                    modelId = replacement?.id ?: slot.modelId,
+                    discoveredModelsSummary = result.models.take(6).joinToString(", ") { it.id },
+                    lastTestStatus = if (replacement != null) "NOT_TESTED" else slot.lastTestStatus,
+                    lastErrorDetail = ""
+                )
+            )
+        } else if (!result.success) {
+            dao.upsertApiSlot(
+                slot.copy(
+                    lastTestStatus = result.statusTag,
+                    lastErrorDetail = PromptInjectionFirewall.redactSecrets(result.errorDetail)
+                )
+            )
+        }
+        result
+    }
+
     fun analyzeOllamaUrl(url: String): OllamaHostMode = discoveryEngine.analyzeOllamaUrl(url)
 
     private suspend fun invokeProviderWithSingleTransientRetry(
