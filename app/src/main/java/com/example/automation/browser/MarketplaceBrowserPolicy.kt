@@ -44,6 +44,13 @@ object MarketplaceBrowserPolicy {
     fun isLikelyJobDetailUrl(platformName: String, rawUrl: String?): Boolean {
         val decision = evaluateNavigation(rawUrl)
         if (!decision.allowed) return false
+        val expectedMarketplace = when (platformName.lowercase(Locale.ROOT)) {
+            "upwork" -> Marketplace.UPWORK
+            "fiverr" -> Marketplace.FIVERR
+            "freelancer" -> Marketplace.FREELANCER
+            else -> return false
+        }
+        if (decision.marketplace != expectedMarketplace) return false
         val path = runCatching { URI(rawUrl!!.trim()).path.orEmpty().lowercase(Locale.ROOT) }
             .getOrDefault("")
         val segments = path.split('/').filter { it.isNotBlank() }
