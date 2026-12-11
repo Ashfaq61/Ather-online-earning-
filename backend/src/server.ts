@@ -21,6 +21,7 @@ import { PaperclipAdapterType, PaperclipIssue } from "./paperclip/types.js";
 import { PaymentEmpireService } from "./finance/PaymentEmpireService.js";
 import { GlobalEmpireService } from "./finance/GlobalEmpireService.js";
 import { createBusinessOperationsRouter } from "./business/BusinessOperations.js";
+import { runEuropeTrendResearch } from "./research/EuropeTrendMonitor.js";
 
 dotenv.config();
 
@@ -815,3 +816,15 @@ cron.schedule("*/10 * * * *", async () => {
 app.listen(port, host, () => {
   console.log(`Aether AI + Paperclip Cloud Engine listening privately on ${host}:${port}`);
 });
+
+
+// Daily Europe trend research. Signals become a bounded CEO research task; nothing is auto-published.
+cron.schedule("0 6 * * *", async () => {
+  if (emergencyStopActive || !pool) return;
+  try {
+    const result = await runEuropeTrendResearch(pool);
+    console.log("AETHER Europe trend monitor:", JSON.stringify(result));
+  } catch (error) {
+    console.error("AETHER Europe trend monitor failed:", error instanceof Error ? error.message : "unknown error");
+  }
+}, { timezone: "Europe/Brussels" });

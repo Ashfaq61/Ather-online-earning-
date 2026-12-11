@@ -7,6 +7,7 @@ import com.example.data.local.AuditLogEntity
 import com.example.data.local.ToolRegistryEntity
 import com.example.data.local.ToolVersionHistoryEntity
 import java.util.UUID
+import java.net.URI
 
 data class ToolRegistrationResult(
     val accepted: Boolean,
@@ -30,7 +31,7 @@ class ToolRegistryManager(private val dao: AetherDao) {
         if (norm.isBlank() || norm == "UNKNOWN" || norm == "NOASSERTION" || norm == "NONE") {
             return false
         }
-        return norm in allowedLicenses || norm.startsWith("MIT ") || norm.startsWith("APACHE")
+        return norm in allowedLicenses
     }
 
     suspend fun getTool(toolId: String): ToolRegistryEntity? = dao.getToolByIdOnce(toolId)
@@ -58,6 +59,48 @@ class ToolRegistryManager(private val dao: AetherDao) {
         if (name.isBlank() || version.isBlank()) {
             return ToolRegistrationResult(false, null, "Blocked: Tool name and version are required.")
         }
+
+        val source = runCatching { URI(sourceUrl.trim()) }.getOrNull()
+        val sourceHost = source?.host?.lowercase()
+        if (source == null || source.scheme?.lowercase() != "https" ||
+            sourceHost !in setOf("github.com", "gitlab.com", "huggingface.co") ||
+            source.userInfo != null || source.port != -1 ||
+            !source.query.isNullOrBlank() || !source.fragment.isNullOrBlank() ||
+            source.path.orEmpty().split('/').count { it.isNotBlank() } < 2
+        ) {
+            return ToolRegistrationResult(
+                false, null,
+                "Blocked: Tool source must be a public HTTPS repository on GitHub, GitLab, or Hugging Face."
+            )
+        }
+        if (dependencies.size > 50 || dependencies.any { dependency ->
+                dependency.isBlank() || dependency.any { it.isISOControl() } || dependency.length > 200
+            }) {
+            return ToolRegistrationResult(
+                false, null,
+                "Blocked: Dependency manifest is invalid (maximum 50 non-empty, control-character-free entries)."
+            )
+        }
+        if (permissions.size > 30 || permissions.any { permission ->
+                permission.isBlank() || permission.contains(',') || permission.any { it.isISOControl() } || permission.length > 80
+            }) {
+            return ToolRegistrationResult(
+                false, null,
+                "Blocked: Permission manifest is invalid (maximum 30 scoped, comma-free entries)."
+            )
+        }
+        if (dependencies.any { it.contains(',') }) {
+            return ToolRegistrationResult(
+                false, null,
+                "Blocked: Dependency entries cannot contain commas because the registry stores a delimited manifest."
+            )
+        }
+        if (name.length > 100 || version.length > 50 || category.length > 60 ||
+            description.length > 2_000 || securityReviewNote.length > 2_000
+        ) {
+            return ToolRegistrationResult(false, null, "Blocked: Tool metadata exceeds registry limits.")
+        }
+
         val cleanBranch = prUrlOrBranch.trim()
         val lowerBranch = cleanBranch.lowercase()
         val isMainBranch = lowerBranch == "main" || lowerBranch == "master" ||

@@ -2575,6 +2575,63 @@ class AetherUnitTests {
         assertFalse(missingPr.accepted)
         assertTrue(missingPr.message.contains("Pull Request"))
 
+        // Untrusted or insecure source hosts are rejected before registry writes.
+        val insecureSource = manager.registerOrUpgradeToolViaPr(
+            id = null,
+            name = "unsafe-source-tool",
+            category = "AUTOMATION",
+            version = "1.0.0",
+            sourceUrl = "http://example.com/tool",
+            licenseName = "MIT",
+            permissions = listOf("READ_WEB"),
+            dependencies = listOf("gson:2.10"),
+            securityReviewNote = "Reviewed source and read-only permissions.",
+            prUrlOrBranch = "ceo/unsafe-source-tool",
+            ciSandboxRunId = 102L,
+            testsPassedInCi = true,
+            description = "Must reject non-HTTPS source"
+        )
+        assertFalse(insecureSource.accepted)
+        assertTrue(insecureSource.message.contains("public HTTPS repository"))
+
+        // A trusted-looking URL with credentials or a spoofed host is rejected.
+        val spoofedSource = manager.registerOrUpgradeToolViaPr(
+            id = null,
+            name = "spoofed-source-tool",
+            category = "AUTOMATION",
+            version = "1.0.0",
+            sourceUrl = "https://github.com@evil.example/org/repo",
+            licenseName = "MIT",
+            permissions = listOf("READ_WEB"),
+            dependencies = listOf("gson:2.10"),
+            securityReviewNote = "Reviewed source and read-only permissions.",
+            prUrlOrBranch = "ceo/spoofed-source-tool",
+            ciSandboxRunId = 103L,
+            testsPassedInCi = true,
+            description = "Must reject spoofed host"
+        )
+        assertFalse(spoofedSource.accepted)
+        assertTrue(spoofedSource.message.contains("public HTTPS repository"))
+
+        // Delimited dependency manifests reject commas to prevent ambiguous parsing.
+        val ambiguousDependencies = manager.registerOrUpgradeToolViaPr(
+            id = null,
+            name = "ambiguous-dependency-tool",
+            category = "AUTOMATION",
+            version = "1.0.0",
+            sourceUrl = "https://github.com/test/ambiguous",
+            licenseName = "MIT",
+            permissions = listOf("READ_WEB"),
+            dependencies = listOf("pkg:1.0,INJECTED"),
+            securityReviewNote = "Reviewed source and read-only permissions.",
+            prUrlOrBranch = "ceo/ambiguous-dependency-tool",
+            ciSandboxRunId = 104L,
+            testsPassedInCi = true,
+            description = "Must reject ambiguous dependency"
+        )
+        assertFalse(ambiguousDependencies.accepted)
+        assertTrue(ambiguousDependencies.message.contains("cannot contain commas"))
+
         // Tests failed in CI sandbox check rejection
         val failedTests = manager.registerOrUpgradeToolViaPr(
             id = null,
