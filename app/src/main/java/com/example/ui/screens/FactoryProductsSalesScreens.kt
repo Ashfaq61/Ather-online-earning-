@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ai.AiProviderType
@@ -49,6 +52,7 @@ import com.example.data.local.SandboxProjectEntity
 import com.example.data.local.SupportTicketEntity
 import com.example.data.local.ToolRegistryEntity
 import com.example.data.local.ToolVersionHistoryEntity
+import com.example.automation.browser.MarketplaceBrowserPolicy
 import com.example.data.network.DiscoveredRepository
 import com.example.ui.AetherUiTransientState
 import com.example.ui.components.AetherPanelCard
@@ -702,6 +706,7 @@ fun ClientsAndSalesScreen(
     onAddLead: (String, String, String, String, String) -> Unit,
     onCreateTicket: (String, String, String, Boolean) -> Unit
 ) {
+    val context = LocalContext.current
     var showAdd by remember { mutableStateOf(false) }
     var showTicketDialog by remember { mutableStateOf(false) }
 
@@ -744,16 +749,36 @@ fun ClientsAndSalesScreen(
                 }
             }
             items(leads, key = { it.id }) { lead ->
+                val sourceUrl = lead.budgetNote.lineSequence().firstOrNull()
+                    ?.takeIf { it.startsWith("Source URL: ") }
+                    ?.removePrefix("Source URL: ")
+                val visibleDetails = lead.budgetNote.substringAfter("\\n", "")
+                    .removePrefix("Visible details: ").take(320)
                 AetherPanelCard {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(lead.projectTitle, style = MaterialTheme.typography.titleMedium)
-                            Text("${lead.clientName} • ${lead.platformName} • ${lead.budgetNote}", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                            Text("${lead.clientName} • ${lead.platformName}", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
                         }
                         StatusPill(lead.stage, statusColor(lead.stage))
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text(lead.proposalDraft, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    if (visibleDetails.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(visibleDetails, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    } else if (lead.budgetNote.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(lead.budgetNote, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    }
+                    if (!lead.proposalDraft.isNullOrBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(lead.proposalDraft, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    }
+                    if (!sourceUrl.isNullOrBlank() && MarketplaceBrowserPolicy.isLikelyJobDetailUrl(lead.platformName, sourceUrl)) {
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(onClick = {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sourceUrl)))
+                        }) { Text("Open original job") }
+                    }
                 }
             }
 

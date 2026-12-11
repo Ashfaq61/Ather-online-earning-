@@ -22,6 +22,12 @@ data class BrowserDomSnapshot(
     val screenshotBitmap: Bitmap? = null
 )
 
+data class BrowserJobLink(
+    val title: String,
+    val url: String,
+    val summary: String
+)
+
 /**
  * Provides real WebView DOM inspection, permitted action execution,
  * CAPTCHA/login barrier detection, bitmap screenshot capture, and post-action verification.
@@ -130,6 +136,42 @@ object BrowserAgentController {
                     screenshotBitmap = bitmap
                 )
             )
+        }
+    }
+
+    /** Read-only extraction of visible anchor cards; callers must apply marketplace URL policy. */
+    fun inspectJobLinks(webView: WebView, onResult: (List<BrowserJobLink>) -> Unit) {
+        val script = """
+            (function() {
+              var links = [];
+              var anchors = document.querySelectorAll('a[href]');
+              for (var i = 0; i < Math.min(anchors.length, 150); i++) {
+                var a = anchors[i];
+                if (!a.getClientRects().length) continue;
+                var title = (a.innerText || a.getAttribute('aria-label') || a.title || '').trim();
+                if (title.length < 8) continue;
+                var url = new URL(a.href, window.location.href).href;
+                var card = a.closest('article, li, [role="listitem"]') || a.parentElement;
+                var summary = ((card && card.innerText) || title).replace(/\s+/g, ' ').trim();
+                links.push({ title: title.slice(0, 180), url: url, summary: summary.slice(0, 700) });
+              }
+              return JSON.stringify({ links: links });
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(script) { raw ->
+            val parsed = parseJsJson(raw)
+            val arr = parsed?.optJSONArray("links") ?: JSONArray()
+            val links = buildList {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val url = item.optString("url").trim()
+                    val title = item.optString("title").trim()
+                    if (url.isNotBlank() && title.isNotBlank()) {
+                        add(BrowserJobLink(title, url, item.optString("summary").trim()))
+                    }
+                }
+            }
+            onResult(links)
         }
     }
 

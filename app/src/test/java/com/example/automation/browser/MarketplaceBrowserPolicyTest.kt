@@ -15,6 +15,21 @@ class MarketplaceBrowserPolicyTest {
         assertFalse(MarketplaceBrowserPolicy.evaluateNavigation("https://user:pass@upwork.com/").allowed)
         assertFalse(MarketplaceBrowserPolicy.evaluateNavigation("https://upwork.com:8443/").allowed)
     }
+
+    @Test fun onlyMarketplaceJobDetailPagesCanBecomeLeads() {
+        assertTrue(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Upwork", "https://www.upwork.com/jobs/Android-Developer_~021234"))
+        assertFalse(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Upwork", "https://www.upwork.com/jobs/search"))
+        assertTrue(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Fiverr", "https://www.fiverr.com/buyer_requests/12345"))
+        assertTrue(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Fiverr", "https://www.fiverr.com/briefs/12345"))
+        assertFalse(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Fiverr", "https://www.fiverr.com/buyer_requests/manage"))
+        assertTrue(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Freelancer", "https://www.freelancer.com/projects/android/123456"))
+        assertFalse(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Freelancer", "https://www.freelancer.com/projects/search"))
+        assertFalse(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Upwork", "https://evil.example/jobs/123"))
+        assertFalse(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Upwork", "http://www.upwork.com/jobs/123"))
+        assertFalse(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Upwork", "https://www.fiverr.com/buyer_requests/12345"))
+        assertFalse(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Unknown", "https://www.upwork.com/jobs/123"))
+    }
+
     @Test fun commitmentsRequireApproval() {
         assertFalse(MarketplaceBrowserPolicy.requiresHumanApproval(MarketplaceAction.SEARCH_JOBS))
         assertFalse(MarketplaceBrowserPolicy.requiresHumanApproval(MarketplaceAction.DRAFT_MESSAGE))
@@ -27,6 +42,7 @@ class MarketplaceBrowserPolicyTest {
         assertTrue(MarketplaceBrowserPolicy.requiresHumanApprovalForLabel("Withdraw Funds"))
         assertFalse(MarketplaceBrowserPolicy.requiresHumanApprovalForLabel("Search Jobs"))
     }
+
     @Test fun authenticationAndSecretFieldsAreNeverAutomated() {
         assertTrue(MarketplaceBrowserPolicy.mayAutofill("text"))
         assertFalse(MarketplaceBrowserPolicy.mayAutofill("password"))
