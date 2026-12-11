@@ -80,6 +80,8 @@ abstract class MarketplaceProfileActivity : Activity() {
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
         }
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(browser, true)
         browser.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean {
                 val target = request.url.toString()
@@ -92,13 +94,32 @@ abstract class MarketplaceProfileActivity : Activity() {
                 super.onPageFinished(view, url)
                 if (!url.isNullOrBlank()) {
                     address.setText(url)
+                    profilePreferences.edit().putString("last_url", url).apply()
                     status.text = "$marketplaceName page loaded. Login and verification remain manual."
                 }
             }
         }
         root.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
-        navigate("https://$marketplaceRoot/")
+        val restored = savedInstanceState?.getBundle("marketplace_webview_state")?.let { state ->
+            browser.restoreState(state) != null
+        } ?: false
+        val savedUrl = profilePreferences.getString("last_url", null)
+        if (!restored) navigate(savedUrl?.takeIf(::isMarketplaceAddress) ?: "https://$marketplaceRoot/")
+    }
+
+    private val profilePreferences by lazy {
+        getSharedPreferences("aether_marketplace_${marketplaceRoot}", MODE_PRIVATE)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (::browser.isInitialized) {
+            val webState = Bundle()
+            browser.saveState(webState)
+            outState.putBundle("marketplace_webview_state", webState)
+            browser.url?.let { profilePreferences.edit().putString("last_url", it).apply() }
+        }
+        super.onSaveInstanceState(outState)
     }
 
     private fun isMarketplaceAddress(raw: String): Boolean {
@@ -120,6 +141,7 @@ abstract class MarketplaceProfileActivity : Activity() {
 
     override fun onPause() {
         if (::browser.isInitialized) {
+            browser.url?.let { profilePreferences.edit().putString("last_url", it).apply() }
             browser.onPause()
             CookieManager.getInstance().flush()
         }
