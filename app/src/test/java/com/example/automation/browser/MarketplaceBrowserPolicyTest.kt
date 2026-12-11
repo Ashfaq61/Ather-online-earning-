@@ -22,6 +22,10 @@ class MarketplaceBrowserPolicyTest {
         assertTrue(MarketplaceBrowserPolicy.requiresHumanApproval(MarketplaceAction.SUBMIT_PROPOSAL))
         assertTrue(MarketplaceBrowserPolicy.requiresHumanApproval(MarketplaceAction.ACCEPT_CONTRACT))
         assertTrue(MarketplaceBrowserPolicy.requiresHumanApproval(MarketplaceAction.REQUEST_WITHDRAWAL))
+        assertTrue(MarketplaceBrowserPolicy.requiresHumanApprovalForLabel("Submit Proposal"))
+        assertTrue(MarketplaceBrowserPolicy.requiresHumanApprovalForLabel("Accept Contract"))
+        assertTrue(MarketplaceBrowserPolicy.requiresHumanApprovalForLabel("Withdraw Funds"))
+        assertFalse(MarketplaceBrowserPolicy.requiresHumanApprovalForLabel("Search Jobs"))
     }
     @Test fun authenticationAndSecretFieldsAreNeverAutomated() {
         assertTrue(MarketplaceBrowserPolicy.mayAutofill("text"))
