@@ -90,6 +90,11 @@ abstract class MarketplaceProfileActivity : Activity() {
             setOnClickListener { saveInspectedJobLead() }
         }
         root.addView(saveLead, LinearLayout.LayoutParams(-1, -2))
+        val captureJobs = Button(this).apply {
+            text = "Capture visible job opportunities (read-only)"
+            setOnClickListener { captureVisibleJobLinks() }
+        }
+        root.addView(captureJobs, LinearLayout.LayoutParams(-1, -2))
         val draftProposal = Button(this).apply {
             text = "Draft proposal with free AI (never send)"
             setOnClickListener { draftProposalForSavedLead() }
@@ -191,6 +196,66 @@ abstract class MarketplaceProfileActivity : Activity() {
              .onFailure { error -> withContext(Dispatchers.Main) { status.text = "Could not save lead: " + (error.message ?: "database error") } }
         }
     }
+    private fun captureVisibleJobLinks() {
+        val app = application as? AetherApplication
+        if (app == null) { status.text = "AETHER database unavailable. No jobs were saved."; return }
+        status.text = "Checking page safety, then reading visible job links…"
+        BrowserAgentController.inspectDom(browser) { snapshot ->
+            if (snapshot.securityBarrierDetected != null) {
+                status.text = "Blocked: login, CAPTCHA or verification barrier detected. Complete it manually."
+                return@inspectDom
+            }
+            BrowserAgentController.inspectJobLinks(browser) { links ->
+                app.applicationScope.launch {
+                    runCatching {
+                        val existing = app.database.dao().observeClientLeads().first()
+                            .filter { it.platformName.equals(marketplaceName, ignoreCase = true) }
+                            .mapNotNull { lead ->
+                                lead.budgetNote.lineSequence().firstOrNull()
+                                    ?.takeIf { it.startsWith("Source URL: ") }
+                                    ?.removePrefix("Source URL: ")
+                            }.toSet()
+                        val candidates = links.asSequence()
+                            .filter { MarketplaceBrowserPolicy.isLikelyJobDetailUrl(marketplaceName, it.url) }
+                            .distinctBy { it.url }
+                            .filterNot { it.url in existing }
+                            .take(20)
+                            .map { link ->
+                                val details = link.summary.ifBlank { link.title }
+                                    .replace(Regex("\\s+"), " ").trim().take(1800)
+                                ClientLeadEntity(
+                                    id = "lead_" + UUID.randomUUID().toString().take(12),
+                                    clientName = "Not identified",
+                                    platformName = marketplaceName,
+                                    projectTitle = link.title.take(180),
+                                    stage = "DISCOVERED",
+                                    proposalDraft = "",
+                                    budgetNote = "Source URL: ${link.url}\\nVisible details: $details"
+                                )
+                            }.toList()
+                        candidates.forEach { app.database.dao().upsertClientLead(it) }
+                        candidates.lastOrNull()?.let { latest ->
+                            lastSavedLead = latest
+                            profilePreferences.edit().putString("last_saved_lead_id", latest.id).apply()
+                        }
+                        val totalCandidates = links.count { MarketplaceBrowserPolicy.isLikelyJobDetailUrl(marketplaceName, it.url) }
+                        withContext(Dispatchers.Main) {
+                            status.text = if (candidates.isEmpty()) {
+                                "No new job-detail links found. Checked ${links.size} visible links; ${existing.size} saved leads already exist."
+                            } else {
+                                "Saved ${candidates.size} new ${marketplaceName} leads (of $totalCandidates matching visible job links). No proposals or messages were sent."
+                            }
+                        }
+                    }.onFailure { error ->
+                        withContext(Dispatchers.Main) {
+                            status.text = "Could not capture visible job links: ${error.message ?: "database error"}"
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun draftProposalForSavedLead() {
         val lead = lastSavedLead
         if (lead == null) { status.text = "Save a job lead first. No proposal was created."; return }
