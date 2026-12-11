@@ -1,0 +1,36 @@
+name: AETHER public freelance opportunity feed
+
+on:
+  schedule:
+    - cron: "20 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aether-freelance-feed
+  cancel-in-progress: false
+
+jobs:
+  refresh-feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Build public feed (Python standard library only)
+        run: python3 scripts/freelance_feed.py
+      - name: Commit updated feed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/freelance-opportunities.json
+          if git diff --cached --quiet; then
+            echo "Feed unchanged; no commit required."
+          else
+            git commit -m "Refresh public freelance opportunity feed"
+            git push
+          fi
