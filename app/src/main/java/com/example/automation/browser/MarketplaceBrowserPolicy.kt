@@ -40,6 +40,28 @@ object MarketplaceBrowserPolicy {
         return NavigationDecision(true, site, "HTTPS marketplace host accepted")
     }
 
+    /** Accepts likely detail pages only; search, feed, and dashboard URLs are not leads. */
+    fun isLikelyJobDetailUrl(platformName: String, rawUrl: String?): Boolean {
+        val decision = evaluateNavigation(rawUrl)
+        if (!decision.allowed) return false
+        val path = runCatching { URI(rawUrl!!.trim()).path.orEmpty().lowercase(Locale.ROOT) }
+            .getOrDefault("")
+        val segments = path.split('/').filter { it.isNotBlank() }
+        fun detailAfter(segment: String, excluded: Set<String> = emptySet()): Boolean {
+            val index = segments.indexOf(segment)
+            val next = segments.getOrNull(index + 1).orEmpty()
+            return index >= 0 && next.isNotBlank() && next !in excluded
+        }
+        return when (decision.marketplace) {
+            Marketplace.UPWORK -> detailAfter("jobs", setOf("search", "saved", "feed", "categories", "most-recent"))
+            Marketplace.FIVERR -> detailAfter("buyer_requests", setOf("manage", "dashboard", "all")) ||
+                detailAfter("briefs", setOf("manage", "dashboard", "all"))
+            Marketplace.FREELANCER -> detailAfter("projects", setOf("search", "browse", "manage")) ||
+                detailAfter("contest", setOf("search", "browse", "manage"))
+            null -> false
+        }
+    }
+
     fun requiresHumanApproval(action: MarketplaceAction): Boolean = when (action) {
         MarketplaceAction.READ_PAGE, MarketplaceAction.SEARCH_JOBS,
         MarketplaceAction.DRAFT_MESSAGE, MarketplaceAction.FILL_NON_SECRET_FORM -> false
