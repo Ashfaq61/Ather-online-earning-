@@ -21,6 +21,20 @@
         android:usesCleartextTraffic="true">
 
         <activity
+            android:name=".automation.browser.FiverrBrowserActivity"
+            android:process=":marketplace_fiverr"
+            android:exported="false"
+            android:label="AETHER Fiverr Browser"
+            android:theme="@style/Theme.MyApplication" />
+
+        <activity
+            android:name=".automation.browser.FreelancerBrowserActivity"
+            android:process=":marketplace_freelancer"
+            android:exported="false"
+            android:label="AETHER Freelancer Browser"
+            android:theme="@style/Theme.MyApplication" />
+
+        <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
