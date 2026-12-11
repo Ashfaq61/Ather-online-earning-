@@ -46,6 +46,10 @@ object MarketplaceBrowserPolicy {
         else -> true
     }
 
+    fun requiresHumanApprovalForLabel(label: String): Boolean =
+        Regex("\\\\b(send|submit|accept|hire|place bid|withdraw|release milestone|create milestone|start contract)\\\\b")
+            .containsMatchIn(label.lowercase(Locale.ROOT))
+
     fun mayAutofill(selectorType: String?): Boolean =
         !selectorType.equals("password", true) &&
         !selectorType.equals("one-time-code", true) &&
