@@ -153,7 +153,7 @@ class AdsWatchingEngine(
         val newStatus = if (newCompletedCount >= task.dailyLimitCount) {
             "LIMIT_REACHED"
         } else {
-            "COMPLETED"
+            "PENDING_APPROVAL"
         }
 
         val updated = task.copy(
@@ -168,10 +168,10 @@ class AdsWatchingEngine(
             AuditLogEntity(
                 id = UUID.randomUUID().toString(),
                 actor = "AdsWatchingAgent",
-                action = "AD_TASK_COMPLETED",
+                action = "AD_VIEW_RECORDED_PENDING_APPROVAL",
                 target = task.platformName,
                 policyResult = "ALLOWED",
-                details = "Completed ${task.adFormat} ad on ${task.platformName}. Reward: $${task.rewardAmountUsd} (${updated.dailyCompletedCount}/${task.dailyLimitCount} today)."
+                details = "Recorded ${task.adFormat} ad view on ${task.platformName}. Any reward remains pending platform approval; no payout is assumed (${updated.dailyCompletedCount}/${task.dailyLimitCount} views today)."
             )
         )
         return updated

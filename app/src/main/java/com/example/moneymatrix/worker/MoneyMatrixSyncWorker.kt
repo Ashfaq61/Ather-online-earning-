@@ -95,11 +95,13 @@ class MoneyMatrixSyncWorker(
         val dayMs = 24 * 60 * 60 * 1000L
         val adTasks = dao.getAdTasksOnce()
         for (ad in adTasks) {
-            if (ad.status == "COMPLETED" && ad.dailyCompletedCount > 0 && (now - ad.lastCreditedAt) > dayMs) {
+            if (ad.dailyCompletedCount > 0 && (now - ad.lastCreditedAt) > dayMs &&
+                ad.status in setOf("COMPLETED", "LIMIT_REACHED", "PENDING_APPROVAL")
+            ) {
                 dao.upsertAdTask(
                     ad.copy(
                         dailyCompletedCount = 0,
-                        status = "AVAILABLE",
+                        status = if (ad.status == "PENDING_APPROVAL") "PENDING_APPROVAL" else "AVAILABLE",
                         updatedAt = System.currentTimeMillis()
                     )
                 )
