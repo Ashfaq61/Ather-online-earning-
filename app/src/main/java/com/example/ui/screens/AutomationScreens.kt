@@ -127,7 +127,7 @@ fun BrowserAutomationScreen(
                                 verificationBanner = "Navigated to $urlInput"
                                 onRecordVerification(urlInput, activeTab.title, "NAVIGATE", "-", "Requested URL load", true)
                             } else {
-                                verificationBanner = "Blocked unsafe URL scheme (only http/https permitted)."
+                                verificationBanner = "Blocked unsafe URL: only safe HTTPS navigation is permitted."
                                 onRecordVerification(urlInput, activeTab.title, "NAVIGATE", "-", verificationBanner, false)
                             }
                         },
@@ -145,6 +145,19 @@ fun BrowserAutomationScreen(
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: android.webkit.WebResourceRequest
+                                ): Boolean {
+                                    val target = request.url.toString()
+                                    val allowed = BrowserAgentController.isUrlPermitted(target)
+                                    if (!allowed) {
+                                        verificationBanner = "Blocked unsafe redirect/navigation: $target"
+                                        onRecordVerification(target, activeTab.title, "NAVIGATION_BLOCKED", "-", verificationBanner, false)
+                                    }
+                                    return !allowed
+                                }
+
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     super.onPageFinished(view, url)
                                     if (view != null) {
@@ -155,7 +168,11 @@ fun BrowserAutomationScreen(
                                     }
                                 }
                             }
-                            loadUrl(activeTab.url)
+                            if (BrowserAgentController.isUrlPermitted(activeTab.url)) {
+                                loadUrl(activeTab.url)
+                            } else {
+                                verificationBanner = "Blocked unsafe initial URL. Only HTTPS is permitted."
+                            }
                             webViewRef = this
                         }
                     },
