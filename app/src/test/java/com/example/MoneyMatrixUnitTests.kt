@@ -198,21 +198,7 @@ class MoneyMatrixUnitTests {
         assertEquals(16, discoveryEngine.canonicalCategories.size)
         discoveryEngine.seedInitialGlobalPlatformsIfEmpty()
         val platforms = dao.getGlobalPlatformsOnce()
-        assertTrue(platforms.size >= 5)
-
-        val tamasha = platforms.first { it.id == "gp_tamasha" }
-        assertEquals("DRAMA_WATCHING", tamasha.category)
-        assertTrue(tamasha.acceptsPakistan)
-        assertTrue(tamasha.paymentMethodsCsv.contains("JAZZCASH"))
-        assertNotNull(tamasha.officialWebsite)
-        assertNotNull(tamasha.registrationRequirements)
-        assertNotNull(tamasha.ageRequirements)
-        assertNotNull(tamasha.earningMethod)
-        assertNotNull(tamasha.actualPayoutEvidence)
-        assertNotNull(tamasha.userReviewsAndComplaints)
-        assertNotNull(tamasha.termsAndConditionsSummary)
-        assertNotNull(tamasha.apiAvailability)
-        assertTrue(tamasha.riskAndScamScore >= 90.0)
+        assertTrue("Unverified hard-coded earning catalog must not be seeded", platforms.isEmpty())
     }
 
     @Test
@@ -326,7 +312,9 @@ class MoneyMatrixUnitTests {
         assertNotNull(report)
         assertTrue(report.totalNetUsd >= 0.0)
         assertTrue(report.totalPkr >= 0.0)
-        assertTrue(report.hoursSpent > 0.0)
+        assertEquals(0.0, report.hoursSpent, 0.0)
+        assertEquals(0.0, report.totalGrossUsd, 0.0)
+        assertEquals(0.0, report.totalNetUsd, 0.0)
         assertTrue(report.executiveSummary.contains("CEO Strategic Directive"))
     }
 }
