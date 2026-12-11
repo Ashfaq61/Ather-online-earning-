@@ -20,6 +20,7 @@ import { PaperclipBridgeService } from "./paperclip/PaperclipBridgeService.js";
 import { PaperclipAdapterType, PaperclipIssue } from "./paperclip/types.js";
 import { PaymentEmpireService } from "./finance/PaymentEmpireService.js";
 import { GlobalEmpireService } from "./finance/GlobalEmpireService.js";
+import { detectManualApprovalBarrier, getAgentRuntimeDiagnostics, validateAgentTask } from "./agentRuntime.js";
 
 dotenv.config();
 
@@ -68,6 +69,48 @@ function requireAuth(req: express.Request, res: express.Response, next: express.
   }
   next();
 }
+
+
+async function callAgentSidecar(route: string, payload: Record<string, unknown>) {
+  const baseUrl = process.env.AETHER_SIDECAR_URL || "";
+  const token = process.env.AETHER_SIDECAR_TOKEN || "";
+  if (!baseUrl || token.length < 32 || token.toLowerCase().includes("replace-with") || token.toLowerCase().includes("change_me")) {
+    throw new Error("Private AETHER sidecar URL/token is not configured.");
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    throw new Error("AETHER_SIDECAR_URL is invalid.");
+  }
+  if (
+    parsed.protocol !== "http:" ||
+    parsed.hostname !== "agent-sidecar" ||
+    parsed.port !== "8090" ||
+    parsed.username ||
+    parsed.password ||
+    parsed.pathname !== "/" ||
+    parsed.search ||
+    parsed.hash
+  ) {
+    throw new Error("Sidecar URL must be the private http://agent-sidecar:8090 service.");
+  }
+  const response = await fetch(`${parsed.origin}${route}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(5000),
+  });
+  const result = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (!response.ok) {
+    throw new Error(`Sidecar policy request failed (HTTP ${response.status}).`);
+  }
+  return result;
+}
+
 
 app.get("/health", async (_req, res) => {
   let queueDepth = 0;
@@ -204,6 +247,94 @@ app.post("/api/paperclip/mcp/dispatch", requireAuth, async (req, res) => {
     : {}) as Record<string, string>;
   const out = await paperclipBridge.checkAndDispatchMcpTool(agentId, toolName, args);
   res.status(out.allowed ? 200 : 403).json(out);
+});
+
+// --- TASK-SCOPED EGRESS CREDENTIAL CONTROL ---
+
+app.post("/api/agents/tasks/:id/egress/issue", requireAuth, async (req, res) => {
+  if (emergencyStopActive) {
+    res.status(423).json({ error: "Emergency stop is active; no browser credentials may be issued." });
+    return;
+  }
+  const taskId = String(req.params.id || "");
+  const domains = Array.isArray(req.body?.allowedDomains)
+    ? req.body.allowedDomains.map((value: unknown) => String(value))
+    : [];
+  const ttlSeconds = Number(req.body?.ttlSeconds ?? 900);
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(taskId) || domains.length < 1 || domains.length > 50 ||
+      domains.some((domain: string) => !domain || domain.length > 253) ||
+      !Number.isInteger(ttlSeconds) || ttlSeconds < 30 || ttlSeconds > 3600) {
+    res.status(400).json({ error: "Provide a valid task ID, 1–50 explicit domains, and TTL from 30 to 3600 seconds." });
+    return;
+  }
+  try {
+    const issued = await callAgentSidecar("/tasks/issue", {
+      task_id: taskId,
+      allowed_domains: domains,
+      ttl_seconds: ttlSeconds,
+    });
+    res.status(201).json({
+      taskId: issued.task_id,
+      proxyToken: issued.proxy_token,
+      expiresAt: issued.expires_at,
+      allowedDomains: issued.allowed_domains,
+      oneTimeCredential: true,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Sidecar policy issuance failed.";
+    res.status(503).json({ error: message });
+  }
+});
+
+app.post("/api/agents/tasks/:id/egress/revoke", requireAuth, async (req, res) => {
+  const taskId = String(req.params.id || "");
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(taskId)) {
+    res.status(400).json({ error: "Invalid task ID." });
+    return;
+  }
+  try {
+    const result = await callAgentSidecar("/tasks/revoke", { task_id: taskId });
+    res.json({ taskId, revoked: Boolean(result.revoked) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Sidecar policy revocation failed.";
+    res.status(503).json({ error: message });
+  }
+});
+
+app.post("/api/agents/tasks/egress/revoke-all", requireAuth, async (_req, res) => {
+  try {
+    const result = await callAgentSidecar("/tasks/revoke-all", {});
+    res.json({ revokedCount: Number(result.revokedCount || 0) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Sidecar emergency revocation failed.";
+    res.status(503).json({ error: message });
+  }
+});
+
+// --- ADVANCED AGENT RUNTIME: DIAGNOSTICS & VALIDATION ONLY ---
+
+app.get("/api/agents/runtime/status", requireAuth, (_req, res) => {
+  res.json(getAgentRuntimeDiagnostics());
+});
+
+app.post("/api/agents/tasks/validate", requireAuth, (req, res) => {
+  if (emergencyStopActive) {
+    res.status(423).json({ valid: false, error: "Emergency stop is active." });
+    return;
+  }
+  const validation = validateAgentTask(req.body);
+  if (!validation.valid) {
+    res.status(400).json(validation);
+    return;
+  }
+  const barrier = detectManualApprovalBarrier(validation.normalized.task);
+  res.status(barrier ? 409 : 200).json({
+    valid: !barrier,
+    task: validation.normalized,
+    requiresManualApproval: Boolean(barrier),
+    barrier: barrier || null,
+    executionEnabled: false,
+  });
 });
 
 // --- EXISTING AETHER AI ROUTES ---
@@ -524,8 +655,18 @@ app.post("/api/empire/v3/finance/pnl", requireAuth, (req, res) => {
 app.post("/api/emergency-stop", requireAuth, async (req, res) => {
   emergencyStopActive = Boolean(req.body?.active ?? true);
   let pausedTasks = 0;
+  let egressRevocation: { succeeded: boolean; revokedCount?: number; error?: string } | null = null;
   if (emergencyStopActive) {
     paperclipBridge.pauseAllAgentsForEmergencyStop();
+    try {
+      const revoked = await callAgentSidecar("/tasks/revoke-all", {});
+      egressRevocation = { succeeded: true, revokedCount: Number(revoked.revokedCount || 0) };
+    } catch (error) {
+      egressRevocation = {
+        succeeded: false,
+        error: error instanceof Error ? error.message : "Sidecar emergency revocation failed.",
+      };
+    }
   }
   if (pool && emergencyStopActive) {
     const upd = await pool.query(
@@ -533,7 +674,7 @@ app.post("/api/emergency-stop", requireAuth, async (req, res) => {
     );
     pausedTasks = upd.rowCount ?? 0;
   }
-  res.json({ emergencyStopActive, pausedTasks });
+  res.json({ emergencyStopActive, pausedTasks, egressRevocation });
 });
 
 app.post("/api/ceo/objectives", requireAuth, async (req, res) => {
@@ -564,41 +705,16 @@ app.post("/api/ceo/objectives", requireAuth, async (req, res) => {
   res.status(201).json({ taskId, status: "QUEUED", databasePersisted: Boolean(pool) });
 });
 
-app.post("/api/browser/inspect", requireAuth, async (req, res) => {
-  const targetUrl = String(req.body?.url || "");
-  let parsed: URL;
-  try {
-    parsed = new URL(targetUrl);
-  } catch {
-    res.status(400).json({ error: "Invalid URL" });
-    return;
-  }
-  if (!["http:", "https:"].includes(parsed.protocol)) {
-    res.status(400).json({ error: "Only http/https URLs are permitted" });
-    return;
-  }
-  if (["localhost", "127.0.0.1", "169.254.169.254"].includes(parsed.hostname)) {
-    res.status(403).json({ error: "Loopback/metadata host blocked (SSRF protection)" });
-    return;
-  }
-
-  const browser = await chromium.launch({ headless: true });
-  try {
-    const page = await browser.newPage();
-    await page.goto(parsed.toString(), { waitUntil: "domcontentloaded", timeout: 25000 });
-    const title = await page.title();
-    const elements = await page.evaluate(() => {
-      return Array.from(document.querySelectorAll("a, button, input"))
-        .slice(0, 20)
-        .map((el) => ({
-          tag: el.tagName.toLowerCase(),
-          text: (el.textContent || (el as HTMLInputElement).placeholder || "").trim().slice(0, 60),
-        }));
-    });
-    res.json({ verified: true, url: page.url(), title, elements });
-  } finally {
-    await browser.close();
-  }
+app.post("/api/browser/inspect", requireAuth, (_req, res) => {
+  // Fail closed: the legacy in-process Playwright path does not run inside the
+  // isolated per-task Chromium/proxy network and must never perform live browsing.
+  // Keep the route for backwards-compatible clients, but require the hardened
+  // sidecar task executor before enabling any browser navigation.
+  res.status(503).json({
+    verified: false,
+    executionEnabled: false,
+    error: "Browser inspection is disabled until the isolated per-task executor and production egress gates are deployed.",
+  });
 });
 
 cron.schedule("*/10 * * * *", async () => {
