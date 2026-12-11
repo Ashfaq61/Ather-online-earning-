@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://brightnest-energy-site.pages.dev/sitemap.xml
