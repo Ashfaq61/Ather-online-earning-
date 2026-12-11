@@ -135,6 +135,10 @@ class AdsWatchingEngine(
      */
     suspend fun recordAdTaskCompletion(taskId: String): MoneyMatrixAdTaskEntity? {
         val task = dao.getAdTaskByIdOnce(taskId) ?: return null
+        if (task.dailyCompletedCount >= task.dailyLimitCount) {
+            return null
+        }
+
         if (task.platformPayingStatus == "STOPPED_PAYING_SCAM") {
             dao.insertAuditLog(
                 AuditLogEntity(
@@ -150,11 +154,7 @@ class AdsWatchingEngine(
         }
 
         val newCompletedCount = task.dailyCompletedCount + 1
-        val newStatus = if (newCompletedCount >= task.dailyLimitCount) {
-            "LIMIT_REACHED"
-        } else {
-            "PENDING_APPROVAL"
-        }
+        val newStatus = "PENDING_APPROVAL"
 
         val updated = task.copy(
             dailyCompletedCount = newCompletedCount,

@@ -118,6 +118,11 @@ class MoneyMatrixUnitTests {
         assertEquals(1, completed!!.dailyCompletedCount)
         assertEquals("PENDING_APPROVAL", completed!!.status)
         assertEquals("UNVERIFIED", completed!!.platformPayingStatus)
+
+        val atDailyLimit = task.copy(dailyCompletedCount = task.dailyLimitCount, status = "AVAILABLE")
+        dao.upsertAdTask(atDailyLimit)
+        assertNull(adsEngine.recordAdTaskCompletion(task.id))
+        assertEquals(atDailyLimit.dailyLimitCount, dao.getAdTaskByIdOnce(task.id)?.dailyCompletedCount)
     }
 
     @Test
