@@ -173,3 +173,9 @@ class FreelancerBrowserActivity : MarketplaceProfileActivity() {
     override val marketplaceName = "Freelancer"
     override val marketplaceRoot = "freelancer.com"
 }
+
+/** Uses the main WebView data directory to retain an existing AETHER Upwork session. */
+class UpworkBrowserActivity : MarketplaceProfileActivity() {
+    override val marketplaceName = "Upwork"
+    override val marketplaceRoot = "upwork.com"
+}
