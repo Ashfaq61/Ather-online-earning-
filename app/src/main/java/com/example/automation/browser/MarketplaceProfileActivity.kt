@@ -14,6 +14,12 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.example.AetherApplication
+import com.example.data.local.ClientLeadEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
 
 /**
  * Dedicated on-device marketplace profile window.
@@ -26,6 +32,7 @@ abstract class MarketplaceProfileActivity : Activity() {
     private lateinit var browser: WebView
     private lateinit var address: EditText
     private lateinit var status: TextView
+    private var lastInspectedSnapshot: BrowserDomSnapshot? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,12 +74,18 @@ abstract class MarketplaceProfileActivity : Activity() {
             setOnClickListener {
                 status.text = "Inspecting visible page…"
                 BrowserAgentController.inspectDom(browser) { snapshot ->
+                    lastInspectedSnapshot = snapshot
                     val barrier = snapshot.securityBarrierDetected?.let { "\nSafety barrier: $it" }.orEmpty()
                     status.text = "${snapshot.title}\n${snapshot.url}\n${snapshot.textPreview}$barrier"
                 }
             }
         }
         root.addView(inspect, LinearLayout.LayoutParams(-1, -2))
+        val saveLead = Button(this).apply {
+            text = "Save visible job as AETHER lead (draft only)"
+            setOnClickListener { saveInspectedJobLead() }
+        }
+        root.addView(saveLead, LinearLayout.LayoutParams(-1, -2))
 
         status = TextView(this).apply {
             text = "Sign in manually. Passwords and OTPs are not read or stored by AETHER."
@@ -119,6 +132,32 @@ abstract class MarketplaceProfileActivity : Activity() {
         if (!restored) navigate(savedUrl?.takeIf(::isMarketplaceAddress) ?: "https://$marketplaceRoot/")
     }
 
+    private fun saveInspectedJobLead() {
+        val snapshot = lastInspectedSnapshot
+        if (snapshot == null) { status.text = "Inspect a marketplace page first. No lead was saved."; return }
+        val path = runCatching { java.net.URI(snapshot.url).path.orEmpty().lowercase() }.getOrDefault("")
+        val looksLikeJob = listOf("/jobs/", "/job/", "/projects/", "/project/", "/buyer_requests").any { path.contains(it) }
+        if (!looksLikeJob) { status.text = "This page does not look like a job/project listing. Open a job detail page and inspect again."; return }
+        val title = snapshot.title.substringBefore(" | ").substringBefore(" - ").trim().take(180).ifBlank { "Untitled " + marketplaceName + " job" }
+        val preview = snapshot.textPreview.replace(Regex("\\s+"), " ").trim().take(900)
+        val app = application as? AetherApplication
+        if (app == null) { status.text = "AETHER database unavailable. Lead was not saved."; return }
+        status.text = "Saving lead locally…"
+        app.applicationScope.launch {
+            runCatching {
+                app.database.dao().upsertClientLead(ClientLeadEntity(
+                    id = "lead_" + UUID.randomUUID().toString().take(12),
+                    clientName = "Not identified",
+                    platformName = marketplaceName,
+                    projectTitle = title,
+                    stage = "DISCOVERED",
+                    proposalDraft = "",
+                    budgetNote = preview
+                ))
+            }.onSuccess { withContext(Dispatchers.Main) { status.text = "Saved to AETHER Leads: " + title + ". Proposal is blank; no client was contacted." } }
+             .onFailure { error -> withContext(Dispatchers.Main) { status.text = "Could not save lead: " + (error.message ?: "database error") } }
+        }
+    }
     private val profilePreferences by lazy {
         getSharedPreferences("aether_marketplace_${marketplaceRoot}", MODE_PRIVATE)
     }
