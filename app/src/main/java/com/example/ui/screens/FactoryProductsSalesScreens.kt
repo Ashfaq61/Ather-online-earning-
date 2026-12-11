@@ -608,6 +608,40 @@ fun DigitalProductsScreen(
                     }
                 }
             }
+            item {
+                AetherPanelCard(borderColor = SovereignViolet) {
+                    Text("AETHER Services & Deliverables", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Services AETHER can prepare when the required tools and project access are available. This is a capability catalogue, not proof of completed client work.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    val serviceGroups = listOf(
+                        "Websites & landing pages" to "Responsive website source, page copy, basic SEO and deployment guide.",
+                        "Android apps & QA" to "Kotlin app features, prototypes, test plans, bug analysis and regression tests.",
+                        "AI automation prototypes" to "Workflow maps, prompts, bounded integrations, code and test reports.",
+                        "Open-source & model research" to "GitHub/Hugging Face discovery, license notes and setup comparisons.",
+                        "WhatsApp Business catalog kits" to "Product sheets, descriptions, FAQ replies and order trackers.",
+                        "Urdu & English content packs" to "Content calendars, captions, post concepts and image briefs.",
+                        "Digital products & templates" to "PDF guides, DOCX forms, XLSX trackers and prompt packs.",
+                        "Freelance profile & proposal drafts" to "Truthful profile copy, job-fit analysis, proposal drafts and project scopes.",
+                        "Brand starter kits" to "Brand briefs, color/type direction and social profile content.",
+                        "Business documents" to "Invoices, quotations, expense trackers and client handover forms."
+                    )
+                    serviceGroups.forEach { (name, detail) ->
+                        Text(name, style = MaterialTheme.typography.titleSmall, color = ElectricCyan)
+                        Text(detail, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    Text(
+                        "Limits: marketplace browser execution is not enabled; proposal submission, messaging, publishing, contracts, delivery and withdrawals require your approval. Never claim unverified results.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AmberWarning
+                    )
+                }
+            }
             if (products.isEmpty()) {
                 item {
                     AetherPanelCard {
