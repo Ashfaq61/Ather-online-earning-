@@ -199,6 +199,14 @@ class MoneyMatrixUnitTests {
 
         val approved = reviewEngine.updateSubmissionStatus(opp.id, "APPROVED")
         assertEquals("APPROVED", approved!!.submissionStatus)
+
+        assertNull("A review cannot be marked paid without verified payout evidence",
+            reviewEngine.updateSubmissionStatus(opp.id, "PAID"))
+        dao.upsertReviewOpportunity(approved.copy(payoutProofVerified = true))
+        val paid = reviewEngine.updateSubmissionStatus(opp.id, "PAID")
+        assertEquals("PAID", paid!!.submissionStatus)
+        assertNull("Unknown workflow statuses must be rejected",
+            reviewEngine.updateSubmissionStatus(opp.id, "AUTO_PAID"))
     }
 
     // --- 4. GLOBAL PLATFORM DISCOVERY ENGINE TESTS ---
