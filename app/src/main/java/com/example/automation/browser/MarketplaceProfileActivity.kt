@@ -62,6 +62,17 @@ abstract class MarketplaceProfileActivity : Activity() {
             setOnClickListener { navigate(address.text.toString()) }
         }
         root.addView(go, LinearLayout.LayoutParams(-1, -2))
+        val inspect = Button(this).apply {
+            text = "Inspect current page (read-only)"
+            setOnClickListener {
+                status.text = "Inspecting visible page…"
+                BrowserAgentController.inspectDom(browser) { snapshot ->
+                    val barrier = snapshot.securityBarrierDetected?.let { "\\nSafety barrier: $it" }.orEmpty()
+                    status.text = "${snapshot.title}\\n${snapshot.url}\\n${snapshot.textPreview}$barrier"
+                }
+            }
+        }
+        root.addView(inspect, LinearLayout.LayoutParams(-1, -2))
 
         status = TextView(this).apply {
             text = "Sign in manually. Passwords and OTPs are not read or stored by AETHER."
