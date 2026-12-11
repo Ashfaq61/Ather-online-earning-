@@ -146,29 +146,8 @@ class MoneyMatrixCeoOrchestrator(
      * Seeds an initial executive report if none exist.
      */
     suspend fun seedInitialReportsIfEmpty() {
-        if (dao.getMoneyMatrixReportsOnce().isEmpty()) {
-            val now = System.currentTimeMillis()
-            val dayMs = 24 * 60 * 60 * 1000L
-            val initialReport = MoneyMatrixReportEntity(
-                id = "mm_rep_daily_initial",
-                reportType = "DAILY",
-                title = "Money Matrix Inaugural Operations Briefing",
-                periodStart = now - dayMs,
-                periodEnd = now,
-                totalGrossUsd = 42.50,
-                totalNetUsd = 39.80,
-                totalPkr = countryEngine.convertToPkr(39.80, "USD"),
-                hoursSpent = 2.4,
-                hourlyAverageUsd = 39.80 / 2.4,
-                tasksCompletedCount = 6,
-                topPerformingPlatformsCsv = "Tamasha TV Rewards,Freecash,Respondent.io",
-                scamsDetectedCount = 1,
-                executiveSummary = "Autonomous operations initiated across Drama Watching, Ads, and Usability Testing departments. " +
-                        "1 scam ad platform successfully quarantined. Payout pipelines verified for JazzCash and Payoneer. " +
-                        "(سی ای او سمری: تمام شعبہ جات کامیابی سے کام کر رہے ہیں اور محفوظ کمائی کے ذرائع فعال ہیں)"
-            )
-            dao.insertMoneyMatrixReport(initialReport)
-        }
+        // No synthetic earnings reports are seeded. Reports are generated only from
+        // actual platform-confirmed credits and paid submissions.
     }
 
     /**
@@ -180,9 +159,16 @@ class MoneyMatrixCeoOrchestrator(
         val reviewOpps = dao.getReviewOpportunitiesOnce()
         val platforms = dao.getGlobalPlatformsOnce()
 
-        val completedDrama = dramaTasks.filter { it.status == "CREDITED" || it.status == "WATCHED_AWAITING_CREDIT" }
-        val completedAds = adTasks.filter { it.status == "COMPLETED" || it.status == "LIMIT_REACHED" }
-        val approvedReviews = reviewOpps.filter { it.submissionStatus == "APPROVED" || it.submissionStatus == "PAID" }
+        val completedDrama = dramaTasks.filter {
+            it.status == "CREDITED" && it.isVerifiedPaying &&
+                it.rewardAmount > 0.0 && it.payoutEvidenceNote.startsWith("VERIFIED_RECEIPT:")
+        }
+        val completedAds = adTasks.filter {
+            it.status == "CREDITED" && it.platformPayingStatus == "PAYING" && it.rewardAmountUsd > 0.0
+        }
+        val approvedReviews = reviewOpps.filter {
+            it.submissionStatus == "PAID" && it.payoutProofVerified && it.compensationUsd > 0.0
+        }
 
         val dramaGrossUsd = completedDrama.sumOf { countryEngine.convertToUsd(it.rewardAmount, it.rewardCurrency) }
         val adsGrossUsd = completedAds.sumOf { it.rewardAmountUsd * it.dailyCompletedCount.coerceAtLeast(1) }
@@ -195,8 +181,8 @@ class MoneyMatrixCeoOrchestrator(
                 completedAds.sumOf { it.viewingTimeSeconds / 60 } +
                 approvedReviews.sumOf { it.estimatedMinutes }) / 60.0
 
-        val hoursClean = totalHoursSpent.coerceAtLeast(0.5)
-        val hourlyUsd = netCalc.netUsd / hoursClean
+        val hoursClean = totalHoursSpent.coerceAtLeast(0.0)
+        val hourlyUsd = if (hoursClean > 0.0) netCalc.netUsd / hoursClean else 0.0
         val scamsCount = platforms.count { it.legitimacyStatus == "SCAM_ALERT" }
 
         val topPlatforms = platforms
@@ -223,7 +209,7 @@ class MoneyMatrixCeoOrchestrator(
             scamsDetectedCount = scamsCount,
             executiveSummary = "Department yield: Gross $${String.format("%.2f", totalGrossUsd)} | Net $${String.format("%.2f", netCalc.netUsd)} (Rs. ${String.format("%.0f", netCalc.netPkr)}). " +
                     "Return on Effort: $${String.format("%.2f", hourlyUsd)}/hr. Quarantined $scamsCount fraudulent networks. " +
-                    "CEO Strategic Directive: Focus efforts on Usability Testing and Pakistani Drama rewards for optimal time-to-payout efficiency."
+                    "CEO Strategic Directive: prioritize only currently eligible opportunities with independently verified compensation and payout evidence."
         )
         dao.insertMoneyMatrixReport(report)
 
