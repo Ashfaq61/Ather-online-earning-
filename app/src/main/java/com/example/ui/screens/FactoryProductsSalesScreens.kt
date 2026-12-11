@@ -706,7 +706,7 @@ fun ClientsAndSalesScreen(
     onAddLead: (String, String, String, String, String) -> Unit,
     onCreateTicket: (String, String, String, Boolean) -> Unit
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     var showAdd by remember { mutableStateOf(false) }
     var showTicketDialog by remember { mutableStateOf(false) }
 
