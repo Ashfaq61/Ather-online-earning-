@@ -47,7 +47,7 @@ object MarketplaceBrowserPolicy {
     }
 
     fun requiresHumanApprovalForLabel(label: String): Boolean =
-        Regex("\\\\b(send|submit|accept|hire|place bid|withdraw|release milestone|create milestone|start contract)\\\\b")
+        Regex("\\b(send|submit|accept|hire|place bid|withdraw|release milestone|create milestone|start contract)\\b")
             .containsMatchIn(label.lowercase(Locale.ROOT))
 
     fun mayAutofill(selectorType: String?): Boolean =
