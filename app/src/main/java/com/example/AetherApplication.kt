@@ -134,8 +134,8 @@ class AetherApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Fiverr and Freelancer run in dedicated Android processes with separate WebView
-        // data directories. Do this before any WebView can be initialized in those processes.
+        // Fiverr and Freelancer use dedicated isolated WebView profiles. Upwork deliberately
+        // stays in the main process so an existing AETHER browser login remains available.
         val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             Application.getProcessName()
         } else {
