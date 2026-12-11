@@ -147,6 +147,21 @@ class UnifiedAiGateway(
                 slot.modelId
             }
 
+            // Route default free OpenRouter requests to models matched to the task.
+            // Any custom model explicitly selected by the user remains untouched.
+            if (providerType == AiProviderType.OPENROUTER &&
+                slot.isFreeTier &&
+                (modelToUse == AiProviderType.OPENROUTER.defaultModel ||
+                    modelToUse == "meta-llama/llama-3.3-70b-instruct:free")
+            ) {
+                modelToUse = when (complexity) {
+                    TaskComplexity.CODING_DEVELOPMENT -> OpenRouterFreeModelDefaults.CODING
+                    TaskComplexity.STANDARD_REASONING,
+                    TaskComplexity.RESEARCH_ANALYSIS -> OpenRouterFreeModelDefaults.REASONING
+                    TaskComplexity.FAST_LIGHTWEIGHT -> "openrouter/free"
+                }
+            }
+
             tried.add("${slot.label} [$modelToUse]")
             val start = System.currentTimeMillis()
             var outcome = invokeProviderWithSingleTransientRetry(
