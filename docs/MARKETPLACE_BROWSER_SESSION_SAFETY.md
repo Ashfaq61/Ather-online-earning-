@@ -2,9 +2,11 @@
 
 This change adds a fail-closed navigation/action policy for Upwork, Fiverr and Freelancer.
 
-- Only HTTPS URLs on exact marketplace hosts are accepted.
-- URL-embedded credentials, non-standard ports, HTTP and lookalike domains are rejected.
+- WebView navigation accepts HTTPS only; URL-embedded credentials and non-standard ports are rejected.
+- Marketplace hosts are matched exactly by the action guard; redirects are checked before navigation.
+- Other HTTPS sites remain available for the general-purpose browser.
 - Password, OTP, telephone and hidden fields are excluded from autofill.
+- Marketplace submit/send/contract/bid/withdrawal-style button clicks are blocked pending an approval UI.
 - CAPTCHA, password and OTP barriers require manual completion by the account owner.
 - Sending messages, submitting proposals, accepting contracts, changing rates/bids,
   creating/releasing milestones, withdrawal requests and account-security changes require
@@ -14,8 +16,10 @@ This change adds a fail-closed navigation/action policy for Upwork, Fiverr and F
 ## Not yet implemented
 
 This policy is not a complete browser runtime. It does not create separate Android WebView
-data-directory processes, persist marketplace sessions, or connect browser actions to the
-freelance task queue. Cookies are not exported or copied to Room/cloud storage.
+data-directory processes, connect a marketplace approval UI, or connect browser actions to the
+freelance task queue. Android WebView's normal local cookie persistence is not yet tested for
+these accounts and must not be described as a verified saved login. Cookies are not exported
+or copied to Room/cloud storage.
 
 ## Required next gates
 
