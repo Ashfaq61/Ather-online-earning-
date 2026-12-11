@@ -46,7 +46,7 @@ class FreelanceFeedDiscoveryWorker(
 
         try {
             if (connection.responseCode !in 200..299) {
-                AutomationTelemetryBus.updateLastActionStatus("Freelance feed HTTP \${connection.responseCode}; will retry.")
+                AutomationTelemetryBus.updateLastActionStatus("Freelance feed HTTP ${connection.responseCode}; will retry.")
                 return@withContext Result.retry()
             }
             val payload = connection.inputStream.bufferedReader().use { it.readText() }
@@ -85,7 +85,7 @@ class FreelanceFeedDiscoveryWorker(
             )
             Result.success()
         } catch (error: Exception) {
-            AutomationTelemetryBus.updateLastActionStatus("Freelance feed discovery error: \${error.message ?: "network error"}")
+            AutomationTelemetryBus.updateLastActionStatus("Freelance feed discovery error: ${error.message ?: "network error"}")
             Result.retry()
         } finally {
             connection.disconnect()
