@@ -159,11 +159,17 @@ abstract class MarketplaceProfileActivity : Activity() {
     private fun saveInspectedJobLead() {
         val snapshot = lastInspectedSnapshot
         if (snapshot == null) { status.text = "Inspect a marketplace page first. No lead was saved."; return }
-        val path = runCatching { java.net.URI(snapshot.url).path.orEmpty().lowercase() }.getOrDefault("")
-        val looksLikeJob = listOf("/jobs/", "/job/", "/projects/", "/project/", "/buyer_requests").any { path.contains(it) }
-        if (!looksLikeJob) { status.text = "This page does not look like a job/project listing. Open a job detail page and inspect again."; return }
+        if (snapshot.securityBarrierDetected != null) {
+            status.text = "Blocked: login, CAPTCHA or verification barrier detected. Complete it manually before saving a job."
+            return
+        }
+        if (!MarketplaceBrowserPolicy.isLikelyJobDetailUrl(marketplaceName, snapshot.url)) {
+            status.text = "This is not a recognized job-detail page. Open an individual job/project, not a search or dashboard page."
+            return
+        }
         val title = snapshot.title.substringBefore(" | ").substringBefore(" - ").trim().take(180).ifBlank { "Untitled " + marketplaceName + " job" }
-        val preview = snapshot.textPreview.replace(Regex("\\s+"), " ").trim().take(900)
+        val preview = "Source URL: ${snapshot.url}\nVisible details: " +
+            snapshot.textPreview.replace(Regex("\\s+"), " ").trim().take(1800)
         val app = application as? AetherApplication
         if (app == null) { status.text = "AETHER database unavailable. Lead was not saved."; return }
         status.text = "Saving lead locally…"
