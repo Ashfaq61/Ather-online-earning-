@@ -96,7 +96,7 @@ fun BrowserAutomationScreen(
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(8.dp))
-                Text("Isolated marketplace profiles (separate local cookies):", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                Text("Marketplace browser profiles (device-local sessions):", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
                         context.startActivity(Intent(context, com.example.automation.browser.FiverrBrowserActivity::class.java))
@@ -105,7 +105,10 @@ fun BrowserAutomationScreen(
                         context.startActivity(Intent(context, com.example.automation.browser.FreelancerBrowserActivity::class.java))
                     }) { Text("Open Freelancer") }
                 }
-                Text("Upwork stays in the existing browser profile to preserve its current login session.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                OutlinedButton(onClick = {
+                    context.startActivity(Intent(context, com.example.automation.browser.UpworkBrowserActivity::class.java))
+                }) { Text("Open Upwork (current session)") }
+                Text("Upwork uses the main WebView session to avoid resetting your existing login. Fiverr and Freelancer use separate local profiles.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
                 Spacer(Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(tabs) { idx, tab ->
