@@ -11,6 +11,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -95,6 +96,16 @@ abstract class MarketplaceProfileActivity : Activity() {
             setOnClickListener { captureVisibleJobLinks() }
         }
         root.addView(captureJobs, LinearLayout.LayoutParams(-1, -2))
+        val autoCapture = CheckBox(this).apply {
+            text = "Automatically save visible job links while I browse (read-only)"
+            setTextColor(Color.DKGRAY)
+            isChecked = profilePreferences.getBoolean("auto_capture_visible_jobs", true)
+            setOnCheckedChangeListener { _, checked ->
+                profilePreferences.edit().putBoolean("auto_capture_visible_jobs", checked).apply()
+                status.text = if (checked) "Automatic read-only job capture is ON for this marketplace profile." else "Automatic job capture is OFF."
+            }
+        }
+        root.addView(autoCapture, LinearLayout.LayoutParams(-1, -2))
         val draftProposal = Button(this).apply {
             text = "Draft proposal with free AI (never send)"
             setOnClickListener { draftProposalForSavedLead() }
@@ -134,6 +145,11 @@ abstract class MarketplaceProfileActivity : Activity() {
                     address.setText(url)
                     profilePreferences.edit().putString("last_url", url).apply()
                     status.text = "$marketplaceName page loaded. Login and verification remain manual."
+                    if (profilePreferences.getBoolean("auto_capture_visible_jobs", true)) {
+                        // Read-only capture runs only after a page is visibly opened by the user.
+                        // CAPTCHA/login barriers are checked by captureVisibleJobLinks(); no form is submitted.
+                        captureVisibleJobLinks()
+                    }
                 }
             }
         }
