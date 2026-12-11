@@ -3027,6 +3027,7 @@ internal class InMemoryAetherDao : AetherDao {
     }
 
     override fun observeClientLeads(): Flow<List<ClientLeadEntity>> = MutableStateFlow(leadsList)
+    override suspend fun getClientLeadByIdOnce(id: String): ClientLeadEntity? = leadsList.firstOrNull { it.id == id }
     override suspend fun upsertClientLead(lead: ClientLeadEntity) {
         leadsList.removeAll { it.id == lead.id }
         leadsList.add(lead)

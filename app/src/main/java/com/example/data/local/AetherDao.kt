@@ -73,6 +73,9 @@ interface AetherDao {
     @Query("SELECT * FROM client_leads ORDER BY updatedAt DESC")
     fun observeClientLeads(): Flow<List<ClientLeadEntity>>
 
+    @Query("SELECT * FROM client_leads WHERE id = :id LIMIT 1")
+    suspend fun getClientLeadByIdOnce(id: String): ClientLeadEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertClientLead(lead: ClientLeadEntity)
 
