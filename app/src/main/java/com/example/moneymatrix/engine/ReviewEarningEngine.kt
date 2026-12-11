@@ -41,9 +41,9 @@ class ReviewEarningEngine(
             name = "Trymata (formerly TryMyUI)",
             officialUrl = "https://www.trymata.com",
             category = "WEBSITE_TESTING",
-            avgCompensationUsd = 10.0,
-            avgDurationMinutes = 20,
-            supportedCountries = listOf("GLOBAL"),
+            avgCompensationUsd = 0.0,
+            avgDurationMinutes = 0,
+            supportedCountries = emptyList(),
             notes = "Research lead only. Verify current eligibility, test availability, compensation, and payout terms on the official website."
         ),
         EvaluatedReviewPlatform(
@@ -61,7 +61,7 @@ class ReviewEarningEngine(
             category = "PAID_FEEDBACK",
             avgCompensationUsd = 0.0,
             avgDurationMinutes = 60,
-            supportedCountries = listOf("PK", "US", "UK", "CA", "GLOBAL"),
+            supportedCountries = emptyList(),
             notes = "Research lead only. Verify each study's country eligibility, incentive, fees, and payout method before applying."
         )
     )
