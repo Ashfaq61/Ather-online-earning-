@@ -51,7 +51,7 @@ class ReviewEarningEngine(
             officialUrl = "https://dscout.com",
             category = "USER_RESEARCH",
             avgCompensationUsd = 0.0,
-            avgDurationMinutes = 45,
+            avgDurationMinutes = 0,
             supportedCountries = emptyList(),
             notes = "Research lead only. Study invitations, country eligibility, incentives, and payout options vary; verify each live listing."
         ),
@@ -60,7 +60,7 @@ class ReviewEarningEngine(
             officialUrl = "https://www.respondent.io",
             category = "PAID_FEEDBACK",
             avgCompensationUsd = 0.0,
-            avgDurationMinutes = 60,
+            avgDurationMinutes = 0,
             supportedCountries = emptyList(),
             notes = "Research lead only. Verify each study's country eligibility, incentive, fees, and payout method before applying."
         )
