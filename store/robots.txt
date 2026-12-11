@@ -1,3 +1,4 @@
 User-agent: *
 Allow: /
 Disallow: /drafts/
+Sitemap: https://ather-online-earning.pages.dev/sitemap.xml
