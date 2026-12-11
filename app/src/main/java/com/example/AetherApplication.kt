@@ -1,8 +1,12 @@
 package com.example
 
 import android.app.Application
+import android.app.ActivityManager
+import android.os.Process
 import android.os.Build
 import android.util.Log
+import android.webkit.WebView
+import com.example.ai.AiProviderType
 import com.example.ai.UnifiedAiGateway
 import com.example.continuity.BackupRecoveryManager
 import com.example.continuity.ResourceAutonomyMonitor
@@ -130,6 +134,25 @@ class AetherApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Fiverr and Freelancer run in dedicated Android processes with separate WebView
+        // data directories. Do this before any WebView can be initialized in those processes.
+        val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Application.getProcessName()
+        } else {
+            val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+            manager.runningAppProcesses?.firstOrNull { it.pid == Process.myPid() }?.processName.orEmpty()
+        }
+        val profileSuffix = when (processName.substringAfterLast(':')) {
+            "marketplace_fiverr" -> "aether_fiverr"
+            "marketplace_freelancer" -> "aether_freelancer"
+            else -> null
+        }
+        if (profileSuffix != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                WebView.setDataDirectorySuffix(profileSuffix)
+            }
+            return // Never start app-wide workers or open Room in isolated browser processes.
+        }
         // Robolectric unit tests instantiate a fresh Application per test method and inject
         // isolated TestScope/InMemoryAetherDao instances; launching real Dispatchers.IO
         // Room/DataStore tasks across test teardown leaks async exceptions before runTest.
@@ -145,6 +168,30 @@ class AetherApplication : Application() {
                 com.example.upgrade.ReleaseUpdateWorker.schedule(this@AetherApplication)
                 com.example.engineering.SoftwareRepairWorker.schedule(this@AetherApplication)
                 val cur = settingsStore.settingsFlow.first()
+                val enabledSlots = database.dao().getEnabledApiSlotsOnce()
+                fun hasUsableCredential(slot: com.example.data.local.ApiSlotEntity): Boolean {
+                    val provider = AiProviderType.fromStoredName(slot.providerType)
+                    return !provider.requiresApiKey || vault.hasSecret(slot.secretAlias)
+                }
+                val savedPrimary = enabledSlots.firstOrNull { it.id == cur.activePrimarySlotId }
+                val primarySlot = savedPrimary?.takeIf(::hasUsableCredential)
+                    ?: enabledSlots.firstOrNull(::hasUsableCredential)
+                    ?: savedPrimary
+                    ?: enabledSlots.firstOrNull()
+                if (primarySlot != null) {
+                    if (cur.activePrimarySlotId != primarySlot.id) {
+                        settingsStore.updateActivePrimarySlot(primarySlot.id)
+                    }
+                    val provider = AiProviderType.fromStoredName(primarySlot.providerType)
+                    if (provider.requiresApiKey && vault.hasSecret(primarySlot.secretAlias)) {
+                        runCatching {
+                            aiGateway.ensureSelectedModelAvailable(primarySlot, cur.prioritizeFreeModels)
+                        }.onFailure { error ->
+                            Log.w("AetherApplication", "Primary model auto-discovery failed", error)
+                        }
+                    }
+                }
+                Log.i("AetherApplication", "Bootstrap complete: ${database.dao().getAgentsOnce().size}/11 agents; primary=${primarySlot?.label ?: "none"}")
                 paperclipCoordinator.hydrateFromDaoAgents(
                     budgetMonthlyCents = cur.paperclipBudgetMonthlyCents,
                     defaultAdapter = cur.paperclipDefaultAdapter

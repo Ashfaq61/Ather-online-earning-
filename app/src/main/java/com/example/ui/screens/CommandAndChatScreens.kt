@@ -122,6 +122,7 @@ fun CeoCommandCenterScreen(
     val timeFormatter = remember { java.text.SimpleDateFormat("MMM dd, HH:mm", java.util.Locale.US) }
 
     val activeAgents = agents.count { it.status == "ACTIVE" }
+    val registeredAgents = agents.size.coerceAtMost(11)
     val runningTasks = tasks.count { it.status == "RUNNING" || it.status == "QUEUED" || it.status == "RECOVERING" }
     val completedTasks = tasks.count { it.status == "COMPLETED" }
     val failedTasks = tasks.count { it.status == "FAILED" }
@@ -368,8 +369,8 @@ fun CeoCommandCenterScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    MetricTile("ACTIVE AGENTS", "$activeAgents / ${agents.size}", ElectricCyan, Modifier.weight(1f))
-                    MetricTile("RUNNING", "$runningTasks", SovereignViolet, Modifier.weight(1f))
+                    MetricTile("REGISTERED AGENTS", "$registeredAgents / 11", ElectricCyan, Modifier.weight(1f))
+                    MetricTile("ACTIVE NOW", "$activeAgents", SovereignViolet, Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     MetricTile("COMPLETED", "$completedTasks", EmeraldVerified, Modifier.weight(1f))
