@@ -26,6 +26,8 @@ class MarketplaceBrowserPolicyTest {
         assertFalse(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Freelancer", "https://www.freelancer.com/projects/search"))
         assertFalse(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Upwork", "https://evil.example/jobs/123"))
         assertFalse(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Upwork", "http://www.upwork.com/jobs/123"))
+        assertFalse(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Upwork", "https://www.fiverr.com/buyer_requests/12345"))
+        assertFalse(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Unknown", "https://www.upwork.com/jobs/123"))
     }
 
     @Test fun commitmentsRequireApproval() {
