@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -196,7 +197,7 @@ fun BrowserAutomationScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(520.dp)
+                        .height((LocalConfiguration.current.screenHeightDp.dp * 0.78f).coerceAtLeast(560.dp))
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(verificationBanner, style = MaterialTheme.typography.labelMedium, color = EmeraldVerified)
