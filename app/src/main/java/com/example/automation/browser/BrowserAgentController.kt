@@ -2,6 +2,7 @@ package com.example.automation.browser
 
 import android.graphics.Bitmap
 import android.webkit.WebView
+import java.net.URI
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -28,8 +29,17 @@ data class BrowserDomSnapshot(
 object BrowserAgentController {
 
     fun isUrlPermitted(url: String): Boolean {
-        val trimmed = url.trim().lowercase()
-        return trimmed.startsWith("https://") || trimmed.startsWith("http://")
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("https", ignoreCase = true)) return false
+        if (uri.userInfo != null || uri.port !in listOf(-1, 443)) return false
+        val host = uri.host ?: return false
+        val marketplaceHost = host.equals("upwork.com", true) ||
+            host.equals("www.upwork.com", true) ||
+            host.equals("fiverr.com", true) ||
+            host.equals("www.fiverr.com", true) ||
+            host.equals("freelancer.com", true) ||
+            host.equals("www.freelancer.com", true)
+        return marketplaceHost || host.contains(".")
     }
 
     fun detectSecurityBarrier(title: String, bodyText: String, url: String, hasPasswordInput: Boolean, hasCaptchaFrame: Boolean): String? {
@@ -133,6 +143,12 @@ object BrowserAgentController {
             (function() {
               var el = document.querySelector($safeSelector);
               if (!el) return "NOT_FOUND";
+              var host = (window.location.hostname || '').toLowerCase();
+              var isMarketplace = ['upwork.com','www.upwork.com','fiverr.com','www.fiverr.com','freelancer.com','www.freelancer.com'].indexOf(host) >= 0;
+              var label = ((el.innerText || el.value || el.getAttribute('aria-label') || '') + ' ' + (el.name || '')).toLowerCase();
+              var isCommit = (el.type || '').toLowerCase() === 'submit' ||
+                /send|submit proposal|accept offer|accept contract|hire|place bid|withdraw|release milestone|create milestone|start contract/.test(label);
+              if (isMarketplace && isCommit) return "BLOCKED_APPROVAL_REQUIRED";
               el.scrollIntoView({behavior: 'smooth', block: 'center'});
               el.click();
               return "CLICKED:" + (el.innerText || el.tagName);
@@ -141,7 +157,7 @@ object BrowserAgentController {
         webView.evaluateJavascript(script) { raw ->
             val cleaned = cleanJsString(raw)
             val ok = cleaned.startsWith("CLICKED:")
-            onVerified(ok, cleaned)
+            onVerified(ok, if (cleaned == "BLOCKED_APPROVAL_REQUIRED") "Blocked: marketplace submission/action requires human approval." else cleaned)
         }
     }
 
@@ -152,7 +168,11 @@ object BrowserAgentController {
             (function() {
               var el = document.querySelector($safeSelector);
               if (!el) return "NOT_FOUND";
-              if (el.type && el.type.toLowerCase() === 'password') return "BLOCKED_PASSWORD_FIELD";
+              var kind = (el.type || '').toLowerCase();
+              var autocomplete = (el.autocomplete || '').toLowerCase();
+              var name = (el.name || el.id || '').toLowerCase();
+              if (kind === 'password' || kind === 'hidden' || kind === 'tel' ||
+                  autocomplete === 'one-time-code' || /otp|one.?time.?code|verification.?code/.test(name)) return "BLOCKED_SENSITIVE_FIELD";
               el.focus();
               el.value = $safeValue;
               el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -163,7 +183,7 @@ object BrowserAgentController {
         webView.evaluateJavascript(script) { raw ->
             val cleaned = cleanJsString(raw)
             val ok = cleaned == "VERIFIED_VALUE"
-            onVerified(ok, cleaned)
+            onVerified(ok, if (cleaned == "BLOCKED_SENSITIVE_FIELD") "Blocked: password, OTP, telephone and hidden fields require manual entry." else cleaned)
         }
     }
 
