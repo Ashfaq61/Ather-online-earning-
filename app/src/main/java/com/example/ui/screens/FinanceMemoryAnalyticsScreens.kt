@@ -335,6 +335,32 @@ fun AnalyticsScreen(
         }
 
         item {
+            Text("Recent AETHER Activity", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+        }
+        if (tasks.isEmpty()) {
+            item {
+                AetherPanelCard {
+                    Text("No task activity has been recorded yet.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                }
+            }
+        }
+        items(tasks.sortedByDescending { it.updatedAt }.take(12), key = { "activity_${it.id}" }) { task ->
+            AetherPanelCard(borderColor = statusColor(task.status)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(task.title, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                    StatusPill(task.status, statusColor(task.status))
+                }
+                Text("${task.department} • Updated ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(task.updatedAt))}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                if (task.resultSummary.isNotBlank()) {
+                    Text(task.resultSummary, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                }
+                if (task.requiresApproval || task.status == "AWAITING_APPROVAL") {
+                    Text("Human approval required before external action.", style = MaterialTheme.typography.labelSmall, color = AmberWarning)
+                }
+            }
+        }
+
+        item {
             Text("Execution Trace Timeline (OpenTelemetry / Redacted)", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
         }
         if (traceSpans.isEmpty()) {
