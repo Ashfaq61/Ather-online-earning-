@@ -8,6 +8,7 @@ class MarketplaceBrowserPolicyTest {
         assertTrue(MarketplaceBrowserPolicy.evaluateNavigation("https://www.upwork.com/jobs").allowed)
         assertTrue(MarketplaceBrowserPolicy.evaluateNavigation("https://www.fiverr.com/").allowed)
         assertTrue(MarketplaceBrowserPolicy.evaluateNavigation("https://www.freelancer.com/").allowed)
+        assertTrue(MarketplaceBrowserPolicy.evaluateNavigation("https://www.upwork.com/jobs/").allowed)
         assertFalse(MarketplaceBrowserPolicy.evaluateNavigation("http://www.upwork.com/").allowed)
         assertFalse(MarketplaceBrowserPolicy.evaluateNavigation("https://upwork.com.evil.example/").allowed)
         assertFalse(MarketplaceBrowserPolicy.evaluateNavigation("https://evil.example/").allowed)
