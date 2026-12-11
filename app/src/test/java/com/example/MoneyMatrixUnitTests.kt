@@ -69,30 +69,29 @@ class MoneyMatrixUnitTests {
     }
 
     @Test
-    fun `drama engine seeds tasks and tracks legitimate watch progress`() = runTest {
+    fun `drama engine does not seed fictional offers and blocks credit without receipt evidence`() = runTest {
         dramaEngine.seedInitialDramaTasksIfEmpty()
-        val tasks = dao.getDramaTasksOnce()
-        assertEquals(3, tasks.size)
+        assertTrue(dao.getDramaTasksOnce().isEmpty())
 
-        val first = tasks.first()
-        assertEquals("AVAILABLE", first.status)
-
-        // Log 5 minutes (300 seconds)
-        val updated = dramaEngine.recordWatchProgress(first.id, 300)
-        assertNotNull(updated)
-        assertEquals(300, updated!!.watchedSeconds)
-        assertEquals("IN_PROGRESS", updated.status)
-
-        // Complete the drama task (durationMinutes * 60)
-        val fullSeconds = first.durationMinutes * 60
-        val completed = dramaEngine.recordWatchProgress(first.id, fullSeconds)
+        val task = MoneyMatrixDramaTaskEntity(
+            id = "drama_test",
+            platformName = "Test platform",
+            dramaTitle = "Test content",
+            episodeTitle = "Test episode",
+            officialWatchUrl = "https://example.com",
+            durationMinutes = 5,
+            rewardPoints = 0,
+            rewardAmount = 0.0,
+            status = "AVAILABLE",
+            payoutEvidenceNote = "Illustrative opportunity only; no receipt."
+        )
+        dao.upsertDramaTask(task)
+        val completed = dramaEngine.recordWatchProgress(task.id, 300)
         assertNotNull(completed)
         assertEquals("WATCHED_AWAITING_CREDIT", completed!!.status)
 
-        // Confirm credit
-        val credited = dramaEngine.confirmRewardCredit(first.id)
-        assertNotNull(credited)
-        assertEquals("CREDITED", credited!!.status)
+        val credited = dramaEngine.confirmRewardCredit(task.id)
+        assertNull("No reward can be credited without a positive verified reward and receipt reference", credited)
     }
 
     @Test
@@ -112,10 +111,26 @@ class MoneyMatrixUnitTests {
         assertTrue(adTasks.isNotEmpty())
 
         val task = adTasks.first()
+        assertEquals(0.0, task.rewardAmountUsd, 0.0)
+        assertNull("Unverified seeded ad offers must not be executed", adsEngine.recordAdTaskCompletion(task.id))
+        assertEquals(0, dao.getAdTaskByIdOnce(task.id)?.dailyCompletedCount)
+
+        val verifiedTask = task.copy(
+            rewardAmountUsd = 0.03,
+            earningsPerMinuteUsd = 0.03,
+            platformPayingStatus = "PAYING"
+        )
+        dao.upsertAdTask(verifiedTask)
         val completed = adsEngine.recordAdTaskCompletion(task.id)
         assertNotNull(completed)
         assertEquals(1, completed!!.dailyCompletedCount)
-        assertEquals("COMPLETED", completed.status)
+        assertEquals("PENDING_APPROVAL", completed.status)
+        assertEquals("PAYING", completed.platformPayingStatus)
+
+        val atDailyLimit = verifiedTask.copy(dailyCompletedCount = verifiedTask.dailyLimitCount, status = "AVAILABLE")
+        dao.upsertAdTask(atDailyLimit)
+        assertNull(adsEngine.recordAdTaskCompletion(task.id))
+        assertEquals(atDailyLimit.dailyLimitCount, dao.getAdTaskByIdOnce(task.id)?.dailyCompletedCount)
     }
 
     @Test
@@ -151,9 +166,18 @@ class MoneyMatrixUnitTests {
             honestVerdict = "High utility platform."
         )
         assertTrue(outline.contains("### [AUTHENTIC REVIEW & TEST REPORT]"))
-        assertTrue(outline.contains("MANDATORY DISCLOSURE"))
+        assertTrue(outline.contains("INCENTIVE DISCLOSURE"))
         assertTrue(outline.contains("Clean UI"))
         assertTrue(outline.contains("Needs dark mode toggle"))
+    }
+
+    @Test
+    fun `review platform catalogue does not claim unverified rates or country eligibility`() {
+        val platforms = reviewEngine.getKnownReviewPlatforms()
+        assertTrue(platforms.isNotEmpty())
+        assertTrue(platforms.all { it.avgCompensationUsd == 0.0 })
+        assertTrue(platforms.all { it.avgDurationMinutes == 0 })
+        assertTrue(platforms.all { it.supportedCountries.isEmpty() })
     }
 
     @Test
@@ -161,6 +185,7 @@ class MoneyMatrixUnitTests {
         reviewEngine.seedInitialReviewOpportunitiesIfEmpty()
         val opps = dao.getReviewOpportunitiesOnce()
         assertTrue(opps.isNotEmpty())
+        assertTrue(opps.all { it.compensationUsd == 0.0 && it.eligibleCountriesCsv.isBlank() })
 
         val opp = opps.first()
         assertEquals("DISCOVERED", opp.submissionStatus)
@@ -174,6 +199,14 @@ class MoneyMatrixUnitTests {
 
         val approved = reviewEngine.updateSubmissionStatus(opp.id, "APPROVED")
         assertEquals("APPROVED", approved!!.submissionStatus)
+
+        assertNull("A review cannot be marked paid without verified payout evidence",
+            reviewEngine.updateSubmissionStatus(opp.id, "PAID"))
+        dao.upsertReviewOpportunity(approved.copy(payoutProofVerified = true))
+        val paid = reviewEngine.updateSubmissionStatus(opp.id, "PAID")
+        assertEquals("PAID", paid!!.submissionStatus)
+        assertNull("Unknown workflow statuses must be rejected",
+            reviewEngine.updateSubmissionStatus(opp.id, "AUTO_PAID"))
     }
 
     // --- 4. GLOBAL PLATFORM DISCOVERY ENGINE TESTS ---
@@ -182,21 +215,7 @@ class MoneyMatrixUnitTests {
         assertEquals(16, discoveryEngine.canonicalCategories.size)
         discoveryEngine.seedInitialGlobalPlatformsIfEmpty()
         val platforms = dao.getGlobalPlatformsOnce()
-        assertTrue(platforms.size >= 5)
-
-        val tamasha = platforms.first { it.id == "gp_tamasha" }
-        assertEquals("DRAMA_WATCHING", tamasha.category)
-        assertTrue(tamasha.acceptsPakistan)
-        assertTrue(tamasha.paymentMethodsCsv.contains("JAZZCASH"))
-        assertNotNull(tamasha.officialWebsite)
-        assertNotNull(tamasha.registrationRequirements)
-        assertNotNull(tamasha.ageRequirements)
-        assertNotNull(tamasha.earningMethod)
-        assertNotNull(tamasha.actualPayoutEvidence)
-        assertNotNull(tamasha.userReviewsAndComplaints)
-        assertNotNull(tamasha.termsAndConditionsSummary)
-        assertNotNull(tamasha.apiAvailability)
-        assertTrue(tamasha.riskAndScamScore >= 90.0)
+        assertTrue("Unverified hard-coded earning catalog must not be seeded", platforms.isEmpty())
     }
 
     @Test
@@ -310,7 +329,9 @@ class MoneyMatrixUnitTests {
         assertNotNull(report)
         assertTrue(report.totalNetUsd >= 0.0)
         assertTrue(report.totalPkr >= 0.0)
-        assertTrue(report.hoursSpent > 0.0)
+        assertEquals(0.0, report.hoursSpent, 0.0)
+        assertEquals(0.0, report.totalGrossUsd, 0.0)
+        assertEquals(0.0, report.totalNetUsd, 0.0)
         assertTrue(report.executiveSummary.contains("CEO Strategic Directive"))
     }
 }

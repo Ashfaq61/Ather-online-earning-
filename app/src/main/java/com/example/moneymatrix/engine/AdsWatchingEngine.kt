@@ -23,37 +23,37 @@ class AdsWatchingEngine(
             name = "Freecash Offerwall & Rewarded Video",
             officialUrl = "https://freecash.com",
             adFormat = "REWARDED_VIDEO",
-            avgEarningsPerMinuteUsd = 0.035,
+            avgEarningsPerMinuteUsd = 0.0,
             dailyLimitCount = 30,
-            payingStatus = "PAYING",
+            payingStatus = "UNVERIFIED",
             supportedWithdrawals = listOf("PayPal", "Crypto", "Visa", "Gift Cards"),
-            notes = "Top-tier verified offerwall. Fast payouts with $0.50 minimum for crypto or $5 for PayPal."
+            notes = "Research listing only; current eligibility, rewards, and payout terms have not been independently verified."
         ),
         EvaluatedAdNetwork(
             name = "Timebucks Rewarded Ads & Slides",
             officialUrl = "https://timebucks.com",
             adFormat = "PTC",
-            avgEarningsPerMinuteUsd = 0.015,
+            avgEarningsPerMinuteUsd = 0.0,
             dailyLimitCount = 25,
-            payingStatus = "PAYING",
+            payingStatus = "UNVERIFIED",
             supportedWithdrawals = listOf("Payeer", "AirTM", "Litecoin"),
-            notes = "Legitimate microtask & ad click site with weekly payments. Supports Pakistan directly via Payeer/AirTM."
+            notes = "Research listing only; current eligibility, rewards, and payout terms have not been independently verified."
         ),
         EvaluatedAdNetwork(
             name = "Cointiply Rewarded Faucet & Ads",
             officialUrl = "https://cointiply.com",
             adFormat = "REWARDED_VIDEO",
-            avgEarningsPerMinuteUsd = 0.020,
+            avgEarningsPerMinuteUsd = 0.0,
             dailyLimitCount = 20,
-            payingStatus = "PAYING",
+            payingStatus = "UNVERIFIED",
             supportedWithdrawals = listOf("Bitcoin", "Dodgecoin", "Dash"),
-            notes = "Established rewards portal. Reliable crypto payouts with genuine human captcha validation."
+            notes = "Research listing only; current eligibility, rewards, and payout terms have not been independently verified."
         ),
         EvaluatedAdNetwork(
             name = "AdFly Legacy Pay-to-Click",
             officialUrl = "https://adfly.com",
             adFormat = "PTC",
-            avgEarningsPerMinuteUsd = 0.002,
+            avgEarningsPerMinuteUsd = 0.0,
             dailyLimitCount = 10,
             payingStatus = "STOPPED_PAYING_SCAM",
             supportedWithdrawals = listOf("PayPal", "Payoneer"),
@@ -63,11 +63,11 @@ class AdsWatchingEngine(
             name = "Lootup Rewarded Videos",
             officialUrl = "https://lootup.me",
             adFormat = "OFFERWALL",
-            avgEarningsPerMinuteUsd = 0.025,
+            avgEarningsPerMinuteUsd = 0.0,
             dailyLimitCount = 15,
-            payingStatus = "PAYING",
+            payingStatus = "UNVERIFIED",
             supportedWithdrawals = listOf("PayPal", "Crypto", "Gift Cards"),
-            notes = "Verified offerwall aggregator paying out via PayPal and crypto within 48 hours."
+            notes = "Research listing only; current eligibility, rewards, and payout terms have not been independently verified."
         )
     )
 
@@ -82,39 +82,39 @@ class AdsWatchingEngine(
                     platformName = "Freecash Offerwall & Rewarded Video",
                     officialUrl = "https://freecash.com/rewards/ads",
                     adFormat = "REWARDED_VIDEO",
-                    rewardAmountUsd = 0.04,
+                    rewardAmountUsd = 0.0,
                     viewingTimeSeconds = 60,
-                    earningsPerMinuteUsd = calculateEarningsPerMinute(0.04, 60),
+                    earningsPerMinuteUsd = 0.0,
                     dailyLimitCount = 20,
                     dailyCompletedCount = 0,
                     status = "AVAILABLE",
-                    platformPayingStatus = "PAYING"
+                    platformPayingStatus = "UNVERIFIED"
                 ),
                 MoneyMatrixAdTaskEntity(
                     id = "ad_task_2",
                     platformName = "Timebucks Rewarded Ads & Slides",
                     officialUrl = "https://timebucks.com/tasks/clicks",
                     adFormat = "PTC",
-                    rewardAmountUsd = 0.015,
+                    rewardAmountUsd = 0.0,
                     viewingTimeSeconds = 30,
-                    earningsPerMinuteUsd = calculateEarningsPerMinute(0.015, 30),
+                    earningsPerMinuteUsd = 0.0,
                     dailyLimitCount = 25,
                     dailyCompletedCount = 0,
                     status = "AVAILABLE",
-                    platformPayingStatus = "PAYING"
+                    platformPayingStatus = "UNVERIFIED"
                 ),
                 MoneyMatrixAdTaskEntity(
                     id = "ad_task_3",
                     platformName = "Cointiply Rewarded Faucet & Ads",
                     officialUrl = "https://cointiply.com/ptc",
                     adFormat = "REWARDED_VIDEO",
-                    rewardAmountUsd = 0.02,
+                    rewardAmountUsd = 0.0,
                     viewingTimeSeconds = 45,
-                    earningsPerMinuteUsd = calculateEarningsPerMinute(0.02, 45),
+                    earningsPerMinuteUsd = 0.0,
                     dailyLimitCount = 15,
                     dailyCompletedCount = 0,
                     status = "AVAILABLE",
-                    platformPayingStatus = "PAYING"
+                    platformPayingStatus = "UNVERIFIED"
                 )
             )
             dao.upsertAdTasks(initial)
@@ -135,6 +135,24 @@ class AdsWatchingEngine(
      */
     suspend fun recordAdTaskCompletion(taskId: String): MoneyMatrixAdTaskEntity? {
         val task = dao.getAdTaskByIdOnce(taskId) ?: return null
+        if (task.dailyCompletedCount >= task.dailyLimitCount) {
+            return null
+        }
+
+        if (task.platformPayingStatus != "PAYING" || task.rewardAmountUsd <= 0.0) {
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    actor = "AdsWatchingAgent",
+                    action = "AD_TASK_BLOCKED_UNVERIFIED",
+                    target = task.platformName,
+                    policyResult = "BLOCKED",
+                    details = "Task not executed: live reward and payout eligibility are not verified."
+                )
+            )
+            return null
+        }
+
         if (task.platformPayingStatus == "STOPPED_PAYING_SCAM") {
             dao.insertAuditLog(
                 AuditLogEntity(
@@ -150,11 +168,7 @@ class AdsWatchingEngine(
         }
 
         val newCompletedCount = task.dailyCompletedCount + 1
-        val newStatus = if (newCompletedCount >= task.dailyLimitCount) {
-            "LIMIT_REACHED"
-        } else {
-            "COMPLETED"
-        }
+        val newStatus = "PENDING_APPROVAL"
 
         val updated = task.copy(
             dailyCompletedCount = newCompletedCount,
@@ -168,10 +182,10 @@ class AdsWatchingEngine(
             AuditLogEntity(
                 id = UUID.randomUUID().toString(),
                 actor = "AdsWatchingAgent",
-                action = "AD_TASK_COMPLETED",
+                action = "AD_VIEW_RECORDED_PENDING_APPROVAL",
                 target = task.platformName,
                 policyResult = "ALLOWED",
-                details = "Completed ${task.adFormat} ad on ${task.platformName}. Reward: $${task.rewardAmountUsd} (${updated.dailyCompletedCount}/${task.dailyLimitCount} today)."
+                details = "Recorded ${task.adFormat} ad view on ${task.platformName}. Any reward remains pending platform approval; no payout is assumed (${updated.dailyCompletedCount}/${task.dailyLimitCount} views today)."
             )
         )
         return updated

@@ -24,9 +24,9 @@ class DramaWatchingEngine(
             officialUrl = "https://tamashaweb.com",
             supportedRewards = listOf("Coins", "JazzCash", "Mobile Balance"),
             minWithdrawalPkr = 50.0,
-            isVerifiedPaying = true,
+            isVerifiedPaying = false,
             scamRiskScore = 0.05,
-            notes = "Legitimate Pakistani entertainment platform. Daily check-in and promo watch coins redeemable via JazzCash."
+            notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         ),
         EvaluatedDramaPlatform(
             name = "Tapmad Rewards",
@@ -34,9 +34,9 @@ class DramaWatchingEngine(
             officialUrl = "https://www.tapmad.com",
             supportedRewards = listOf("Subscription Discounts", "Easypaisa", "Vouchers"),
             minWithdrawalPkr = 100.0,
-            isVerifiedPaying = true,
+            isVerifiedPaying = false,
             scamRiskScore = 0.08,
-            notes = "Pakistani sports and drama streaming service with seasonal watch-and-win promo campaigns."
+            notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         ),
         EvaluatedDramaPlatform(
             name = "SnackVideo Creator & Watch Program",
@@ -44,9 +44,9 @@ class DramaWatchingEngine(
             officialUrl = "https://www.snackvideo.com",
             supportedRewards = listOf("Coins", "JazzCash", "Easypaisa"),
             minWithdrawalPkr = 25.0,
-            isVerifiedPaying = true,
+            isVerifiedPaying = false,
             scamRiskScore = 0.12,
-            notes = "Short drama series and entertainment videos. Daily coin conversion to PKR with direct JazzCash/Easypaisa payout."
+            notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         ),
         EvaluatedDramaPlatform(
             name = "MyPoints Video / Watch",
@@ -54,9 +54,9 @@ class DramaWatchingEngine(
             officialUrl = "https://www.mypoints.com",
             supportedRewards = listOf("Points", "PayPal", "Amazon Gift Cards"),
             minWithdrawalPkr = 2785.0, // $10
-            isVerifiedPaying = true,
+            isVerifiedPaying = false,
             scamRiskScore = 0.04,
-            notes = "Long-standing US loyalty portal paying for viewing news, entertainment clips, and trailer playlists."
+            notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         ),
         EvaluatedDramaPlatform(
             name = "Swagbucks Watch",
@@ -64,9 +64,9 @@ class DramaWatchingEngine(
             officialUrl = "https://www.swagbucks.com",
             supportedRewards = listOf("SB Points", "PayPal", "Payoneer", "Gift Cards"),
             minWithdrawalPkr = 1392.5, // $5
-            isVerifiedPaying = true,
+            isVerifiedPaying = false,
             scamRiskScore = 0.03,
-            notes = "Verified global rewards portal with curated media playlists and verified PayPal/Payoneer redemption."
+            notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         ),
         EvaluatedDramaPlatform(
             name = "ClipClaps Rewards",
@@ -84,9 +84,9 @@ class DramaWatchingEngine(
             officialUrl = "https://givvyvideos.com",
             supportedRewards = listOf("Coins", "Payeer", "Coinbase", "Easypaisa (via P2P)"),
             minWithdrawalPkr = 100.0,
-            isVerifiedPaying = true,
+            isVerifiedPaying = false,
             scamRiskScore = 0.20,
-            notes = "Music and drama video listening platform with low minimum withdrawal ($0.19 to $1.00)."
+            notes = "Research listing only; reward availability and payout terms are not independently verified. Check the official platform."
         )
     )
 
@@ -94,65 +94,8 @@ class DramaWatchingEngine(
      * Seeds initial curated drama tasks if none exist.
      */
     suspend fun seedInitialDramaTasksIfEmpty() {
-        if (dao.getDramaTasksOnce().isEmpty()) {
-            val initial = listOf(
-                MoneyMatrixDramaTaskEntity(
-                    id = "drama_task_1",
-                    platformName = "Tamasha TV Rewards",
-                    dramaTitle = "Parizaad (Official HD)",
-                    episodeTitle = "Episode 01 - Full HD Stream",
-                    officialWatchUrl = "https://tamashaweb.com/watch/parizaad-ep-1",
-                    durationMinutes = 38,
-                    watchedSeconds = 0,
-                    rewardPoints = 250,
-                    rewardCurrency = "PKR",
-                    rewardAmount = 15.0,
-                    status = "AVAILABLE",
-                    payoutEvidenceNote = "Tamasha reward coins redeemable via JazzCash. Requires genuine human viewing.",
-                    countryAvailabilityCsv = "PK",
-                    timeSpentMinutes = 0,
-                    isVerifiedPaying = true,
-                    scamRiskScore = 0.05
-                ),
-                MoneyMatrixDramaTaskEntity(
-                    id = "drama_task_2",
-                    platformName = "SnackVideo Creator & Watch Program",
-                    dramaTitle = "Zindagi Gulzar Hai Shorts",
-                    episodeTitle = "Mini Episode Series - Part 1",
-                    officialWatchUrl = "https://snackvideo.com/drama/zgh-part-1",
-                    durationMinutes = 12,
-                    watchedSeconds = 0,
-                    rewardPoints = 120,
-                    rewardCurrency = "PKR",
-                    rewardAmount = 8.5,
-                    status = "AVAILABLE",
-                    payoutEvidenceNote = "Coins convert to PKR at midnight; withdrawable to Easypaisa.",
-                    countryAvailabilityCsv = "PK,GLOBAL",
-                    timeSpentMinutes = 0,
-                    isVerifiedPaying = true,
-                    scamRiskScore = 0.12
-                ),
-                MoneyMatrixDramaTaskEntity(
-                    id = "drama_task_3",
-                    platformName = "Swagbucks Watch",
-                    dramaTitle = "Global Drama Spotlight & Trailers",
-                    episodeTitle = "Entertainment & Series Roundup #42",
-                    officialWatchUrl = "https://www.swagbucks.com/watch/video/entertainment-spotlight",
-                    durationMinutes = 20,
-                    watchedSeconds = 0,
-                    rewardPoints = 40,
-                    rewardCurrency = "USD",
-                    rewardAmount = 0.40,
-                    status = "AVAILABLE",
-                    payoutEvidenceNote = "40 SB credited on completion. Verified PayPal/Payoneer payout proof on file.",
-                    countryAvailabilityCsv = "US,UK,CA,AU,GLOBAL",
-                    timeSpentMinutes = 0,
-                    isVerifiedPaying = true,
-                    scamRiskScore = 0.03
-                )
-            )
-            dao.upsertDramaTasks(initial)
-        }
+        // No fabricated episodes or rewards are seeded. Live opportunities must be
+        // discovered from an official platform listing before they appear as tasks.
     }
 
     /**
@@ -200,7 +143,9 @@ class DramaWatchingEngine(
      */
     suspend fun confirmRewardCredit(taskId: String): MoneyMatrixDramaTaskEntity? {
         val task = dao.getDramaTaskByIdOnce(taskId) ?: return null
-        if (task.status != "WATCHED_AWAITING_CREDIT") {
+        if (task.status != "WATCHED_AWAITING_CREDIT" ||
+            task.rewardAmount <= 0.0 ||
+            !task.payoutEvidenceNote.startsWith("VERIFIED_RECEIPT:")) {
             return null
         }
         val credited = task.copy(
