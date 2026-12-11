@@ -23,5 +23,8 @@ This catalogue defines services AETHER may prepare or deliver when the required 
 - Publishing, account changes, contracts, submissions, delivery, and withdrawals require explicit user approval.
 - No fabricated experience, reviews, certifications, or portfolio work; no CAPTCHA bypass; no credential/OTP/cookie storage.
 
+## Android app surface
+The Android Digital Products screen also presents the service groups and their current automation limits. This UI is descriptive; it does not activate integrations or authorize marketplace actions.
+
 ## Delivery quality gate
 Before marking a project delivered, attach the actual output files or source link, list what was tested, record test results, note known limitations, and obtain user approval for external publication or submission.
