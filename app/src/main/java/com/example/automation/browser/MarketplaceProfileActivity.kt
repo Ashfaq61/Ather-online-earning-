@@ -61,19 +61,22 @@ abstract class MarketplaceProfileActivity : Activity() {
             setTextColor(Color.BLACK)
             setPadding(4, 8, 4, 8)
         }
-        root.addView(heading, LinearLayout.LayoutParams(-1, -2))
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        controls.addView(heading, LinearLayout.LayoutParams(-1, -2))
 
         address = EditText(this).apply {
             setSingleLine(true)
             setText("https://$marketplaceRoot/")
             hint = "HTTPS marketplace address"
         }
-        root.addView(address, LinearLayout.LayoutParams(-1, -2))
+        controls.addView(address, LinearLayout.LayoutParams(-1, -2))
         val go = Button(this).apply {
             text = "Open address"
             setOnClickListener { navigate(address.text.toString()) }
         }
-        root.addView(go, LinearLayout.LayoutParams(-1, -2))
+        controls.addView(go, LinearLayout.LayoutParams(-1, -2))
         val inspect = Button(this).apply {
             text = "Inspect current page (read-only)"
             setOnClickListener {
@@ -85,17 +88,17 @@ abstract class MarketplaceProfileActivity : Activity() {
                 }
             }
         }
-        root.addView(inspect, LinearLayout.LayoutParams(-1, -2))
+        controls.addView(inspect, LinearLayout.LayoutParams(-1, -2))
         val saveLead = Button(this).apply {
             text = "Save visible job as AETHER lead (draft only)"
             setOnClickListener { saveInspectedJobLead() }
         }
-        root.addView(saveLead, LinearLayout.LayoutParams(-1, -2))
+        controls.addView(saveLead, LinearLayout.LayoutParams(-1, -2))
         val captureJobs = Button(this).apply {
             text = "Capture visible job opportunities (read-only)"
             setOnClickListener { captureVisibleJobLinks() }
         }
-        root.addView(captureJobs, LinearLayout.LayoutParams(-1, -2))
+        controls.addView(captureJobs, LinearLayout.LayoutParams(-1, -2))
         val autoCapture = CheckBox(this).apply {
             text = "Automatically save visible job links while I browse (read-only)"
             setTextColor(Color.DKGRAY)
@@ -105,19 +108,19 @@ abstract class MarketplaceProfileActivity : Activity() {
                 status.text = if (checked) "Automatic read-only job capture is ON for this marketplace profile." else "Automatic job capture is OFF."
             }
         }
-        root.addView(autoCapture, LinearLayout.LayoutParams(-1, -2))
+        controls.addView(autoCapture, LinearLayout.LayoutParams(-1, -2))
         val draftProposal = Button(this).apply {
             text = "Draft proposal with free AI (never send)"
             setOnClickListener { draftProposalForSavedLead() }
         }
-        root.addView(draftProposal, LinearLayout.LayoutParams(-1, -2))
+        controls.addView(draftProposal, LinearLayout.LayoutParams(-1, -2))
 
         status = TextView(this).apply {
             text = "Sign in manually. Passwords and OTPs are not read or stored by AETHER."
             setTextColor(Color.DKGRAY)
             setPadding(4, 8, 4, 8)
         }
-        root.addView(status, LinearLayout.LayoutParams(-1, -2))
+        controls.addView(status, LinearLayout.LayoutParams(-1, -2))
 
         browser = WebView(this)
         browser.settings.apply {
@@ -153,7 +156,14 @@ abstract class MarketplaceProfileActivity : Activity() {
                 }
             }
         }
-        root.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f))
+        // Keep controls in a compact scrollable strip; give the actual marketplace page
+        // three times the vertical share so job listings are readable on small phones.
+        val controlsScroll = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(controls, android.widget.ScrollView.LayoutParams(-1, -2))
+        }
+        root.addView(controlsScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(browser, LinearLayout.LayoutParams(-1, 0, 3f))
         setContentView(root)
         restoreLastSavedLead()
         val restored = savedInstanceState?.getBundle("marketplace_webview_state")?.let { state ->
