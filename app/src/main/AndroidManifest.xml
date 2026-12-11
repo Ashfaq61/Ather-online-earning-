@@ -35,6 +35,12 @@
             android:theme="@style/Theme.MyApplication" />
 
         <activity
+            android:name=".automation.browser.UpworkBrowserActivity"
+            android:exported="false"
+            android:label="AETHER Upwork Browser"
+            android:theme="@style/Theme.MyApplication" />
+
+        <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
