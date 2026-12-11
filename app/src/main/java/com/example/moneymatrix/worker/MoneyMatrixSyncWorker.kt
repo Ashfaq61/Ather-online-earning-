@@ -77,15 +77,38 @@ class MoneyMatrixSyncWorker(
         discoveryEngine.seedInitialGlobalPlatformsIfEmpty()
         // Reconcile legacy seeded catalogue rows on existing installs without a Room schema change.
         // Only app-owned seed IDs are normalized; user-entered records are left untouched.
-        dao.getDramaTasksOnce().filter { it.id in setOf("drama_task_1", "drama_task_2", "drama_task_3") && it.isVerifiedPaying }.forEach {
-            dao.upsertDramaTask(it.copy(isVerifiedPaying = false, updatedAt = System.currentTimeMillis()))
+        val legacyDramaSeedIds = setOf("drama_task_1", "drama_task_2", "drama_task_3")
+        dao.getDramaTasksOnce().filter { it.id in legacyDramaSeedIds }.forEach {
+            dao.deleteDramaTask(it.id)
         }
-        dao.getAdTasksOnce().filter { it.id in setOf("ad_task_1", "ad_task_2", "ad_task_3") && it.platformPayingStatus == "PAYING" }.forEach {
-            dao.upsertAdTask(it.copy(platformPayingStatus = "UNVERIFIED", updatedAt = System.currentTimeMillis()))
+        val legacyAdSeedIds = setOf("ad_task_1", "ad_task_2", "ad_task_3")
+        dao.getAdTasksOnce().filter { it.id in legacyAdSeedIds }.forEach {
+            dao.upsertAdTask(
+                it.copy(
+                    rewardAmountUsd = 0.0,
+                    earningsPerMinuteUsd = 0.0,
+                    platformPayingStatus = "UNVERIFIED",
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
         }
-        dao.getReviewOpportunitiesOnce().filter { it.id in setOf("rev_opp_1", "rev_opp_2", "rev_opp_3") && it.payoutProofVerified }.forEach {
-            dao.upsertReviewOpportunity(it.copy(payoutProofVerified = false, updatedAt = System.currentTimeMillis()))
+        val legacyReviewSeedIds = setOf("rev_opp_1", "rev_opp_2", "rev_opp_3")
+        dao.getReviewOpportunitiesOnce().filter { it.id in legacyReviewSeedIds }.forEach {
+            dao.upsertReviewOpportunity(
+                it.copy(
+                    compensationUsd = 0.0,
+                    estimatedMinutes = 0,
+                    hourlyEquivalentUsd = 0.0,
+                    eligibleCountriesCsv = "",
+                    payoutProofVerified = false,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
         }
+        // Remove only known app-owned placeholder platform and report IDs.
+        setOf("gp_tamasha", "gp_freecash", "gp_usertesting", "gp_remotasks", "gp_swagbucks", "gp_fiverr", "gp_scam_fakeclix")
+            .forEach { dao.deleteGlobalPlatform(it) }
+        dao.deleteMoneyMatrixReport("mm_rep_daily_initial")
 
         accountManager.seedInitialAccountsIfEmpty()
         ceoOrchestrator.seedInitialReportsIfEmpty()
