@@ -487,6 +487,7 @@ class AetherUnitTests {
         CompanyBootstrapSeeder.requiredDepartments.forEach { dept ->
             assertTrue("Missing required department: $dept", dept in departmentsPresent)
         }
+        assertTrue(agents.filter { !it.isCustomCreated }.all { it.status == "IDLE" })
     }
 
     @Test
@@ -1054,6 +1055,10 @@ class AetherUnitTests {
         assertEquals("COMPLETED", tasksAfter["t_qa"]?.status)
         assertEquals("COMPLETED", tasksAfter["t_fin"]?.status)
         assertEquals("AWAITING_APPROVAL", tasksAfter["t_gated"]?.status)
+        val agentsAfter = dao.getAgentsOnce().associateBy { it.id }
+        assertEquals("IDLE", agentsAfter["agent_security"]?.status)
+        assertEquals("IDLE", agentsAfter["agent_qa"]?.status)
+        assertEquals("IDLE", agentsAfter["agent_finance"]?.status)
     }
 
     @Test
@@ -1426,6 +1431,9 @@ class AetherUnitTests {
                 checkpointData = "checkpoint=2;progress=halfway"
             )
             roomDao.upsertTask(interrupted)
+            roomDao.getAgentsOnce().first { it.id == "agent_security" }.let {
+                roomDao.upsertAgent(it.copy(status = "ACTIVE"))
+            }
 
             val vault = KeystoreVault(context)
             val engineBeforeRestart = CeoOrchestratorEngine(
@@ -1437,6 +1445,7 @@ class AetherUnitTests {
             )
             val recoveredCount = engineBeforeRestart.recoverInterruptedTasksOnStartup()
             assertEquals(1, recoveredCount)
+            assertEquals("IDLE", roomDao.getAgentsOnce().first { it.id == "agent_security" }.status)
             val recovering = roomDao.getTaskByIdOnce("t_interrupted_1")
             assertEquals("RECOVERING", recovering?.status)
             assertEquals(2, recovering?.checkpointStep)
