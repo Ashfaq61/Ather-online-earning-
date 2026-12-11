@@ -172,6 +172,15 @@ class MoneyMatrixUnitTests {
     }
 
     @Test
+    fun `review platform catalogue does not claim unverified rates or country eligibility`() {
+        val platforms = reviewEngine.getKnownReviewPlatforms()
+        assertTrue(platforms.isNotEmpty())
+        assertTrue(platforms.all { it.avgCompensationUsd == 0.0 })
+        assertTrue(platforms.all { it.avgDurationMinutes == 0 })
+        assertTrue(platforms.all { it.supportedCountries.isEmpty() })
+    }
+
+    @Test
     fun `review engine transitions through workflow statuses`() = runTest {
         reviewEngine.seedInitialReviewOpportunitiesIfEmpty()
         val opps = dao.getReviewOpportunitiesOnce()
