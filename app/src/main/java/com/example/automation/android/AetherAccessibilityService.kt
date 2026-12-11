@@ -116,7 +116,7 @@ class AetherAccessibilityService : AccessibilityService() {
             return false
         }
         val fieldHints = listOfNotNull(
-            focused.hintText?.toString(),
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) focused.hintText?.toString() else null,
             focused.contentDescription?.toString(),
             focused.viewIdResourceName
         ).joinToString(" ").lowercase()
