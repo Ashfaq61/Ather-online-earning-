@@ -38,6 +38,6 @@ let feed=await fs.readFile(feedPath,"utf8");
 const pubDate=new Date(day+"T00:00:00Z").toUTCString();
 const feedItem="<item><title>"+esc(item.title)+"</title><link>https://ather-online-earning.pages.dev/blog/posts/"+filename+"</link><guid>https://ather-online-earning.pages.dev/blog/posts/"+filename+"</guid><pubDate>"+pubDate+"</pubDate><description>"+esc(item.description)+"</description></item>";
 feed=feed.replace("</channel>",feedItem+"</channel>");
-feed=feed.replace(/<lastBuildDate>[^<]*<\\/lastBuildDate>/,"<lastBuildDate>"+new Date().toUTCString()+"</lastBuildDate>");
+feed=feed.replace(/<lastBuildDate>[^<]*<\/lastBuildDate>/,"<lastBuildDate>"+new Date().toUTCString()+"</lastBuildDate>");
 await fs.writeFile(feedPath,feed);
 console.log("Published daily Aether Studio article: "+filename);
