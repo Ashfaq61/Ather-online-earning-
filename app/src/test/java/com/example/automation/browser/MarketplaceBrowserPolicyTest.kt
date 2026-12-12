@@ -30,6 +30,16 @@ class MarketplaceBrowserPolicyTest {
         assertFalse(MarketplaceBrowserPolicy.isLikelyJobDetailUrl("Unknown", "https://www.upwork.com/jobs/123"))
     }
 
+    @Test fun fiverrSellerGigsAreResearchNotClientJobs() {
+        assertTrue(MarketplaceBrowserPolicy.isLikelyFiverrServiceUrl("https://www.fiverr.com/username/translate-english-to-urdu"))
+        assertFalse(MarketplaceBrowserPolicy.isLikelyFiverrServiceUrl("https://www.fiverr.com/categories/writing-translation"))
+        assertFalse(MarketplaceBrowserPolicy.isLikelyFiverrServiceUrl("https://www.fiverr.com/buyer_requests/12345"))
+        assertFalse(MarketplaceBrowserPolicy.isLikelyFiverrServiceUrl("https://www.fiverr.com/briefs/12345"))
+        assertFalse(MarketplaceBrowserPolicy.isLikelyFiverrServiceUrl("https://evil.example/username/translate"))
+        assertFalse(MarketplaceBrowserPolicy.isLikelyFiverrServiceUrl("http://www.fiverr.com/username/translate"))
+        assertFalse(MarketplaceBrowserPolicy.isLikelyFiverrServiceUrl("https://www.upwork.com/username/translate"))
+    }
+
     @Test fun commitmentsRequireApproval() {
         assertFalse(MarketplaceBrowserPolicy.requiresHumanApproval(MarketplaceAction.SEARCH_JOBS))
         assertFalse(MarketplaceBrowserPolicy.requiresHumanApproval(MarketplaceAction.DRAFT_MESSAGE))
