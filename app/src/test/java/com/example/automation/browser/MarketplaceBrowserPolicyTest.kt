@@ -40,6 +40,20 @@ class MarketplaceBrowserPolicyTest {
         assertFalse(MarketplaceBrowserPolicy.isLikelyFiverrServiceUrl("https://www.upwork.com/username/translate"))
     }
 
+    @Test fun canonicalMarketplaceUrlDeduplicatesTrackingAndHostVariants() {
+        val original = "https://www.fiverr.com/username/translate-english-to-urdu"
+        assertEquals(
+            MarketplaceBrowserPolicy.canonicalMarketplaceUrl(original),
+            MarketplaceBrowserPolicy.canonicalMarketplaceUrl("https://fiverr.com/username/translate-english-to-urdu/?utm_source=feed#reviews")
+        )
+        assertEquals(
+            MarketplaceBrowserPolicy.canonicalMarketplaceUrl("https://www.upwork.com/jobs/abc"),
+            MarketplaceBrowserPolicy.canonicalMarketplaceUrl("https://upwork.com/jobs/abc/?ref=search")
+        )
+        assertNull(MarketplaceBrowserPolicy.canonicalMarketplaceUrl("http://www.fiverr.com/username/gig"))
+        assertNull(MarketplaceBrowserPolicy.canonicalMarketplaceUrl("https://evil.example/username/gig"))
+    }
+
     @Test fun commitmentsRequireApproval() {
         assertFalse(MarketplaceBrowserPolicy.requiresHumanApproval(MarketplaceAction.SEARCH_JOBS))
         assertFalse(MarketplaceBrowserPolicy.requiresHumanApproval(MarketplaceAction.DRAFT_MESSAGE))
