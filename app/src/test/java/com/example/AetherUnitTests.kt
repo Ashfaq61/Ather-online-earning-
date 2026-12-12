@@ -3030,7 +3030,7 @@ internal class InMemoryAetherDao : AetherDao {
     override suspend fun getClientLeadByIdOnce(id: String): ClientLeadEntity? =
         leadsList.firstOrNull { it.id == id }
     override suspend fun getUndraftedClientLeads(limit: Int): List<ClientLeadEntity> =
-        leadsList.filter { it.proposalDraft.isNullOrBlank() && it.status == "DISCOVERED" }.take(limit)
+        leadsList.filter { it.proposalDraft.isNullOrBlank() && it.stage == "DISCOVERED" }.take(limit)
     override suspend fun upsertClientLead(lead: ClientLeadEntity) {
         leadsList.removeAll { it.id == lead.id }
         leadsList.add(lead)
