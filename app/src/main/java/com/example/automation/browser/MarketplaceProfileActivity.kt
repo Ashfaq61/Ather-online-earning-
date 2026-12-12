@@ -134,6 +134,9 @@ abstract class MarketplaceProfileActivity : Activity() {
                     address.setText(url)
                     profilePreferences.edit().putString("last_url", url).apply()
                     status.text = "$marketplaceName page loaded. Login and verification remain manual."
+                    // Read-only discovery runs only on the page the account owner opened.
+                    // MarketplaceBrowserPolicy filters job-detail links; CAPTCHA/login barriers stop capture.
+                    captureVisibleJobLinks()
                 }
             }
         }
