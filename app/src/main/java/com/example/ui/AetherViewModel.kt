@@ -1154,7 +1154,6 @@ class AetherViewModel constructor(
                 budgetNote = budget.trim()
             )
             dao.upsertClientLead(lead)
-            com.example.automation.android.FreelanceDraftWorker.enqueue(app)
             dao.upsertApproval(
                 ApprovalRequestEntity(
                     id = "apr_${lead.id}",
@@ -1166,6 +1165,7 @@ class AetherViewModel constructor(
                     status = "PENDING"
                 )
             )
+            com.example.automation.android.FreelanceDraftWorker.enqueue(app)
             _transient.update { it.copy(bannerMessage = "Client lead saved; outreach gated for approval.") }
         }
     }
