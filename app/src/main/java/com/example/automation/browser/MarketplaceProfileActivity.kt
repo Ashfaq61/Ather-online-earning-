@@ -107,7 +107,7 @@ abstract class MarketplaceProfileActivity : Activity() {
             controls.addView(captureServices, LinearLayout.LayoutParams(-1, -2))
         }
         val autoCapture = CheckBox(this).apply {
-            text = "Automatically save visible job links while I browse (read-only)"
+            text = if (marketplaceName.equals("Fiverr", ignoreCase = true)) "Automatically save Fiverr gigs and visible client job links (read-only)" else "Automatically save visible job links while I browse (read-only)"
             setTextColor(Color.DKGRAY)
             isChecked = profilePreferences.getBoolean("auto_capture_visible_jobs", true)
             setOnCheckedChangeListener { _, checked ->
@@ -293,6 +293,8 @@ abstract class MarketplaceProfileActivity : Activity() {
     /** Saves visible Fiverr seller gigs in a separate non-proposal research stage. */
     private fun captureVisibleFiverrServices() {
         if (!marketplaceName.equals("Fiverr", ignoreCase = true)) return
+        // Do not leave an older job selected while the user is viewing seller services.
+        lastSavedLead = null
         val app = application as? AetherApplication
         if (app == null) { status.text = "AETHER database unavailable. No services were saved."; return }
         BrowserAgentController.inspectDom(browser) { snapshot ->
