@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.example.AetherApplication
+import com.example.automation.android.FreelanceNotificationHelper
 import com.example.ai.AiCompletionResult
 import com.example.ai.TaskComplexity
 import com.example.data.local.ClientLeadEntity
