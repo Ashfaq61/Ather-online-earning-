@@ -76,7 +76,7 @@ object MarketplaceBrowserPolicy {
         val path = runCatching { URI(rawUrl!!.trim()).path.orEmpty().lowercase(Locale.ROOT) }.getOrDefault("")
         val segments = path.split('/').filter { it.isNotBlank() }
         if (segments.size != 2) return false
-        val reserved = setOf("categories", "search", "s", "buyer_requests", "briefs", "inbox", "orders", "manage", "dashboard", "pro", "users", "support", "community", "login", "join", "signup", "seller", "levels")
+        val reserved = setOf("categories", "search", "s", "buyer_requests", "briefs", "inbox", "orders", "manage", "dashboard", "pro", "users", "support", "community", "login", "join", "signup", "seller", "levels", "about", "reviews", "portfolio", "contact", "packages", "faq")
         return segments[0] !in reserved && segments[1] !in reserved && segments[1].length >= 3
     }
 
