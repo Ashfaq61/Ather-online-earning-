@@ -93,6 +93,7 @@ class FreelanceDraftWorker(
 
         val summary = "Freelance background cycle: drafted=$drafted, pending=$skipped. Nothing was sent or submitted."
         AutomationTelemetryBus.updateLastActionStatus(summary)
+        if (drafted > 0) FreelanceNotificationHelper.notify(applicationContext, "AETHER proposal drafts ready", "$drafted draft(s) prepared; $skipped pending. Review before sending.", 4101)
         return Result.success()
     }
 

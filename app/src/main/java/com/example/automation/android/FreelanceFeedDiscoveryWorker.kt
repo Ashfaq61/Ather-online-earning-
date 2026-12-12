@@ -83,6 +83,7 @@ class FreelanceFeedDiscoveryWorker(
             AutomationTelemetryBus.updateLastActionStatus(
                 "Freelance public-feed discovery complete: $imported new attributed leads imported. No applications sent."
             )
+            if (imported > 0) FreelanceNotificationHelper.notify(applicationContext, "AETHER found freelance opportunities", "$imported new public lead(s) saved. Review details in AETHER Leads.", 4102)
             Result.success()
         } catch (error: Exception) {
             AutomationTelemetryBus.updateLastActionStatus("Freelance feed discovery error: ${error.message ?: "network error"}")

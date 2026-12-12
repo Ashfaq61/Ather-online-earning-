@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.example.AetherApplication
+import com.example.automation.android.FreelanceNotificationHelper
 import com.example.ai.AiCompletionResult
 import com.example.ai.TaskComplexity
 import com.example.data.local.ClientLeadEntity
@@ -269,6 +270,7 @@ abstract class MarketplaceProfileActivity : Activity() {
                                 )
                             }.toList()
                         candidates.forEach { app.database.dao().upsertClientLead(it) }
+                        if (candidates.isNotEmpty()) FreelanceNotificationHelper.notify(this@MarketplaceProfileActivity, "AETHER saved freelance jobs", "${candidates.size} new ${marketplaceName} job lead(s) saved. No proposals were sent.", 4103)
                         candidates.lastOrNull()?.let { latest ->
                             lastSavedLead = latest
                             profilePreferences.edit().putString("last_saved_lead_id", latest.id).apply()
@@ -327,6 +329,7 @@ abstract class MarketplaceProfileActivity : Activity() {
                                 )
                             }.toList()
                         candidates.forEach { app.database.dao().upsertClientLead(it) }
+                        if (candidates.isNotEmpty()) FreelanceNotificationHelper.notify(this@MarketplaceProfileActivity, "AETHER saved Fiverr services", "${candidates.size} new service(s) added to Service Research. These are not client jobs.", 4104)
                         withContext(Dispatchers.Main) {
                             status.text = if (candidates.isEmpty()) "No new Fiverr gig links found. Checked ${links.size} visible links; ${existing.size} services already saved. These are separate from client jobs."
                             else "Saved ${candidates.size} Fiverr services to Service Research. They cannot trigger proposal drafts; no seller was contacted."
