@@ -436,7 +436,7 @@ class MavenArtifactFetcherTests {
             // 1. Success (200 OK: repo verify + workflow runs + zipped logs)
             mode.set(0)
             val repoOk = client.verifyTokenAndPermissions("Ashfaq61/Ather-online-earning-", CeoLanguage.ENGLISH)
-            assertEquals(GitHubCallStatus.OK, repoOk.status)
+            assertEquals("GitHub local HTTP success failed: ${repoOk.message}", GitHubCallStatus.OK, repoOk.status)
             assertEquals("Ashfaq61/Ather-online-earning-", repoOk.fullName)
 
             val runsOk = client.fetchWorkflowRuns("Ashfaq61/Ather-online-earning-")

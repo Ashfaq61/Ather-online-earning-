@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ai.AiProviderType
@@ -670,6 +671,7 @@ fun ClientsAndSalesScreen(
 ) {
     var showAdd by remember { mutableStateOf(false) }
     var showTicketDialog by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
 
     Scaffold(
         containerColor = ObsidianBlack,
@@ -692,9 +694,9 @@ fun ClientsAndSalesScreen(
         ) {
             item {
                 AetherPanelCard(borderColor = SovereignViolet) {
-                    Text("Clients, Sales CRM & Customer Support", style = MaterialTheme.typography.titleLarge, color = ElectricCyan)
+                    Text("Freelance Projects, Clients & Sales", style = MaterialTheme.typography.titleLarge, color = ElectricCyan)
                     Spacer(Modifier.height(4.dp))
-                    Text("Tracks prospects, proposals, onboarding, support tickets, and human-gated refunds.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    Text("Automatically discovers public remote contract leads, ranks them and prepares proposal drafts. You review every application before sending.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(onClick = { showTicketDialog = true }) {
                         Text("Log Customer Support / Refund Ticket")
@@ -710,6 +712,9 @@ fun ClientsAndSalesScreen(
                 }
             }
             items(leads, key = { it.id }) { lead ->
+                val sourceUrl = lead.budgetNote.lineSequence()
+                    .firstOrNull { it.startsWith("Original listing: https://") }
+                    ?.substringAfter("Original listing: ")?.trim()
                 AetherPanelCard {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -719,7 +724,16 @@ fun ClientsAndSalesScreen(
                         StatusPill(lead.stage, statusColor(lead.stage))
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text(lead.proposalDraft, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    if (lead.proposalDraft.isNotBlank()) {
+                        Text(lead.proposalDraft, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    } else {
+                        Text("Proposal draft pending — background agent will prepare it when a free AI model is available.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    }
+                    if (!sourceUrl.isNullOrBlank()) {
+                        OutlinedButton(onClick = { uriHandler.openUri(sourceUrl) }) {
+                            Text("Open original project / job")
+                        }
+                    }
                 }
             }
 
