@@ -767,6 +767,22 @@ class AetherViewModel constructor(
         return triggers.any { text.contains(it) }
     }
 
+    /** Route clear action requests to the CEO task planner instead of returning chat-only advice. */
+    private fun isActionOrchestrationCommand(prompt: String): Boolean {
+        val text = prompt.lowercase().replace(Regex("\\s+"), " ").trim()
+        val actionPhrases = listOf(
+            "kar do", "karo", "karke do", "complete karo", "mukammal karo",
+            "bana do", "banao", "tayyar karo", "shuru karo", "start karo",
+            "theek karo", "fix karo", "dhoondo", "talash karo", "manage karo",
+            "set up", "setup karo", "create karo", "build karo", "publish karo",
+            "upload karo", "schedule karo", "post karo", "implement karo",
+            "execute karo", "run karo", "find me", "please create", "please build",
+            "please fix", "please set up", "please publish", "please manage",
+            "create a", "build a", "make a", "find opportunities", "apply this plan"
+        )
+        return text.length >= 5 && actionPhrases.any { text.contains(it) }
+    }
+
     private fun isSoftwareEngineeringCommand(prompt: String): Boolean {
         val text = prompt.lowercase().replace(Regex("\\s+"), " ").trim()
         val triggers = listOf(
@@ -923,6 +939,74 @@ class AetherViewModel constructor(
                     modelUsed = "github+huggingface+multi-agent"
                 ))
                 _transient.update { it.copy(isBusy = false, lastConsultation = session, bannerMessage = "Universal agent run complete: ${found.size} research leads, ${session.tasksCreated} tasks created, $dispatched dispatched.") }
+                refreshResourceSnapshot()
+                return@launch
+            }
+
+            // General action router: clear requests outside the specialist research/code routes
+            // become CEO plans and policy-gated tasks, not chat-only suggestions.
+            if (isActionOrchestrationCommand(prompt)) {
+                if (cur.emergencyStopActive) {
+                    _transient.update { it.copy(isBusy = false) }
+                    dao.insertChatMessage(ChatMessageEntity(
+                        id = UUID.randomUUID().toString(),
+                        sender = "SYSTEM_NOTICE",
+                        agentName = "AETHER Safety Controller",
+                        content = "Emergency Stop active hai. Naye tasks plan/dispatch nahi kiye ja sakte; Security Center se resume karein.",
+                        modelUsed = "policy-gate",
+                        isNotice = true
+                    ))
+                    return@launch
+                }
+                val session = runCatching {
+                    ceo.runMultiAgentConsultation(
+                        objective = prompt.trim(),
+                        pakistanFocus = cur.pakistanFocusEnabled,
+                        allowFailover = cur.autoFailoverEnabled,
+                        prioritizeFree = true,
+                        monthlySpendLimitUsd = cur.monthlySpendLimitUsd,
+                        emergencyStopActive = cur.emergencyStopActive,
+                        otlpEndpoint = cur.telemetryOtlpUrl,
+                        language = cur.languagePreference
+                    )
+                }.getOrElse { error ->
+                    _transient.update { it.copy(isBusy = false, bannerMessage = "Task planning failed: ${error.message ?: "unknown error"}") }
+                    dao.insertChatMessage(ChatMessageEntity(
+                        id = UUID.randomUUID().toString(),
+                        sender = "SYSTEM_NOTICE",
+                        agentName = "AETHER Task Planner",
+                        content = "Task planning failed safely: ${error.message ?: "unknown error"}. No external action was confirmed.",
+                        modelUsed = "ceo-task-planner",
+                        isNotice = true
+                    ))
+                    return@launch
+                }
+                val dispatched = if (cur.autonomousModeEnabled) runCatching {
+                    ceo.dispatchQueuedTasks(
+                        maxConcurrency = cur.maxConcurrency,
+                        allowFailover = cur.autoFailoverEnabled,
+                        prioritizeFree = true,
+                        monthlySpendLimitUsd = cur.monthlySpendLimitUsd,
+                        emergencyStopActive = cur.emergencyStopActive,
+                        otlpEndpoint = cur.telemetryOtlpUrl
+                    )
+                }.getOrDefault(0) else 0
+                val report = buildString {
+                    appendLine("AETHER CEO Action Plan")
+                    appendLine("Decision: ${session.ceoDecision}")
+                    appendLine("Departments consulted: ${session.opinions.size}")
+                    appendLine("Tasks created: ${session.tasksCreated} | Dispatched: $dispatched")
+                    appendLine("Execution: ${if (cur.autonomousModeEnabled) "autonomous for policy-approved tasks" else "plan saved; turn on Autonomous Control to dispatch eligible tasks"}.")
+                    append("Payments, account security, login/OTP, client proposals/messages and public publishing remain approval-gated.")
+                }
+                dao.insertChatMessage(ChatMessageEntity(
+                    id = UUID.randomUUID().toString(),
+                    sender = "CEO",
+                    agentName = "AETHER CEO Action Planner",
+                    content = report,
+                    modelUsed = "ceo-action-planner"
+                ))
+                _transient.update { it.copy(isBusy = false, lastConsultation = session, bannerMessage = "Action plan ready: ${session.tasksCreated} tasks created, $dispatched dispatched.") }
                 refreshResourceSnapshot()
                 return@launch
             }
