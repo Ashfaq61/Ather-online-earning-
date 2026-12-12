@@ -1,0 +1,36 @@
+name: AETHER Studio Daily Posts
+on:
+  schedule:
+    - cron: "20 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: aether-studio-daily-posts
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout AETHER Studio production branch
+        uses: actions/checkout@v4
+        with:
+          ref: ceo/earning-storefront-v1
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Create one original, quality-checked evergreen guide
+        run: node scripts/aether-studio-daily-post.mjs
+      - name: Commit and publish to Cloudflare Pages production branch
+        run: |
+          if git diff --quiet; then
+            echo "Today's article already exists; nothing to publish."
+            exit 0
+          fi
+          git config user.name "AETHER Studio Publisher"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add store/blog store/sitemap.xml
+          git commit -m "Publish AETHER Studio daily business guide"
+          git push origin HEAD:ceo/earning-storefront-v1
