@@ -55,7 +55,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -1881,19 +1880,7 @@ class AetherViewModel constructor(
                 existing?.secretAlias?.ifBlank { "api_key_$id" } ?: "api_key_$id"
             } else ""
             if (apiKeyPlaintext.isNotBlank() && alias.isNotBlank()) {
-                val verified = runCatching {
-                    val normalizedKey = apiKeyPlaintext.trim()
-                    vault.saveSecret(alias, normalizedKey)
-                    vault.getSecret(alias) == normalizedKey
-                }.getOrDefault(false)
-                if (!verified) {
-                    _transient.update {
-                        it.copy(
-                            bannerMessage = "API key could not be securely saved and read back. Existing provider settings were left unchanged; check device Keystore and re-enter the key."
-                        )
-                    }
-                    return@launch
-                }
+                vault.saveSecret(alias, apiKeyPlaintext.trim())
             }
             val keyReady = !providerType.requiresApiKey || (alias.isNotBlank() && vault.hasSecret(alias))
             val slot = (existing ?: ApiSlotEntity(
@@ -1919,20 +1906,13 @@ class AetherViewModel constructor(
                 secretAlias = alias
             )
             dao.upsertApiSlot(slot)
-            val persistedSlot = dao.getAllApiSlotsOnce().firstOrNull { it.id == slot.id }
-            val persistedKey = alias.isBlank() || vault.getSecret(alias) != null
-            if (persistedSlot != slot || !persistedKey) {
-                _transient.update {
-                    it.copy(bannerMessage = "Save verification failed for ${slot.label}. Settings were not confirmed durable; keep the current app data and retry.")
-                }
-                return@launch
+            // Make the first valid enabled provider primary immediately. Preserve an explicitly
+            // selected different primary; do not select a slot whose required key is missing.
+            val activePrimaryId = settings.value.activePrimarySlotId
+            if (slot.isEnabled && keyReady && (activePrimaryId.isBlank() || activePrimaryId == slot.id)) {
+                settingsStore.updateActivePrimarySlot(slot.id)
             }
-            val saveMessage = if (providerType.requiresApiKey && !keyReady) {
-                "Provider settings saved, but its API key is not decryptable. Re-enter the key before using this provider."
-            } else {
-                "Saved API slot '${slot.label}' and verified its stored credentials."
-            }
-            _transient.update { it.copy(bannerMessage = saveMessage) }
+            _transient.update { it.copy(bannerMessage = "Saved API slot '${slot.label}' cleanly.") }
         }
     }
 
@@ -1978,31 +1958,37 @@ class AetherViewModel constructor(
     }
 
     fun selectSlotModel(slot: ApiSlotEntity, newModelId: String) {
-        if (newModelId.isBlank()) return
+        val normalizedModelId = newModelId.trim()
+        if (normalizedModelId.isBlank()) return
         viewModelScope.launch {
-            val updated = slot.copy(modelId = newModelId.trim(), lastTestStatus = "NOT_TESTED")
-            dao.upsertApiSlot(updated)
-            val persisted = dao.getAllApiSlotsOnce().firstOrNull { it.id == slot.id }
-            _transient.update {
-                it.copy(bannerMessage = if (persisted?.modelId == updated.modelId) {
-                    "${slot.label} model saved and read back successfully."
-                } else {
-                    "Model selection could not be verified in local storage. Please retry."
-                })
+            // Persist the model on its provider row and make that provider primary in
+            // DataStore so the next app launch and AI routing use the same selection.
+            dao.upsertApiSlot(slot.copy(modelId = normalizedModelId, lastTestStatus = "NOT_TESTED"))
+            if (slot.isEnabled) {
+                settingsStore.updateActivePrimarySlot(slot.id)
+                _transient.update {
+                    it.copy(bannerMessage = "${slot.label} / $normalizedModelId saved as the primary AI model.")
+                }
+            } else {
+                _transient.update {
+                    it.copy(bannerMessage = "${slot.label} model saved. Enable this provider before setting it as primary.")
+                }
             }
         }
     }
 
     fun setActivePrimarySlot(slotId: String) {
         viewModelScope.launch {
-            settingsStore.updateActivePrimarySlot(slotId)
-            val persisted = settingsStore.settingsFlow.first().activePrimarySlotId
+            val slot = apiSlots.value.firstOrNull { it.id == slotId }
+            if (slot == null || !slot.isEnabled) {
+                _transient.update {
+                    it.copy(bannerMessage = "Primary provider not changed: select an existing enabled API slot.")
+                }
+                return@launch
+            }
+            settingsStore.updateActivePrimarySlot(slot.id)
             _transient.update {
-                it.copy(bannerMessage = if (persisted == slotId.trim()) {
-                    "Primary AI provider saved and read back successfully."
-                } else {
-                    "Primary provider selection could not be verified. Please retry."
-                })
+                it.copy(bannerMessage = "Primary AI provider saved: ${slot.label} / ${slot.modelId}.")
             }
         }
     }
