@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#101a35"/><stop offset="1" stop-color="#263e70"/></linearGradient><linearGradient id="orb" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#71e0d2"/><stop offset="1" stop-color="#a4b7ff"/></linearGradient></defs>
+<rect width="1080" height="1350" fill="url(#bg)"/>
+<circle cx="900" cy="190" r="250" fill="#42618e" opacity=".22"/><circle cx="130" cy="1160" r="300" fill="#5ac8bd" opacity=".10"/>
+<rect x="76" y="76" width="928" height="1198" rx="44" fill="none" stroke="#91a8d0" stroke-opacity=".35" stroke-width="2"/>
+<text x="120" y="190" fill="#8ce8dc" font-family="Arial,sans-serif" font-size="36" font-weight="700" letter-spacing="8">AETHER / STUDIO</text>
+<text x="120" y="390" fill="#ffffff" font-family="Arial,sans-serif" font-size="86" font-weight="700">Small business,</text>
+<text x="120" y="490" fill="#ffffff" font-family="Arial,sans-serif" font-size="86" font-weight="700">stronger online.</text>
+<rect x="120" y="565" width="155" height="8" rx="4" fill="url(#orb)"/>
+<text x="120" y="680" fill="#dce7fa" font-family="Arial,sans-serif" font-size="39">Build your digital presence with</text>
+<text x="120" y="740" fill="#dce7fa" font-family="Arial,sans-serif" font-size="39">practical tools and clear guidance.</text>
+<g font-family="Arial,sans-serif" font-size="34" fill="#ffffff">
+<rect x="120" y="830" width="840" height="105" rx="24" fill="#ffffff" fill-opacity=".10" stroke="#91a8d0" stroke-opacity=".45"/><text x="165" y="897">01  Business websites</text>
+<rect x="120" y="965" width="840" height="105" rx="24" fill="#ffffff" fill-opacity=".10" stroke="#91a8d0" stroke-opacity=".45"/><text x="165" y="1032">02  WhatsApp catalogues</text>
+<rect x="120" y="1100" width="840" height="105" rx="24" fill="#ffffff" fill-opacity=".10" stroke="#91a8d0" stroke-opacity=".45"/><text x="165" y="1167">03  Digital content kits</text>
+</g>
+<text x="120" y="1250" fill="#8ce8dc" font-family="Arial,sans-serif" font-size="26">Explore the shop &amp; free guides</text>
+</svg>
