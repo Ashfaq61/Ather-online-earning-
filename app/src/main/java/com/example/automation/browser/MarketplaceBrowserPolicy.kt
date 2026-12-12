@@ -69,6 +69,16 @@ object MarketplaceBrowserPolicy {
         }
     }
 
+    /** Stable comparison key for duplicate detection; drops tracking/query/fragment and normalizes host/slashes. */
+    fun canonicalMarketplaceUrl(rawUrl: String?): String? {
+        val decision = evaluateNavigation(rawUrl)
+        if (!decision.allowed) return null
+        val uri = runCatching { URI(rawUrl!!.trim()).normalize() }.getOrNull() ?: return null
+        val host = uri.host?.lowercase(Locale.ROOT)?.removePrefix("www.") ?: return null
+        val path = uri.rawPath.orEmpty().trimEnd('/').ifBlank { "/" }
+        return "https://$host$path"
+    }
+
     /** Fiverr seller gigs are research items, never client job leads. */
     fun isLikelyFiverrServiceUrl(rawUrl: String?): Boolean {
         val decision = evaluateNavigation(rawUrl)
