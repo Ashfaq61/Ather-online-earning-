@@ -193,6 +193,7 @@ abstract class MarketplaceProfileActivity : Activity() {
                     budgetNote = preview
                 )
                 app.database.dao().upsertClientLead(lead)
+                com.example.automation.android.FreelanceDraftWorker.enqueue(app)
                 lastSavedLead = lead
                 profilePreferences.edit().putString("last_saved_lead_id", lead.id).apply()
             }.onSuccess { withContext(Dispatchers.Main) { status.text = "Saved to AETHER Leads: " + title + ". Proposal is blank; no client was contacted." } }
@@ -237,6 +238,9 @@ abstract class MarketplaceProfileActivity : Activity() {
                                 )
                             }.toList()
                         candidates.forEach { app.database.dao().upsertClientLead(it) }
+                        if (candidates.isNotEmpty()) {
+                            com.example.automation.android.FreelanceDraftWorker.enqueue(app)
+                        }
                         candidates.lastOrNull()?.let { latest ->
                             lastSavedLead = latest
                             profilePreferences.edit().putString("last_saved_lead_id", latest.id).apply()
