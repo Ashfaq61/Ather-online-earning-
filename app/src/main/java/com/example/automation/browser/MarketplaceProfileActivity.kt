@@ -99,6 +99,13 @@ abstract class MarketplaceProfileActivity : Activity() {
             setOnClickListener { captureVisibleJobLinks() }
         }
         controls.addView(captureJobs, LinearLayout.LayoutParams(-1, -2))
+        if (marketplaceName.equals("Fiverr", ignoreCase = true)) {
+            val captureServices = Button(this).apply {
+                text = "Capture Fiverr services for research (read-only)"
+                setOnClickListener { captureVisibleFiverrServices() }
+            }
+            controls.addView(captureServices, LinearLayout.LayoutParams(-1, -2))
+        }
         val autoCapture = CheckBox(this).apply {
             text = "Automatically save visible job links while I browse (read-only)"
             setTextColor(Color.DKGRAY)
@@ -152,6 +159,7 @@ abstract class MarketplaceProfileActivity : Activity() {
                         // Read-only capture runs only after a page is visibly opened by the user.
                         // CAPTCHA/login barriers are checked by captureVisibleJobLinks(); no form is submitted.
                         captureVisibleJobLinks()
+                        if (marketplaceName.equals("Fiverr", ignoreCase = true)) captureVisibleFiverrServices()
                     }
                 }
             }
@@ -282,9 +290,55 @@ abstract class MarketplaceProfileActivity : Activity() {
         }
     }
 
+    /** Saves visible Fiverr seller gigs in a separate non-proposal research stage. */
+    private fun captureVisibleFiverrServices() {
+        if (!marketplaceName.equals("Fiverr", ignoreCase = true)) return
+        val app = application as? AetherApplication
+        if (app == null) { status.text = "AETHER database unavailable. No services were saved."; return }
+        BrowserAgentController.inspectDom(browser) { snapshot ->
+            if (snapshot.securityBarrierDetected != null) {
+                status.text = "Service research paused: complete login or verification manually."
+                return@inspectDom
+            }
+            BrowserAgentController.inspectJobLinks(browser) { links ->
+                app.applicationScope.launch {
+                    runCatching {
+                        val existing = app.database.dao().observeClientLeads().first()
+                            .filter { it.stage == "SERVICE_RESEARCH" && it.platformName.equals("Fiverr Service", true) }
+                            .mapNotNull { item -> item.budgetNote.lineSequence().firstOrNull()?.takeIf { it.startsWith("Source URL: ") }?.removePrefix("Source URL: ") }.toSet()
+                        val candidates = links.asSequence()
+                            .filter { MarketplaceBrowserPolicy.isLikelyFiverrServiceUrl(it.url) }
+                            .distinctBy { it.url }.filterNot { it.url in existing }.take(30)
+                            .map { item ->
+                                val details = item.summary.ifBlank { item.title }.replace(Regex("\\s+"), " ").trim().take(1800)
+                                ClientLeadEntity(
+                                    id = "service_" + UUID.randomUUID().toString().take(12),
+                                    clientName = "Fiverr seller — not a client",
+                                    platformName = "Fiverr Service",
+                                    projectTitle = item.title.take(180),
+                                    stage = "SERVICE_RESEARCH",
+                                    proposalDraft = "",
+                                    budgetNote = "Source URL: ${item.url}\nResearch details: ${details}"
+                                )
+                            }.toList()
+                        candidates.forEach { app.database.dao().upsertClientLead(it) }
+                        withContext(Dispatchers.Main) {
+                            status.text = if (candidates.isEmpty()) "No new Fiverr gig links found. Checked ${links.size} visible links; ${existing.size} services already saved. These are separate from client jobs."
+                            else "Saved ${candidates.size} Fiverr services to Service Research. They cannot trigger proposal drafts; no seller was contacted."
+                        }
+                    }.onFailure { error -> withContext(Dispatchers.Main) { status.text = "Fiverr service research could not be saved: ${error.message ?: "database error"}" } }
+                }
+            }
+        }
+    }
+
     private fun draftProposalForSavedLead() {
         val lead = lastSavedLead
-        if (lead == null) { status.text = "Save a job lead first. No proposal was created."; return }
+        if (lead == null) { status.text = "Save a client job lead first. No proposal was created."; return }
+        if (lead.stage == "SERVICE_RESEARCH" || lead.platformName.equals("Fiverr Service", ignoreCase = true)) {
+            status.text = "This is Fiverr service research, not a client job. Proposal drafting is disabled for it."
+            return
+        }
         val app = application as? AetherApplication
         if (app == null) { status.text = "AETHER AI is unavailable."; return }
         status.text = "Checking AETHER safety settings and free AI availability…"
