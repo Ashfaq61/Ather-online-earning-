@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -71,6 +72,7 @@ fun BrowserAutomationScreen(
     onAddTab: (String, String) -> Unit,
     onRecordVerification: (String, String, String, String, String, Boolean) -> Unit
 ) {
+    val context = LocalContext.current
     val activeTab = tabs.getOrElse(activeTabIndex) { BrowserTabState("tab_default", "Hugging Face", "https://huggingface.co") }
     var urlInput by remember(activeTabIndex) { mutableStateOf(activeTab.url) }
     var selectorInput by remember { mutableStateOf("") }
@@ -94,6 +96,20 @@ fun BrowserAutomationScreen(
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(8.dp))
+                Text("Marketplace browser profiles (device-local sessions):", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        context.startActivity(Intent(context, com.example.automation.browser.FiverrBrowserActivity::class.java))
+                    }) { Text("Open Fiverr") }
+                    OutlinedButton(onClick = {
+                        context.startActivity(Intent(context, com.example.automation.browser.FreelancerBrowserActivity::class.java))
+                    }) { Text("Open Freelancer") }
+                }
+                OutlinedButton(onClick = {
+                    context.startActivity(Intent(context, com.example.automation.browser.UpworkBrowserActivity::class.java))
+                }) { Text("Open Upwork (current session)") }
+                Text("Upwork uses the main WebView session to avoid resetting your existing login. Fiverr and Freelancer use separate local profiles.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                Spacer(Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(tabs) { idx, tab ->
                         FilterChip(
@@ -103,42 +119,11 @@ fun BrowserAutomationScreen(
                         )
                     }
                     item {
-                        OutlinedButton(onClick = { onAddTab("GitHub", "https://github.com/Ashfaq61") }) {
+                        OutlinedButton(onClick = { onAddTab("GitHub", "https://github.com/trending") }) {
                             Text("+ Tab")
                         }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                Text("GitHub Account & Repository — same embedded browser", style = MaterialTheme.typography.titleSmall, color = ElectricCyan)
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { onAddTab("GitHub Account", "https://github.com/Ashfaq61") },
-                        modifier = Modifier.testTag("open_github_account")
-                    ) { Text("Open GitHub Account") }
-                    OutlinedButton(
-                        onClick = { onAddTab("AETHER Repository", "https://github.com/Ashfaq61/Ather-online-earning-") },
-                        modifier = Modifier.testTag("open_aether_github_repo")
-                    ) { Text("Open AETHER Repo") }
-                }
-                Spacer(Modifier.height(6.dp))
-                Text("Freelance Marketplace Workbench — same embedded browser, no marketplace API keys", style = MaterialTheme.typography.titleSmall, color = ElectricCyan)
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { onAddTab("Upwork — Find Work", "https://www.upwork.com/nx/find-work/") },
-                        modifier = Modifier.testTag("open_upwork_workbench")
-                    ) { Text("Open Upwork Jobs") }
-                    OutlinedButton(
-                        onClick = { onAddTab("Fiverr — Seller Home", "https://www.fiverr.com/") },
-                        modifier = Modifier.testTag("open_fiverr_workbench")
-                    ) { Text("Open Fiverr Seller") }
-                }
-                Text(
-                    "AETHER can research jobs, inspect requirements, draft tailored proposals, prepare gigs and routine buyer replies here. Sign in and complete OTP/CAPTCHA yourself. Proposal submission needs your explicit authorization; contracts, refunds, payouts and security changes always need your approval.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
@@ -158,7 +143,7 @@ fun BrowserAutomationScreen(
                                 verificationBanner = "Navigated to $urlInput"
                                 onRecordVerification(urlInput, activeTab.title, "NAVIGATE", "-", "Requested URL load", true)
                             } else {
-                                verificationBanner = "Blocked unsafe URL scheme (only http/https permitted)."
+                                verificationBanner = "Blocked unsafe URL: only safe HTTPS navigation is permitted."
                                 onRecordVerification(urlInput, activeTab.title, "NAVIGATE", "-", verificationBanner, false)
                             }
                         },
@@ -176,6 +161,19 @@ fun BrowserAutomationScreen(
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: android.webkit.WebResourceRequest
+                                ): Boolean {
+                                    val target = request.url.toString()
+                                    val allowed = BrowserAgentController.isUrlPermitted(target)
+                                    if (!allowed) {
+                                        verificationBanner = "Blocked unsafe redirect/navigation: $target"
+                                        onRecordVerification(target, activeTab.title, "NAVIGATION_BLOCKED", "-", verificationBanner, false)
+                                    }
+                                    return !allowed
+                                }
+
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     super.onPageFinished(view, url)
                                     if (view != null) {
@@ -186,7 +184,11 @@ fun BrowserAutomationScreen(
                                     }
                                 }
                             }
-                            loadUrl(activeTab.url)
+                            if (BrowserAgentController.isUrlPermitted(activeTab.url)) {
+                                loadUrl(activeTab.url)
+                            } else {
+                                verificationBanner = "Blocked unsafe initial URL. Only HTTPS is permitted."
+                            }
                             webViewRef = this
                         }
                     },
@@ -198,7 +200,7 @@ fun BrowserAutomationScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(520.dp)
+                        .height((LocalConfiguration.current.screenHeightDp.dp * 0.78f).coerceAtLeast(560.dp))
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(verificationBanner, style = MaterialTheme.typography.labelMedium, color = EmeraldVerified)
