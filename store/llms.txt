@@ -16,6 +16,7 @@ AETHER Studio is a small-business digital services brand based in Pakistan, serv
 - https://ather-online-earning.pages.dev/guides/ — Practical guides and resources.
 - https://ather-online-earning.pages.dev/tools/business-pricing-calculator.html — Free business pricing calculator.
 - https://ather-online-earning.pages.dev/blog/ — Original small-business articles.
+- https://ather-online-earning.pages.dev/blog/feed.xml — RSS feed of new articles.
 - https://ather-online-earning.pages.dev/blog/posts/2026-12-12-small-business-website-launch-checklist.html — Small-business website launch checklist.
 - https://ather-online-earning.pages.dev/blog/posts/2026-12-13-whatsapp-business-catalog-checklist.html — WhatsApp Business catalog checklist for Pakistani shops.
 
