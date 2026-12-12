@@ -1165,6 +1165,7 @@ class AetherViewModel constructor(
                     status = "PENDING"
                 )
             )
+            com.example.automation.android.FreelanceDraftWorker.enqueue(app)
             _transient.update { it.copy(bannerMessage = "Client lead saved; outreach gated for approval.") }
         }
     }

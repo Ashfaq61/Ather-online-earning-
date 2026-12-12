@@ -134,6 +134,9 @@ abstract class MarketplaceProfileActivity : Activity() {
                     address.setText(url)
                     profilePreferences.edit().putString("last_url", url).apply()
                     status.text = "$marketplaceName page loaded. Login and verification remain manual."
+                    // Read-only discovery runs only on the page the account owner opened.
+                    // MarketplaceBrowserPolicy filters job-detail links; CAPTCHA/login barriers stop capture.
+                    captureVisibleJobLinks()
                 }
             }
         }
@@ -190,6 +193,7 @@ abstract class MarketplaceProfileActivity : Activity() {
                     budgetNote = preview
                 )
                 app.database.dao().upsertClientLead(lead)
+                com.example.automation.android.FreelanceDraftWorker.enqueue(app)
                 lastSavedLead = lead
                 profilePreferences.edit().putString("last_saved_lead_id", lead.id).apply()
             }.onSuccess { withContext(Dispatchers.Main) { status.text = "Saved to AETHER Leads: " + title + ". Proposal is blank; no client was contacted." } }
@@ -234,6 +238,9 @@ abstract class MarketplaceProfileActivity : Activity() {
                                 )
                             }.toList()
                         candidates.forEach { app.database.dao().upsertClientLead(it) }
+                        if (candidates.isNotEmpty()) {
+                            com.example.automation.android.FreelanceDraftWorker.enqueue(app)
+                        }
                         candidates.lastOrNull()?.let { latest ->
                             lastSavedLead = latest
                             profilePreferences.edit().putString("last_saved_lead_id", latest.id).apply()
