@@ -248,11 +248,12 @@ abstract class MarketplaceProfileActivity : Activity() {
                                 lead.budgetNote.lineSequence().firstOrNull()
                                     ?.takeIf { it.startsWith("Source URL: ") }
                                     ?.removePrefix("Source URL: ")
+                                    ?.let(MarketplaceBrowserPolicy::canonicalMarketplaceUrl)
                             }.toSet()
                         val candidates = links.asSequence()
                             .filter { MarketplaceBrowserPolicy.isLikelyJobDetailUrl(marketplaceName, it.url) }
-                            .distinctBy { it.url }
-                            .filterNot { it.url in existing }
+                            .distinctBy { MarketplaceBrowserPolicy.canonicalMarketplaceUrl(it.url) ?: it.url }
+                            .filterNot { MarketplaceBrowserPolicy.canonicalMarketplaceUrl(it.url) in existing }
                             .take(20)
                             .map { link ->
                                 val details = link.summary.ifBlank { link.title }
@@ -295,6 +296,7 @@ abstract class MarketplaceProfileActivity : Activity() {
         if (!marketplaceName.equals("Fiverr", ignoreCase = true)) return
         // Do not leave an older job selected while the user is viewing seller services.
         lastSavedLead = null
+        profilePreferences.edit().remove("last_saved_lead_id").apply()
         val app = application as? AetherApplication
         if (app == null) { status.text = "AETHER database unavailable. No services were saved."; return }
         BrowserAgentController.inspectDom(browser) { snapshot ->
@@ -307,10 +309,11 @@ abstract class MarketplaceProfileActivity : Activity() {
                     runCatching {
                         val existing = app.database.dao().observeClientLeads().first()
                             .filter { it.stage == "SERVICE_RESEARCH" && it.platformName.equals("Fiverr Service", true) }
-                            .mapNotNull { item -> item.budgetNote.lineSequence().firstOrNull()?.takeIf { it.startsWith("Source URL: ") }?.removePrefix("Source URL: ") }.toSet()
+                            .mapNotNull { item -> item.budgetNote.lineSequence().firstOrNull()?.takeIf { it.startsWith("Source URL: ") }?.removePrefix("Source URL: ")?.let(MarketplaceBrowserPolicy::canonicalMarketplaceUrl) }.toSet()
                         val candidates = links.asSequence()
                             .filter { MarketplaceBrowserPolicy.isLikelyFiverrServiceUrl(it.url) }
-                            .distinctBy { it.url }.filterNot { it.url in existing }.take(30)
+                            .distinctBy { MarketplaceBrowserPolicy.canonicalMarketplaceUrl(it.url) ?: it.url }
+                            .filterNot { MarketplaceBrowserPolicy.canonicalMarketplaceUrl(it.url) in existing }.take(30)
                             .map { item ->
                                 val details = item.summary.ifBlank { item.title }.replace(Regex("\\s+"), " ").trim().take(1800)
                                 ClientLeadEntity(
