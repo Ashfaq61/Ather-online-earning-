@@ -836,8 +836,8 @@ class AetherViewModel constructor(
             if (isSoftwareEngineeringCommand(prompt)) {
                 val engineering = app.softwareEngineer.implementFeature(
                     request = prompt.trim(),
-                    ownerRepo = DEFAULT_AUTONOMOUS_REPOSITORY,
-                    baseBranch = "main",
+                    ownerRepo = cur.githubRepository.ifBlank { DEFAULT_AUTONOMOUS_REPOSITORY },
+                    baseBranch = "ceo/earning-storefront-v1",
                     emergencyStopActive = cur.emergencyStopActive,
                     monthlySpendLimitUsd = cur.monthlySpendLimitUsd
                 )
