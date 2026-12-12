@@ -41,7 +41,11 @@ class FreelanceDraftWorker(
         }
 
         val gateway = app?.aiGateway ?: return Result.retry()
-        val leads = dao.getUndraftedClientLeads(MAX_CANDIDATES_TO_RANK).sortedByDescending(::leadPriorityScore).take(MAX_LEADS_PER_RUN)
+        // Fail closed: only explicit client-job records may enter the proposal worker.
+        val leads = dao.getUndraftedClientLeads(MAX_CANDIDATES_TO_RANK)
+            .filter { it.stage == "DISCOVERED" && !it.platformName.equals("Fiverr Service", ignoreCase = true) }
+            .sortedByDescending(::leadPriorityScore)
+            .take(MAX_LEADS_PER_RUN)
         if (leads.isEmpty()) {
             AutomationTelemetryBus.updateLastActionStatus("Freelance background cycle: no undispatched proposal drafts.")
             return Result.success()
