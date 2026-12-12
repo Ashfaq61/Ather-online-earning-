@@ -27,4 +27,31 @@ function featuredImage(site,trend){const q=trend.query.toLowerCase();if(site.id=
 function html(site,a,file,trend){const image=featuredImage(site,trend);const sections=a.sections.map(s=>"<section><h2>"+esc(s.heading)+"</h2>"+s.paragraphs.map(p=>"<p>"+esc(p)+"</p>").join("")+"</section>").join("");const checks=a.practical_checks.length?"<section><h2>Practical checks</h2><ul>"+a.practical_checks.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul></section>":"";const sources="<section><h2>Official sources</h2><ul>"+a.sources.map(s=>"<li><a href=\""+esc(s.url)+"\" rel=\"nofollow noopener\">"+esc(s.label)+"</a></li>").join("")+"</ul><p><small>Trend signal: "+esc(trend.query)+" ("+esc(trend.region)+"). A trend signal is not search-volume evidence or a guarantee of demand.</small></p></section>";
 return "<!doctype html><html lang=\""+site.lang+"\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>"+esc(a.title)+" | "+site.name+"</title><meta name=\"description\" content=\""+esc(a.description)+"\"><meta property=\"og:image\" content=\""+image.url+"\"><meta name=\"twitter:card\" content=\"summary_large_image\"><meta name=\"robots\" content=\"index,follow\"><link rel=\"canonical\" href=\""+site.base+"/"+file+"\"><meta property=\"og:title\" content=\""+esc(a.title)+"\"><meta property=\"og:description\" content=\""+esc(a.description)+"\"><style>body{max-width:820px;margin:40px auto;padding:0 20px;font:17px/1.75 system-ui,sans-serif;color:#182437}a{color:#174eb8}h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.15}h2{margin-top:2rem}.featured-image{display:block;width:100%;max-height:430px;object-fit:cover;border-radius:16px;margin:24px 0 10px}.image-credit{font-size:.78rem;color:#64748b}footer{margin-top:3rem;padding:1.5rem 0;border-top:1px solid #ddd;color:#536277;font-size:.9rem}</style></head><body><p><a href=\"./\">"+site.name+"</a> · <time datetime=\""+DAY+"\">"+DAY+"</time></p><main><figure style=\"margin:24px 0\"><img class=\"featured-image\" src=\""+image.url+"\" alt=\""+esc(image.alt)+"\" loading=\"eager\" fetchpriority=\"high\"><figcaption class=\"image-credit\">Illustrative photo · <a href=\"https://unsplash.com/license\" rel=\"nofollow noopener\">Unsplash licence</a></figcaption></figure><h1>"+esc(a.title)+"</h1><p><strong>"+esc(a.description)+"</strong></p><p>"+esc(a.intro)+"</p>"+sections+checks+sources+"</main><footer>Independent educational information. Verify important details with linked official sources. <a href=\"privacy.html\">Privacy</a></footer>"+"<script src=\"consent.js\" defer></script>"+"</body></html>\n"}
 async function publish(site,trend){const a=await draft(site,trend);const image=featuredImage(site,trend);const filename=DAY+"-"+slug(a.title)+".html";const path=site.dir+"/"+filename;try{await fs.access(path);console.log(site.id+" already published today");return false}catch{}await fs.writeFile(path,html(site,a,filename,trend));const ip=site.dir+"/index.html";let index=await fs.readFile(ip,"utf8");const card="<article class=\"card\"><img class=\"card-image\" src=\""+image.url+"\" alt=\""+esc(image.alt)+"\" loading=\"lazy\"><div class=\"meta\">TRENDING GUIDE · "+DAY+"</div><h2><a href=\""+filename+"\">"+esc(a.title)+"</a></h2><p>"+esc(a.description)+"</p></article>\n";const sid=site.id==="flowai"?"guides":"new-articles";const start=index.indexOf('id="'+sid+'"');const end=start<0?-1:index.indexOf("</div></section>",start);if(end<0)throw new Error(site.id+" homepage card area not found");index=index.slice(0,end)+card+index.slice(end);await fs.writeFile(ip,index);const sp=site.dir+"/sitemap.xml";let sm=await fs.readFile(sp,"utf8");sm=sm.replace("</urlset>","<url><loc>"+site.base+"/"+filename+"</loc><lastmod>"+DAY+"</lastmod></url>\n</urlset>");await fs.writeFile(sp,sm);console.log("Created "+path);return true}
-const trends=await getTrends();if(!trends.length){console.log("No current trend feed; no posts created.");process.exit(0)}let count=0;for(const s of sites){const t=trends.filter(x=>s.match.test(x.query)).sort((a,b)=>Date.parse(b.date||0)-Date.parse(a.date||0))[0];if(!t){console.log(s.id+" no relevant trend; safely skipped");continue}if(await publish(s,t))count++}console.log("Daily publisher finished; articles created: "+count);
+async function googleNewsSearch(site){
+const queries=site.id==="brightnest"
+?["home energy bills Europe winter efficiency","heating energy saving Europe","solar home battery policy Europe"]
+:["AI tools productivity workplace Europe","AI privacy cybersecurity guidance Europe","small business automation AI Europe"];
+const results=(await Promise.all(queries.map(async q=>{try{
+const url="https://news.google.com/rss/search?q="+encodeURIComponent(q)+"&hl=en-GB&gl=GB&ceid=GB:en";
+const r=await fetch(url,{headers:{"user-agent":"AETHER-DailyPublisher/1.0"},signal:AbortSignal.timeout(12000)});
+if(!r.ok)return[];const xml=await r.text();
+return(xml.match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/gi)||[]).map(i=>{
+const source=i.match(/<source[^>]*url="([^"]+)"[^>]*>/i);
+return {region:"GB",query:tag(i,"title"),url:source?decode(source[1]):"",date:tag(i,"pubDate")};
+}).filter(x=>x.query&&validUrl(x.url,site.domains));
+}catch{return[]}}))).flat();
+return results.sort((a,b)=>Date.parse(b.date||0)-Date.parse(a.date||0));
+}
+let count=0;
+const googleFallback=await getTrends();
+for(const site of sites){
+let candidates=googleFallback.filter(x=>site.match.test(x.query)).sort((a,b)=>Date.parse(b.date||0)-Date.parse(a.date||0));
+if(!candidates.length){
+console.log(site.id+" Google Trends had no relevant topic; trying Google News search.");
+candidates=await googleNewsSearch(site);
+}
+const trend=candidates[0];
+if(!trend){console.log(site.id+" no relevant, source-verified Google result; safely skipped");continue}
+if(await publish(site,trend))count++;
+}
+console.log("Daily publisher finished; articles created: "+count);
