@@ -11,6 +11,8 @@ import androidx.work.WorkerParameters
 import com.example.AetherApplication
 import com.example.ai.AiCompletionResult
 import com.example.ai.TaskComplexity
+import com.example.core.security.ApprovalCategory
+import com.example.data.local.ApprovalRequestEntity
 import com.example.data.local.ClientLeadEntity
 import com.example.data.preferences.AetherSettings
 import kotlinx.coroutines.flow.first
@@ -59,11 +61,27 @@ class FreelanceDraftWorker(
                 )
                 // Keep the approval preview in sync with the generated draft.
                 // Never change an already resolved approval decision.
-                dao.getApprovalsOnce()
-                    .firstOrNull { it.id == "apr_${lead.id}" && it.status == "PENDING" }
-                    ?.let { approval ->
-                        dao.upsertApproval(approval.copy(payloadPreview = draft.take(240)))
+                val approvalId = "apr_${lead.id}"
+                val existingApproval = dao.getApprovalsOnce().firstOrNull { it.id == approvalId }
+                when {
+                    existingApproval?.status == "PENDING" -> {
+                        dao.upsertApproval(existingApproval.copy(payloadPreview = draft.take(240)))
                     }
+                    existingApproval == null -> {
+                        dao.upsertApproval(
+                            ApprovalRequestEntity(
+                                id = approvalId,
+                                actionType = ApprovalCategory.EXTERNAL_MESSAGE_OR_PROPOSAL.name,
+                                title = "Review freelance proposal for ${lead.platformName}",
+                                summary = lead.projectTitle.take(240),
+                                requestedByAgent = "Meridian Freelance",
+                                payloadPreview = draft.take(240),
+                                status = "PENDING"
+                            )
+                        )
+                    }
+                    // Preserve every already resolved approval decision.
+                }
                 drafted++
             }
 
