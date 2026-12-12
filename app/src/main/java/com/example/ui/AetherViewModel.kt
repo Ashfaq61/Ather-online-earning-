@@ -51,6 +51,7 @@ import com.example.paperclip.PaperclipStatusDto
 import com.example.paperclip.PaperclipWorkflowType
 import com.example.protocol.McpToolDescriptor
 import com.example.quality.AcceptanceSuiteReport
+import com.example.quality.AutonomousToolDiscovery
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -122,6 +123,7 @@ class AetherViewModel constructor(
     private val ai = app.aiGateway
     private val ceo = app.ceoOrchestrator
     private val researchClient = app.researchClient
+    private val toolDiscovery = AutonomousToolDiscovery(researchClient)
     private val cloudClient = app.cloudClient
     private val settingsStore = app.settingsStore
     private val mcpBus = app.mcpBus
@@ -762,7 +764,8 @@ class AetherViewModel constructor(
             "research karo", "research kar", "agents se", "multi agent", "multi-agent",
             "autonomous plan", "plan and execute", "plan bana", "execute this task",
             "khud se complete", "fully autonomous", "full autonomous", "agent team",
-            "all agents", "sub agents", "saray agents", "saare agents"
+            "all agents", "sub agents", "saray agents", "saare agents", "search tools", "tools search", "tool discovery",
+            "tool dhoondo", "tools dhoondo", "best tools", "tools compare", "github tools", "hugging face tools"
         )
         return triggers.any { text.contains(it) }
     }
@@ -883,6 +886,9 @@ class AetherViewModel constructor(
                 val hf = researchClient.searchHuggingFace(prompt.trim(), vault.getSecret("hf_token"))
                 val found = (gh.getOrNull().orEmpty() + hf.getOrNull().orEmpty())
                     .distinctBy { it.url }
+                val assessments = found.map(toolDiscovery::assess)
+                    .sortedWith(compareByDescending<com.example.quality.ToolCandidateAssessment> { it.eligibleForIntegrationPr }
+                        .thenByDescending { it.score })
                 found.take(6).forEach { item ->
                     runCatching {
                         dao.insertCitation(ResearchCitationEntity(
@@ -923,6 +929,11 @@ class AetherViewModel constructor(
                     if (found.isNotEmpty()) {
                         appendLine("Research leads:")
                         found.take(6).forEach { appendLine("• ${it.source}: ${it.fullName} — ${it.url} [${it.licenseName}]") }
+                    }
+                    appendLine("Tool evaluation: ${assessments.count { it.eligibleForIntegrationPr }} candidates passed initial checks; no code was installed or executed.")
+                    assessments.take(5).forEach { item ->
+                        appendLine("• ${item.candidate.fullName}: ${item.score}/100 — ${if (item.eligibleForIntegrationPr) "eligible for integration PR review" else "blocked pending review"}")
+                        if (item.blockers.isNotEmpty()) appendLine("  Review: ${item.blockers.joinToString("; ")}")
                     }
                     gh.exceptionOrNull()?.let { appendLine("GitHub note: ${it.message ?: "unavailable"}") }
                     hf.exceptionOrNull()?.let { appendLine("Hugging Face note: ${it.message ?: "unavailable"}") }
