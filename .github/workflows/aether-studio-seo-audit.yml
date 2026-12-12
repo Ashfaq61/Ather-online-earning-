@@ -1,0 +1,44 @@
+name: AETHER Studio SEO & Performance Audit
+on:
+  schedule:
+    - cron: "40 5 * * 1,4"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: aether-studio-seo-audit
+  cancel-in-progress: true
+jobs:
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install Lighthouse
+        run: npm install --global lighthouse
+      - name: Audit homepage
+        run: lighthouse https://ather-online-earning.pages.dev/ --chrome-flags="--headless --no-sandbox" --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=./homepage.json
+      - name: Audit blog
+        run: lighthouse https://ather-online-earning.pages.dev/blog/ --chrome-flags="--headless --no-sandbox" --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=./blog.json
+      - name: Audit pricing calculator
+        run: lighthouse https://ather-online-earning.pages.dev/tools/business-pricing-calculator.html --chrome-flags="--headless --no-sandbox" --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=./calculator.json
+      - name: Add audit scores to workflow summary
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const files = ['homepage.json', 'blog.json', 'calculator.json'];
+          const lines = ['## AETHER Studio — Lighthouse audit', '', '| Page | Performance | Accessibility | Best practices | SEO |', '|---|---:|---:|---:|---:|'];
+          for (const file of files) {
+            const report = JSON.parse(fs.readFileSync(file, 'utf8'));
+            const c = report.categories;
+            const score = key => Math.round((c[key]?.score ?? 0) * 100);
+            lines.push(`| ${report.finalDisplayedUrl || report.requestedUrl} | ${score('performance')} | ${score('accessibility')} | ${score('best-practices')} | ${score('seo')} |`);
+          }
+          lines.push('', 'Scores are automated lab measurements, not a ranking or traffic guarantee. Review the attached JSON reports for diagnostics.');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
+          NODE
+      - name: Save detailed Lighthouse reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: aether-studio-lighthouse-reports
+          path: '*.json'
+          retention-days: 14
