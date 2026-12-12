@@ -19,7 +19,7 @@ enum class AiProviderType(
     OPENROUTER(
         displayName = "OpenRouter",
         defaultBaseUrl = "https://openrouter.ai/api/v1/chat/completions",
-        defaultModel = "meta-llama/llama-3.3-70b-instruct:free",
+        defaultModel = "nvidia/nemotron-3-ultra-550b-a55b:free",
         requiresApiKey = true,
         supportsFreeTier = true,
         estimatedCostPer1kTokensUsd = 0.0
@@ -72,6 +72,11 @@ enum class AiProviderType(
             return entries.firstOrNull { it.name == raw } ?: OPENAI_COMPAT
         }
     }
+}
+
+object OpenRouterFreeModelDefaults {
+    const val REASONING = "nvidia/nemotron-3-ultra-550b-a55b:free"
+    const val CODING = "recursive/flint-v1.1:free"
 }
 
 enum class TaskComplexity {
