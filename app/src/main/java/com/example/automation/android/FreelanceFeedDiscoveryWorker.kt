@@ -13,6 +13,7 @@ import com.example.data.local.ClientLeadEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -20,8 +21,9 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
- * Imports public, attributed freelance/contract opportunities from AETHER's
- * scheduled GitHub feed. It never signs into marketplaces or submits applications.
+ * Imports attributed, public remote contract opportunities from free feeds.
+ * Sources are polled every six hours (within each provider's published limits).
+ * This worker never signs into marketplaces, sends messages, bids, or submits applications.
  */
 class FreelanceFeedDiscoveryWorker(
     appContext: Context,
@@ -32,66 +34,167 @@ class FreelanceFeedDiscoveryWorker(
         val app = applicationContext as? AetherApplication ?: return@withContext Result.retry()
         val settings = app.settingsStore.settingsFlow.first()
         if (settings.emergencyStopActive || !settings.autonomousModeEnabled) {
-            AutomationTelemetryBus.updateLastActionStatus("Freelance public-feed discovery paused by Autonomous Mode / Emergency Stop.")
+            AutomationTelemetryBus.updateLastActionStatus("Freelance discovery paused: Autonomous Mode is OFF or Emergency Stop is active.")
             return@withContext Result.success()
         }
 
-        val connection = (URL(FEED_URL).openConnection() as HttpURLConnection).apply {
+        var successfulSources = 0
+        var imported = 0
+        val errors = mutableListOf<String>()
+
+        // Jobicy: free public API, no key required. Contract-only, worldwide-eligible results.
+        runCatching {
+            val root = fetchJson(JOBICY_URL)
+            val jobs = root.optJSONArray("jobs") ?: JSONArray()
+            successfulSources++
+            for (index in 0 until jobs.length()) {
+                if (isStopped) return@withContext Result.retry()
+                val job = jobs.optJSONObject(index) ?: continue
+                val typeText = jsonText(job, "jobType", "jobTypeSlugs").lowercase()
+                if (!typeText.contains("contract")) continue
+                val title = jsonText(job, "jobTitle", "title").take(240)
+                val url = jsonText(job, "url", "applicationLink")
+                if (title.isBlank() || !isHttps(url)) continue
+                val company = jsonText(job, "companyName", "company").ifBlank { "Company not listed" }.take(160)
+                val description = cleanText(jsonText(job, "jobExcerpt", "jobDescription", "description")).take(3_500)
+                val location = jsonText(job, "jobGeo", "location").ifBlank { "Remote eligibility not stated" }
+                val level = jsonText(job, "jobLevel", "seniority")
+                val salary = jsonText(job, "salaryMin", "salaryMax", "salaryCurrency", "salaryPeriod")
+                val note = buildString {
+                    append("Source: Jobicy (public feed; attribution required)\nOriginal listing: $url\nLocation: $location\n")
+                    if (level.isNotBlank()) append("Level: $level\n")
+                    if (salary.isNotBlank()) append("Published pay fields: $salary (verify currency/period)\n")
+                    append("\n$description")
+                }
+                if (saveLead(app, url, company, title, "Jobicy", note)) imported++
+            }
+        }.onFailure { errors += "Jobicy: ${it.message ?: "request failed"}" }
+
+        // Himalayas: free public JSON API. Restrict to Contractor + worldwide.
+        runCatching {
+            val root = fetchJson(HIMALAYAS_URL)
+            val jobs = root.optJSONArray("jobs") ?: JSONArray()
+            successfulSources++
+            for (index in 0 until jobs.length()) {
+                if (isStopped) return@withContext Result.retry()
+                val job = jobs.optJSONObject(index) ?: continue
+                val employment = job.optString("employmentType").trim()
+                if (!employment.equals("Contractor", ignoreCase = true)) continue
+                val title = job.optString("title").trim().take(240)
+                val url = job.optString("applicationLink").trim()
+                if (title.isBlank() || !isHttps(url)) continue
+                val company = job.optString("companyName").ifBlank { "Company not listed" }.take(160)
+                val locationRestrictions = jsonArrayText(job.optJSONArray("locationRestrictions"))
+                val location = if (locationRestrictions.isBlank()) "Worldwide" else locationRestrictions
+                val description = cleanText(job.optString("excerpt").ifBlank { job.optString("description") }).take(3_500)
+                val salary = buildString {
+                    val min = job.optString("minSalary").takeIf { it.isNotBlank() && it != "null" }
+                    val max = job.optString("maxSalary").takeIf { it.isNotBlank() && it != "null" }
+                    if (min != null || max != null) append("${min ?: "?"}–${max ?: "?"} ${job.optString("currency")} / ${job.optString("salaryPeriod")}")
+                }
+                val note = buildString {
+                    append("Source: Himalayas (public feed; attribution required)\nOriginal listing: $url\nLocation eligibility: $location\n")
+                    if (salary.isNotBlank()) append("Published pay: $salary (not independently verified)\n")
+                    append("\n$description")
+                }
+                if (saveLead(app, url, company, title, "Himalayas", note)) imported++
+            }
+        }.onFailure { errors += "Himalayas: ${it.message ?: "request failed"}" }
+
+        if (successfulSources == 0) {
+            AutomationTelemetryBus.updateLastActionStatus("Freelance discovery failed: ${errors.joinToString(" | ")}")
+            return@withContext Result.retry()
+        }
+
+        val status = "Freelance discovery complete: $imported new remote contract lead(s); $successfulSources/2 sources reachable. Proposal drafts run separately. No applications or messages sent."
+        AutomationTelemetryBus.updateLastActionStatus(if (errors.isEmpty()) status else "$status Feed warnings: ${errors.joinToString(" | ")}")
+        if (imported > 0) {
+            FreelanceNotificationHelper.notify(
+                applicationContext,
+                "AETHER found contract opportunities",
+                "$imported new lead(s) saved. Open Clients & Sales to review; drafts are prepared separately.",
+                4102
+            )
+        }
+        Result.success()
+    }
+
+    private fun fetchJson(endpoint: String): JSONObject {
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15_000
             readTimeout = 25_000
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "AETHER-Android/2.7 public freelance feed reader")
+            setRequestProperty("User-Agent", "AETHER-Android/2.10 public job discovery")
         }
-
         try {
-            if (connection.responseCode !in 200..299) {
-                AutomationTelemetryBus.updateLastActionStatus("Freelance feed HTTP ${connection.responseCode}; will retry.")
-                return@withContext Result.retry()
-            }
-            val payload = connection.inputStream.bufferedReader().use { it.readText() }
-            val root = JSONObject(payload)
-            val jobs = root.optJSONArray("jobs") ?: return@withContext Result.success()
-            var imported = 0
-            for (index in 0 until jobs.length()) {
-                if (isStopped) return@withContext Result.retry()
-                val job = jobs.optJSONObject(index) ?: continue
-                val title = job.optString("title").trim()
-                val url = job.optString("url").trim()
-                if (title.isBlank() || !url.startsWith("https://")) continue
-                val id = "public_" + sha256(url).take(32)
-                if (app.database.dao().getClientLeadByIdOnce(id) != null) continue
-
-                val source = job.optString("source", "Public feed").take(80)
-                val company = job.optString("company", "Company not listed").take(160)
-                val description = job.optString("description").take(4_000)
-                val note = "Source: $source\nOriginal listing: $url\n\n$description"
-                app.database.dao().upsertClientLead(
-                    ClientLeadEntity(
-                        id = id,
-                        clientName = company,
-                        platformName = "Public freelance feed — $source",
-                        projectTitle = title.take(240),
-                        stage = "DISCOVERED",
-                        proposalDraft = "",
-                        budgetNote = note,
-                        updatedAt = System.currentTimeMillis()
-                    )
-                )
-                imported++
-            }
-            AutomationTelemetryBus.updateLastActionStatus(
-                "Freelance public-feed discovery complete: $imported new attributed leads imported. No applications sent."
-            )
-            if (imported > 0) FreelanceNotificationHelper.notify(applicationContext, "AETHER found freelance opportunities", "$imported new public lead(s) saved. Review details in AETHER Leads.", 4102)
-            Result.success()
-        } catch (error: Exception) {
-            AutomationTelemetryBus.updateLastActionStatus("Freelance feed discovery error: ${error.message ?: "network error"}")
-            Result.retry()
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            return JSONObject(body)
         } finally {
             connection.disconnect()
         }
     }
+
+    private suspend fun saveLead(
+        app: AetherApplication,
+        url: String,
+        company: String,
+        title: String,
+        source: String,
+        note: String
+    ): Boolean {
+        val id = "public_" + sha256(url).take(32)
+        if (app.database.dao().getClientLeadByIdOnce(id) != null) return false
+        app.database.dao().upsertClientLead(
+            ClientLeadEntity(
+                id = id,
+                clientName = company,
+                platformName = "Remote contract — $source",
+                projectTitle = title,
+                stage = "DISCOVERED",
+                proposalDraft = "",
+                budgetNote = note,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        return true
+    }
+
+    private fun jsonText(job: JSONObject, vararg keys: String): String {
+        for (key in keys) {
+            val value = job.opt(key) ?: continue
+            if (value is JSONArray) {
+                val joined = jsonArrayText(value)
+                if (joined.isNotBlank()) return joined
+            } else {
+                val text = value.toString().trim()
+                if (text.isNotBlank() && text != "null") return text
+            }
+        }
+        return ""
+    }
+
+    private fun jsonArrayText(array: JSONArray?): String {
+        if (array == null) return ""
+        return (0 until array.length()).mapNotNull { index ->
+            array.opt(index)?.toString()?.takeIf { it.isNotBlank() && it != "null" }
+        }.joinToString(", ")
+    }
+
+    private fun cleanText(value: String): String =
+        value.replace(Regex("(?i)<br\\s*/?>"), "\n")
+            .replace(Regex("<[^>]*>"), " ")
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+    private fun isHttps(value: String): Boolean =
+        value.startsWith("https://", ignoreCase = true) && value.length < 2_048
 
     private fun sha256(value: String): String =
         MessageDigest.getInstance("SHA-256")
@@ -100,8 +203,10 @@ class FreelanceFeedDiscoveryWorker(
 
     companion object {
         private const val WORK_NAME = "aether_freelance_public_feed_discovery"
-        private const val FEED_URL =
-            "https://raw.githubusercontent.com/Ashfaq61/Ather-online-earning-/main/data/freelance-opportunities.json"
+        private const val JOBICY_URL =
+            "https://jobicy.com/api/jobs?count=100&type=contract&geo=anywhere"
+        private const val HIMALAYAS_URL =
+            "https://himalayas.app/jobs/api/search?employment_type=Contractor&worldwide=true"
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<FreelanceFeedDiscoveryWorker>(6, TimeUnit.HOURS)
