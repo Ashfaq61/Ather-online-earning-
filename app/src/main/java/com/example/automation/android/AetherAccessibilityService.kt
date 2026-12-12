@@ -7,6 +7,8 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.text.InputType
+import com.example.automation.browser.MarketplaceBrowserPolicy
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -86,6 +88,10 @@ class AetherAccessibilityService : AccessibilityService() {
     }
 
     fun clickNodeByText(targetText: String): Boolean {
+        if (MarketplaceBrowserPolicy.requiresHumanApprovalForLabel(targetText)) {
+            AutomationTelemetryBus.updateLastActionStatus("Blocked: this marketplace commitment/action requires explicit human approval.")
+            return false
+        }
         val root = rootInActiveWindow ?: return false
         val matches = root.findAccessibilityNodeInfosByText(targetText)
         for (node in matches) {
@@ -109,8 +115,16 @@ class AetherAccessibilityService : AccessibilityService() {
             AutomationTelemetryBus.updateLastActionStatus("No focused editable input field found.")
             return false
         }
-        if (focused.isPassword) {
-            AutomationTelemetryBus.updateLastActionStatus("Blocked: password fields require manual human input.")
+        val fieldHints = listOfNotNull(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) focused.hintText?.toString() else null,
+            focused.contentDescription?.toString(),
+            focused.viewIdResourceName
+        ).joinToString(" ").lowercase()
+        val isPhoneField = (focused.inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_PHONE
+        val isVerificationField = Regex("otp|one.?time|verification.?code|security.?code|phone|mobile")
+            .containsMatchIn(fieldHints)
+        if (focused.isPassword || isPhoneField || isVerificationField) {
+            AutomationTelemetryBus.updateLastActionStatus("Blocked: password, OTP, verification and phone fields require manual human input.")
             return false
         }
         val args = Bundle().apply {
