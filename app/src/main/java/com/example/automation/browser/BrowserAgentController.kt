@@ -2,6 +2,7 @@ package com.example.automation.browser
 
 import android.graphics.Bitmap
 import android.webkit.WebView
+import java.net.URI
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -21,6 +22,12 @@ data class BrowserDomSnapshot(
     val screenshotBitmap: Bitmap? = null
 )
 
+data class BrowserJobLink(
+    val title: String,
+    val url: String,
+    val summary: String
+)
+
 /**
  * Provides real WebView DOM inspection, permitted action execution,
  * CAPTCHA/login barrier detection, bitmap screenshot capture, and post-action verification.
@@ -28,10 +35,15 @@ data class BrowserDomSnapshot(
 object BrowserAgentController {
 
     fun isUrlPermitted(url: String): Boolean {
-        val trimmed = url.trim().lowercase()
-        return trimmed.startsWith("https://") || trimmed.startsWith("http://")
+        // Preserve AETHER's general research browser support for public HTTPS sites and
+        // explicitly entered local HTTP endpoints (for example an on-device Ollama server).
+        // Dedicated Fiverr/Freelancer profile windows apply their own strict host allowlist.
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "https" && scheme != "http") return false
+        if (uri.userInfo != null) return false
+        return !uri.host.isNullOrBlank()
     }
-
     fun detectSecurityBarrier(title: String, bodyText: String, url: String, hasPasswordInput: Boolean, hasCaptchaFrame: Boolean): String? {
         val combined = "$title $bodyText $url".lowercase()
         return when {
@@ -127,12 +139,54 @@ object BrowserAgentController {
         }
     }
 
+    /** Read-only extraction of visible anchor cards; callers must apply marketplace URL policy. */
+    fun inspectJobLinks(webView: WebView, onResult: (List<BrowserJobLink>) -> Unit) {
+        val script = """
+            (function() {
+              var links = [];
+              var anchors = document.querySelectorAll('a[href]');
+              for (var i = 0; i < Math.min(anchors.length, 150); i++) {
+                var a = anchors[i];
+                if (!a.getClientRects().length) continue;
+                var title = (a.innerText || a.getAttribute('aria-label') || a.title || '').trim();
+                if (title.length < 8) continue;
+                var url = new URL(a.href, window.location.href).href;
+                var card = a.closest('article, li, [role="listitem"]') || a.parentElement;
+                var summary = ((card && card.innerText) || title).replace(/\s+/g, ' ').trim();
+                links.push({ title: title.slice(0, 180), url: url, summary: summary.slice(0, 700) });
+              }
+              return JSON.stringify({ links: links });
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(script) { raw ->
+            val parsed = parseJsJson(raw)
+            val arr = parsed?.optJSONArray("links") ?: JSONArray()
+            val links = buildList {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val url = item.optString("url").trim()
+                    val title = item.optString("title").trim()
+                    if (url.isNotBlank() && title.isNotBlank()) {
+                        add(BrowserJobLink(title, url, item.optString("summary").trim()))
+                    }
+                }
+            }
+            onResult(links)
+        }
+    }
+
     fun clickSelector(webView: WebView, selector: String, onVerified: (Boolean, String) -> Unit) {
         val safeSelector = JSONObject.quote(selector)
         val script = """
             (function() {
               var el = document.querySelector($safeSelector);
               if (!el) return "NOT_FOUND";
+              var host = (window.location.hostname || '').toLowerCase();
+              var isMarketplace = ['upwork.com','www.upwork.com','fiverr.com','www.fiverr.com','freelancer.com','www.freelancer.com'].indexOf(host) >= 0;
+              var label = ((el.innerText || el.value || el.getAttribute('aria-label') || '') + ' ' + (el.name || '')).toLowerCase();
+              var isCommit = (el.type || '').toLowerCase() === 'submit' ||
+                /send|submit proposal|accept offer|accept contract|hire|place bid|withdraw|release milestone|create milestone|start contract/.test(label);
+              if (isMarketplace && isCommit) return "BLOCKED_APPROVAL_REQUIRED";
               el.scrollIntoView({behavior: 'smooth', block: 'center'});
               el.click();
               return "CLICKED:" + (el.innerText || el.tagName);
@@ -141,7 +195,7 @@ object BrowserAgentController {
         webView.evaluateJavascript(script) { raw ->
             val cleaned = cleanJsString(raw)
             val ok = cleaned.startsWith("CLICKED:")
-            onVerified(ok, cleaned)
+            onVerified(ok, if (cleaned == "BLOCKED_APPROVAL_REQUIRED") "Blocked: marketplace submission/action requires human approval." else cleaned)
         }
     }
 
@@ -152,7 +206,11 @@ object BrowserAgentController {
             (function() {
               var el = document.querySelector($safeSelector);
               if (!el) return "NOT_FOUND";
-              if (el.type && el.type.toLowerCase() === 'password') return "BLOCKED_PASSWORD_FIELD";
+              var kind = (el.type || '').toLowerCase();
+              var autocomplete = (el.autocomplete || '').toLowerCase();
+              var name = (el.name || el.id || '').toLowerCase();
+              if (kind === 'password' || kind === 'hidden' || kind === 'tel' ||
+                  autocomplete === 'one-time-code' || /otp|one.?time.?code|verification.?code/.test(name)) return "BLOCKED_SENSITIVE_FIELD";
               el.focus();
               el.value = $safeValue;
               el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -163,7 +221,7 @@ object BrowserAgentController {
         webView.evaluateJavascript(script) { raw ->
             val cleaned = cleanJsString(raw)
             val ok = cleaned == "VERIFIED_VALUE"
-            onVerified(ok, cleaned)
+            onVerified(ok, if (cleaned == "BLOCKED_SENSITIVE_FIELD") "Blocked: password, OTP, telephone and hidden fields require manual entry." else cleaned)
         }
     }
 
