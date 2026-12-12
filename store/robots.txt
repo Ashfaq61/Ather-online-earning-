@@ -1,4 +1,22 @@
 User-agent: *
 Allow: /
 Disallow: /drafts/
+
+# Public pages may be crawled by search and answer engines.
+User-agent: GPTBot
+Allow: /
+Disallow: /drafts/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /drafts/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /drafts/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /drafts/
+
 Sitemap: https://ather-online-earning.pages.dev/sitemap.xml
