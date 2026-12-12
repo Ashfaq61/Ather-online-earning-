@@ -754,6 +754,19 @@ class AetherViewModel constructor(
         }
     }
 
+    private fun isAutonomousResearchCommand(prompt: String): Boolean {
+        val text = prompt.lowercase().replace(Regex("\\s+"), " ").trim()
+        val triggers = listOf(
+            "search github", "github se search", "github aur hugging", "hugging face",
+            "huggingface", "open source tools", "open-source tools", "research tools",
+            "research karo", "research kar", "agents se", "multi agent", "multi-agent",
+            "autonomous plan", "plan and execute", "plan bana", "execute this task",
+            "khud se complete", "fully autonomous", "full autonomous", "agent team",
+            "all agents", "sub agents", "saray agents", "saare agents"
+        )
+        return triggers.any { text.contains(it) }
+    }
+
     private fun isSoftwareEngineeringCommand(prompt: String): Boolean {
         val text = prompt.lowercase().replace(Regex("\\s+"), " ").trim()
         val triggers = listOf(
@@ -830,6 +843,86 @@ class AetherViewModel constructor(
                         isNotice = !engineering.success
                     )
                 )
+                refreshResourceSnapshot()
+                return@launch
+            }
+
+            // Universal command route: research both open-source ecosystems, consult departments,
+            // persist evidence, then dispatch only policy-approved queued work.
+            if (isAutonomousResearchCommand(prompt)) {
+                if (cur.emergencyStopActive) {
+                    _transient.update { it.copy(isBusy = false) }
+                    dao.insertChatMessage(ChatMessageEntity(
+                        id = UUID.randomUUID().toString(),
+                        sender = "SYSTEM_NOTICE",
+                        agentName = "AETHER Safety Controller",
+                        content = "Emergency Stop active hai. Research aur autonomous execution pause hain; Security Center se resume karein.",
+                        modelUsed = "policy-gate",
+                        isNotice = true
+                    ))
+                    return@launch
+                }
+
+                val gh = researchClient.searchGitHub(prompt.trim(), vault.getSecret("github_pat"))
+                val hf = researchClient.searchHuggingFace(prompt.trim(), vault.getSecret("hf_token"))
+                val found = (gh.getOrNull().orEmpty() + hf.getOrNull().orEmpty())
+                    .distinctBy { it.url }
+                found.take(6).forEach { item ->
+                    runCatching {
+                        dao.insertCitation(ResearchCitationEntity(
+                            id = "cit_${item.id}",
+                            query = prompt.trim(),
+                            sourceUrl = item.url,
+                            title = item.fullName,
+                            licenseName = item.licenseName,
+                            isVerifiedFact = false,
+                            evidenceNote = item.compatibilityAssessment,
+                            outdatedDepsNote = "Last updated ${item.updatedAt}"
+                        ))
+                    }
+                }
+                _transient.update { it.copy(discoveredRepos = found, isResearchLoading = false) }
+
+                val session = ceo.runMultiAgentConsultation(
+                    objective = prompt.trim(),
+                    pakistanFocus = cur.pakistanFocusEnabled,
+                    allowFailover = cur.autoFailoverEnabled,
+                    prioritizeFree = true,
+                    monthlySpendLimitUsd = cur.monthlySpendLimitUsd,
+                    emergencyStopActive = cur.emergencyStopActive,
+                    otlpEndpoint = cur.telemetryOtlpUrl,
+                    language = cur.languagePreference
+                )
+                val dispatched = if (cur.autonomousModeEnabled) ceo.dispatchQueuedTasks(
+                    maxConcurrency = cur.maxConcurrency,
+                    allowFailover = cur.autoFailoverEnabled,
+                    prioritizeFree = true,
+                    monthlySpendLimitUsd = cur.monthlySpendLimitUsd,
+                    emergencyStopActive = cur.emergencyStopActive,
+                    otlpEndpoint = cur.telemetryOtlpUrl
+                ) else 0
+                val report = buildString {
+                    appendLine("AETHER Universal Agent Run")
+                    appendLine("GitHub: ${gh.getOrNull()?.size ?: 0} results | Hugging Face: ${hf.getOrNull()?.size ?: 0} results")
+                    if (found.isNotEmpty()) {
+                        appendLine("Research leads:")
+                        found.take(6).forEach { appendLine("• ${it.source}: ${it.fullName} — ${it.url} [${it.licenseName}]") }
+                    }
+                    gh.exceptionOrNull()?.let { appendLine("GitHub note: ${it.message ?: "unavailable"}") }
+                    hf.exceptionOrNull()?.let { appendLine("Hugging Face note: ${it.message ?: "unavailable"}") }
+                    appendLine()
+                    appendLine("CEO decision: ${session.ceoDecision}")
+                    appendLine("Departments consulted: ${session.opinions.size}; tasks created: ${session.tasksCreated}; dispatched: $dispatched")
+                    append("Dispatch mode: ${if (cur.autonomousModeEnabled) "autonomous tasks subject to policy gates" else "planning only; autonomous mode is off"}.")
+                }
+                dao.insertChatMessage(ChatMessageEntity(
+                    id = UUID.randomUUID().toString(),
+                    sender = "CEO",
+                    agentName = "AETHER Universal Orchestrator",
+                    content = report,
+                    modelUsed = "github+huggingface+multi-agent"
+                ))
+                _transient.update { it.copy(isBusy = false, lastConsultation = session, bannerMessage = "Universal agent run complete: ${found.size} research leads, ${session.tasksCreated} tasks created, $dispatched dispatched.") }
                 refreshResourceSnapshot()
                 return@launch
             }

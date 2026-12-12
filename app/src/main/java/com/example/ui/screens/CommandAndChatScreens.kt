@@ -737,6 +737,44 @@ fun AiChatScreen(
                 modifier = Modifier.padding(12.dp)
             )
         }
+        AetherPanelCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            borderColor = ElectricCyan
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("AETHER AI • Universal Assistant", style = MaterialTheme.typography.titleMedium, color = ElectricCyan)
+                StatusPill(if (hasLiveExternalProvider) "AI Connected" else "Local / setup", if (hasLiveExternalProvider) EmeraldVerified else AmberWarning)
+            }
+            Text(
+                "Chat, research, agents aur task execution ek jagah. Roman Urdu, Urdu ya English mein command dein.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onSendMessage("GitHub aur Hugging Face par latest free AI agents aur open-source tools research karo.") },
+                    modifier = Modifier.weight(1f),
+                    enabled = !isBusy
+                ) { Text("Research", style = MaterialTheme.typography.labelSmall) }
+                OutlinedButton(
+                    onClick = { onSendMessage("Mere pending AETHER tasks ka status check karo aur safe tasks plan karo.") },
+                    modifier = Modifier.weight(1f),
+                    enabled = !isBusy
+                ) { Text("Tasks", style = MaterialTheme.typography.labelSmall) }
+                OutlinedButton(
+                    onClick = { onSendMessage("Pakistan ke liye verified free earning opportunities research karo.") },
+                    modifier = Modifier.weight(1f),
+                    enabled = !isBusy
+                ) { Text("Opportunities", style = MaterialTheme.typography.labelSmall) }
+            }
+        }
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
