@@ -15,36 +15,32 @@ jobs:
       - name: Checkout exact production snapshot
         uses: actions/checkout@v4
         with:
+          ref: ceo/earning-storefront-v1
           fetch-depth: 1
 
       - name: Build source-only ZIP (exclude credentials and build outputs)
         shell: bash
         run: |
           python3 - <<'PY'
-          import os, subprocess, zipfile
+          import subprocess, zipfile
           from pathlib import Path
 
           output = Path("AETHER_Full_Source_Claude_Review.zip")
           raw = subprocess.check_output(["git", "ls-files", "-z"])
           paths = [p.decode("utf-8") for p in raw.split(b"\\0") if p]
           excluded_dirs = {".git", ".gradle", ".idea", "node_modules", "build", ".cxx", ".externalNativeBuild"}
-          excluded_names = {"local.properties", "google-services.json", "aether.keystore", "debug.keystore", "my-upload-key.jks"}
+          excluded_names = {"local.properties", "google-services.json", "aether.keystore", "debug.keystore", "my-upload-key.jks", "secrets.properties"}
           excluded_suffixes = {".keystore", ".jks", ".p12", ".pfx"}
           included = []
           for name in paths:
               p = Path(name)
-              parts = set(p.parts)
-              if parts & excluded_dirs:
+              if set(p.parts) & excluded_dirs:
                   continue
-              if name in excluded_names or p.name in excluded_names:
-                  continue
-              if p.suffix.lower() in excluded_suffixes:
+              if p.name in excluded_names or p.suffix.lower() in excluded_suffixes:
                   continue
               if p.name == ".env" or (p.name.startswith(".env.") and p.name != ".env.example"):
                   continue
-              if p.name.endswith(".env.local") or p.name == "secrets.properties":
-                  continue
-              if any(part in {"node_modules", "dist", "coverage"} for part in p.parts):
+              if p.name.endswith(".env.local") or any(part in {"node_modules", "dist", "coverage"} for part in p.parts):
                   continue
               if p.is_file():
                   included.append(name)
@@ -53,15 +49,16 @@ jobs:
               for name in included:
                   z.write(name)
               info = (
-                  "AETHER full source snapshot for independent Claude review\\n"
-                  "Source branch: ceo/earning-storefront-v1\\n"
-                  "Archive job branch: claude-review-source-archive\\n"
+                  "AETHER full source snapshot for independent Claude review\n"
+                  "Source branch: ceo/earning-storefront-v1\n"
                   "This archive excludes .env secrets, keystores, signing keys, local.properties, "
-                  "google-services.json, build outputs, node_modules and .git.\\n"
-                  "No credentials or signing identity material should be shared with reviewers.\\n"
+                  "google-services.json, build outputs, node_modules and .git.\n"
+                  "No credentials or signing identity material are included.\n"
               )
               z.writestr("CLAUDE_REVIEW_README.txt", info)
           print(f"Archived {len(included)} tracked source files into {output} ({output.stat().st_size} bytes)")
+          if len(included) < 100:
+              raise SystemExit(f"Refusing incomplete source archive: only {len(included)} files found")
           PY
 
       - name: Upload ZIP artifact
