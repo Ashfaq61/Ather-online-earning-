@@ -69,6 +69,17 @@ object MarketplaceBrowserPolicy {
         }
     }
 
+    /** Fiverr seller gigs are research items, never client job leads. */
+    fun isLikelyFiverrServiceUrl(rawUrl: String?): Boolean {
+        val decision = evaluateNavigation(rawUrl)
+        if (!decision.allowed || decision.marketplace != Marketplace.FIVERR) return false
+        val path = runCatching { URI(rawUrl!!.trim()).path.orEmpty().lowercase(Locale.ROOT) }.getOrDefault("")
+        val segments = path.split('/').filter { it.isNotBlank() }
+        if (segments.size != 2) return false
+        val reserved = setOf("categories", "search", "s", "buyer_requests", "briefs", "inbox", "orders", "manage", "dashboard", "pro", "users", "support", "community", "login", "join", "signup", "seller", "levels")
+        return segments[0] !in reserved && segments[1] !in reserved && segments[1].length >= 3
+    }
+
     fun requiresHumanApproval(action: MarketplaceAction): Boolean = when (action) {
         MarketplaceAction.READ_PAGE, MarketplaceAction.SEARCH_JOBS,
         MarketplaceAction.DRAFT_MESSAGE, MarketplaceAction.FILL_NON_SECRET_FORM -> false
