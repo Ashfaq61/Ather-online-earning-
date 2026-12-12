@@ -1,0 +1,73 @@
+name: Prepare Claude Source Review ZIP
+
+on:
+  push:
+    branches:
+      - claude-review-source-archive
+
+permissions:
+  contents: read
+
+jobs:
+  source-archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact production snapshot
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Build source-only ZIP (exclude credentials and build outputs)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, subprocess, zipfile
+          from pathlib import Path
+
+          output = Path("AETHER_Full_Source_Claude_Review.zip")
+          raw = subprocess.check_output(["git", "ls-files", "-z"])
+          paths = [p.decode("utf-8") for p in raw.split(b"\\0") if p]
+          excluded_dirs = {".git", ".gradle", ".idea", "node_modules", "build", ".cxx", ".externalNativeBuild"}
+          excluded_names = {"local.properties", "google-services.json", "aether.keystore", "debug.keystore", "my-upload-key.jks"}
+          excluded_suffixes = {".keystore", ".jks", ".p12", ".pfx"}
+          included = []
+          for name in paths:
+              p = Path(name)
+              parts = set(p.parts)
+              if parts & excluded_dirs:
+                  continue
+              if name in excluded_names or p.name in excluded_names:
+                  continue
+              if p.suffix.lower() in excluded_suffixes:
+                  continue
+              if p.name == ".env" or (p.name.startswith(".env.") and p.name != ".env.example"):
+                  continue
+              if p.name.endswith(".env.local") or p.name == "secrets.properties":
+                  continue
+              if any(part in {"node_modules", "dist", "coverage"} for part in p.parts):
+                  continue
+              if p.is_file():
+                  included.append(name)
+
+          with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED, compresslevel=7) as z:
+              for name in included:
+                  z.write(name)
+              info = (
+                  "AETHER full source snapshot for independent Claude review\\n"
+                  "Source branch: ceo/earning-storefront-v1\\n"
+                  "Archive job branch: claude-review-source-archive\\n"
+                  "This archive excludes .env secrets, keystores, signing keys, local.properties, "
+                  "google-services.json, build outputs, node_modules and .git.\\n"
+                  "No credentials or signing identity material should be shared with reviewers.\\n"
+              )
+              z.writestr("CLAUDE_REVIEW_README.txt", info)
+          print(f"Archived {len(included)} tracked source files into {output} ({output.stat().st_size} bytes)")
+          PY
+
+      - name: Upload ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AETHER-Full-Source-Claude-Review
+          path: AETHER_Full_Source_Claude_Review.zip
+          if-no-files-found: error
+          retention-days: 14
