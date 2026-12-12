@@ -78,7 +78,8 @@ class AutonomousToolDiscovery(
         else blockers += "Source URL is not HTTPS"
 
         val runtime = candidate.languageOrTask.lowercase()
-        val runtimeFit = runtime in setOf("kotlin", "java", "android", "typescript", "javascript", "python")
+        val runtimeFit = runtime in setOf("kotlin", "java", "android", "typescript", "javascript", "python") ||
+            (candidate.source.equals("HuggingFace", ignoreCase = true) && runtime.isNotBlank())
         if (runtimeFit) reasons += "Known runtime; inspect adapter/dependency compatibility"
         else blockers += "Runtime compatibility needs manual review"
 
