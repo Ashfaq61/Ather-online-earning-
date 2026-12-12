@@ -45,13 +45,21 @@ class FreelanceDraftWorker(
             .filter { it.stage in setOf("DISCOVERED", "PROPOSAL_DRAFTED", "AWAITING_APPROVAL") }
             .take(MAX_DRAFTS_PER_RUN)
             .forEach { lead ->
+                val draft = FreelanceProposalDraft.create(lead)
                 dao.upsertClientLead(
                     lead.copy(
-                        proposalDraft = FreelanceProposalDraft.create(lead),
+                        proposalDraft = draft,
                         stage = if (lead.stage == "DISCOVERED") "PROPOSAL_DRAFTED" else lead.stage,
                         updatedAt = now
                     )
                 )
+                // Keep the approval preview in sync with the generated draft.
+                // Never change an already resolved approval decision.
+                dao.getApprovalsOnce()
+                    .firstOrNull { it.id == "apr_${lead.id}" && it.status == "PENDING" }
+                    ?.let { approval ->
+                        dao.upsertApproval(approval.copy(payloadPreview = draft.take(240)))
+                    }
                 drafted++
             }
 
