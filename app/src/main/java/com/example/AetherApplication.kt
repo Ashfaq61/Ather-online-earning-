@@ -186,13 +186,6 @@ class AetherApplication : Application() {
                         settingsStore.updateActivePrimarySlot(primarySlot.id)
                     }
                     val provider = AiProviderType.fromStoredName(primarySlot.providerType)
-                    if (provider.requiresApiKey && vault.hasSecret(primarySlot.secretAlias)) {
-                        runCatching {
-                            aiGateway.ensureSelectedModelAvailable(primarySlot, cur.prioritizeFreeModels)
-                        }.onFailure { error ->
-                            Log.w("AetherApplication", "Primary model auto-discovery failed", error)
-                        }
-                    }
                 }
                 Log.i("AetherApplication", "Bootstrap complete: ${database.dao().getAgentsOnce().size}/11 agents; primary=${primarySlot?.label ?: "none"}")
                 paperclipCoordinator.hydrateFromDaoAgents(
