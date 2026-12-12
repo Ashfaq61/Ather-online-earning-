@@ -875,7 +875,7 @@ class AetherViewModel constructor(
                             sourceUrl = item.url,
                             title = item.fullName,
                             licenseName = item.licenseName,
-                            isVerifiedFact = true,
+                            isVerifiedFact = false,
                             evidenceNote = item.compatibilityAssessment,
                             outdatedDepsNote = "Last updated ${item.updatedAt}"
                         ))
