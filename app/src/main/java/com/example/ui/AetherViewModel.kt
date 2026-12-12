@@ -1154,6 +1154,7 @@ class AetherViewModel constructor(
                 budgetNote = budget.trim()
             )
             dao.upsertClientLead(lead)
+            com.example.automation.android.FreelanceDraftWorker.enqueue(app)
             dao.upsertApproval(
                 ApprovalRequestEntity(
                     id = "apr_${lead.id}",
