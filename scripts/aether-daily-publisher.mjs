@@ -6,7 +6,7 @@ const sites=[
 {id:"brightnest",dir:"sites/brightnest-energy",base:"https://brightnest-energy-site.pages.dev",name:"BrightNest Energy",lang:"en-GB",scope:"home energy efficiency, heating, solar, smart home and electricity use",match:/\b(energy|solar|electricity|heating|home|household|smart home|thermostat|heat pump|insulation|battery|power|climate)\b/i,domains:["energysavingtrust.org.uk","ofgem.gov.uk","energy.gov","europa.eu","commission.europa.eu","iea.org","gov.uk","gov.de","gov.fr","gov.nl","gov.ie","gov.es","gov.it","reuters.com","bbc.co.uk","bbc.com","theguardian.com","euronews.com","apnews.com","dw.com","france24.com","rte.ie","independent.co.uk","ft.com","politico.eu","carbonbrief.org","energymonitor.ai"]}
 ];
 const decode=s=>s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").trim();
-const tag=(s,n)=>{const m=s.match(new RegExp("<"+n+"(?:\s[^>]*)?>([\s\S]*?)</"+n+">","i"));return m?decode(m[1]):""};
+const tag=(s,n)=>{const m=s.match(new RegExp("<"+n+"(?:\\s[^>]*)?>([\\s\\S]*?)</"+n+">","i"));return m?decode(m[1]):""};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const slug=s=>s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,58);
 function validUrl(s,domains){try{const u=new URL(s);return u.protocol==="https:"&&domains.some(d=>u.hostname===d||u.hostname.endsWith("."+d))}catch{return false}}
