@@ -46,7 +46,7 @@ return results.sort((a,b)=>Date.parse(b.date||0)-Date.parse(a.date||0));
 function xmlEscape(value){return String(value||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;")}
 async function buildRssFeed(site){
 const names=await fs.readdir(site.dir);
-const files=names.filter(n=>/^\d{4}-\d{2}-\d{2}-.+\\.html$/.test(n)).sort().reverse();
+const files=names.filter(n=>/^\d{4}-\d{2}-\d{2}-.+\.html$/.test(n)).sort().reverse();
 const items=[];
 for(const name of files.slice(0,50)){
 const body=await fs.readFile(site.dir+"/"+name,"utf8");
