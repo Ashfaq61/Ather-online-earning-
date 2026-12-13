@@ -1,5 +1,5 @@
 name: AETHER Daily Trending Posts
-# Triggered by scheduled runs, manual dispatch, and controlled publisher maintenance commits.
+# Triggered by schedule, manual dispatch and controlled publisher maintenance commits; provider diagnostics updated.
 on:
   schedule:
     # 06:15 Brussels winter / 07:15 summer; GitHub cron uses UTC.
