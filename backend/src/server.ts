@@ -665,7 +665,7 @@ app.post("/api/editorial/draft", async (req, res) => {
   }
   try {
     const endpoint = process.env.AETHER_LLM_BASE_URL || "https://api.groq.com/openai/v1/chat/completions";
-    const model = process.env.AETHER_LLM_MODEL || "llama-3.3-70b-versatile";
+    const model = process.env.AETHER_LLM_MODEL || "openai/gpt-oss-120b";
     const brief = {
       site: site.name, editorialScope: site.scope, trendSignal: trend, region,
       language: "clear British English",
@@ -759,7 +759,7 @@ async function processOneQueuedTask() {
 
   try {
     const endpoint = process.env.AETHER_LLM_BASE_URL || "https://api.groq.com/openai/v1/chat/completions";
-    const model = process.env.AETHER_LLM_MODEL || "llama-3.3-70b-versatile";
+    const model = process.env.AETHER_LLM_MODEL || "openai/gpt-oss-120b";
     const response = await fetch(endpoint, {
       method: "POST",
       headers: {
