@@ -6,7 +6,7 @@ const sites=[
 {id:"brightnest",dir:"sites/brightnest-energy",base:"https://brightnest-energy-site.pages.dev",name:"BrightNest Energy",lang:"en-GB",scope:"home energy efficiency, heating, solar, smart home and electricity use",match:/\b(energy|solar|electricity|heating|home|household|smart home|thermostat|heat pump|insulation|battery|power|climate)\b/i,domains:["energysavingtrust.org.uk","ofgem.gov.uk","energy.gov","europa.eu","commission.europa.eu","iea.org","gov.uk","gov.de","gov.fr","gov.nl","gov.ie","gov.es","gov.it","reuters.com","bbc.co.uk","bbc.com","theguardian.com","euronews.com","apnews.com","dw.com","france24.com","rte.ie","independent.co.uk","ft.com","politico.eu","carbonbrief.org","energymonitor.ai"]}
 ];
 const decode=s=>s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").trim();
-const tag=(s,n)=>{const m=s.match(new RegExp("<"+n+"(?:\\s[^>]*)?>([\\s\\S]*?)</"+n+">","i"));return m?decode(m[1]):""};
+const tag=(s,n)=>{const m=s.match(new RegExp("<"+n+"(?:\s[^>]*)?>([\s\S]*?)</"+n+">","i"));return m?decode(m[1]):""};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const slug=s=>s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,58);
 function validUrl(s,domains){try{const u=new URL(s);return u.protocol==="https:"&&domains.some(d=>u.hostname===d||u.hostname.endsWith("."+d))}catch{return false}}
@@ -46,17 +46,17 @@ return results.sort((a,b)=>Date.parse(b.date||0)-Date.parse(a.date||0));
 function xmlEscape(value){return String(value||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;")}
 async function buildRssFeed(site){
 const names=await fs.readdir(site.dir);
-const files=names.filter(n=>/^\\d{4}-\\d{2}-\\d{2}-.+\\.html$/.test(n)).sort().reverse();
+const files=names.filter(n=>/^\d{4}-\d{2}-\d{2}-.+\\.html$/.test(n)).sort().reverse();
 const items=[];
 for(const name of files.slice(0,50)){
 const body=await fs.readFile(site.dir+"/"+name,"utf8");
-const title=(body.match(/<h1[^>]*>([\\s\\S]*?)<\\/h1>/i)||body.match(/<title>([\\s\\S]*?)<\\/title>/i)||[])[1]||name;
+const title=(body.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)||body.match(/<title>([\s\S]*?)<\/title>/i)||[])[1]||name;
 const desc=(body.match(/<meta name="description" content="([^"]*)"/i)||[])[1]||"";
-const date=(name.match(/^(\\d{4}-\\d{2}-\\d{2})/)||[])[1]||DAY;
+const date=(name.match(/^(\d{4}-\d{2}-\d{2})/)||[])[1]||DAY;
 const url=site.base+"/"+name;
 items.push("<item><title>"+xmlEscape(title.replace(/<[^>]+>/g,"").replace(/&amp;/g,"&"))+"</title><link>"+xmlEscape(url)+"</link><guid isPermaLink=\"true\">"+xmlEscape(url)+"</guid><pubDate>"+new Date(date+"T12:00:00Z").toUTCString()+"</pubDate><description>"+xmlEscape(desc)+"</description></item>");
 }
-const feed="<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\"><channel><title>"+xmlEscape(site.name)+"</title><link>"+xmlEscape(site.base)+"/</link><description>"+xmlEscape(site.scope)+"</description><language>en-gb</language><lastBuildDate>"+new Date().toUTCString()+"</lastBuildDate>"+items.join("")+"</channel></rss>\\n";
+const feed="<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\"><channel><title>"+xmlEscape(site.name)+"</title><link>"+xmlEscape(site.base)+"/</link><description>"+xmlEscape(site.scope)+"</description><language>en-gb</language><lastBuildDate>"+new Date().toUTCString()+"</lastBuildDate>"+items.join("")+"</channel></rss>\n";
 await fs.writeFile(site.dir+"/feed.xml",feed);
 console.log(site.id+" RSS feed updated with "+items.length+" articles.");
 }
