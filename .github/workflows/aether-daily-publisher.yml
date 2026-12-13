@@ -4,6 +4,11 @@ on:
     # 06:15 Brussels winter / 07:15 summer; GitHub cron uses UTC.
     - cron: "15 5 * * *"
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/aether-daily-publisher.yml
 permissions:
   contents: write
   id-token: write
