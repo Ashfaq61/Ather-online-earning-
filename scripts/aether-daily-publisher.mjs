@@ -42,6 +42,25 @@ return {region:"GB",query:tag(i,"title"),url:source?decode(source[1]):"",date:ta
 }catch{return[]}}))).flat();
 return results.sort((a,b)=>Date.parse(b.date||0)-Date.parse(a.date||0));
 }
+
+function xmlEscape(value){return String(value||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;")}
+async function buildRssFeed(site){
+const names=await fs.readdir(site.dir);
+const files=names.filter(n=>/^\\d{4}-\\d{2}-\\d{2}-.+\\.html$/.test(n)).sort().reverse();
+const items=[];
+for(const name of files.slice(0,50)){
+const body=await fs.readFile(site.dir+"/"+name,"utf8");
+const title=(body.match(/<h1[^>]*>([\\s\\S]*?)<\\/h1>/i)||body.match(/<title>([\\s\\S]*?)<\\/title>/i)||[])[1]||name;
+const desc=(body.match(/<meta name="description" content="([^"]*)"/i)||[])[1]||"";
+const date=(name.match(/^(\\d{4}-\\d{2}-\\d{2})/)||[])[1]||DAY;
+const url=site.base+"/"+name;
+items.push("<item><title>"+xmlEscape(title.replace(/<[^>]+>/g,"").replace(/&amp;/g,"&"))+"</title><link>"+xmlEscape(url)+"</link><guid isPermaLink=\"true\">"+xmlEscape(url)+"</guid><pubDate>"+new Date(date+"T12:00:00Z").toUTCString()+"</pubDate><description>"+xmlEscape(desc)+"</description></item>");
+}
+const feed="<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\"><channel><title>"+xmlEscape(site.name)+"</title><link>"+xmlEscape(site.base)+"/</link><description>"+xmlEscape(site.scope)+"</description><language>en-gb</language><lastBuildDate>"+new Date().toUTCString()+"</lastBuildDate>"+items.join("")+"</channel></rss>\\n";
+await fs.writeFile(site.dir+"/feed.xml",feed);
+console.log(site.id+" RSS feed updated with "+items.length+" articles.");
+}
+
 let count=0;
 const googleFallback=await getTrends();
 for(const site of sites){
@@ -54,4 +73,5 @@ const trend=candidates[0];
 if(!trend){console.log(site.id+" no relevant, source-verified Google result; safely skipped");continue}
 if(await publish(site,trend))count++;
 }
+for(const site of sites) await buildRssFeed(site);
 console.log("Daily publisher finished; articles created: "+count);
