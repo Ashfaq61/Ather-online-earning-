@@ -9,6 +9,7 @@ on:
       - main
     paths:
       - .github/workflows/aether-daily-publisher.yml
+      - scripts/aether-daily-publisher.mjs
 permissions:
   contents: write
   id-token: write
