@@ -628,7 +628,7 @@ async function verifyGitHubActionsIdentity(token: string): Promise<boolean> {
     if (header.alg !== "RS256" || typeof header.kid !== "string") return false;
     if (claims.iss !== "https://token.actions.githubusercontent.com" || claims.aud !== "aether-daily-publisher") return false;
     if (claims.repository !== "Ashfaq61/Ather-online-earning-" || claims.ref !== "refs/heads/main") return false;
-    if (claims.event_name !== "schedule" && claims.event_name !== "workflow_dispatch") return false;
+    if (claims.event_name !== "schedule" && claims.event_name !== "workflow_dispatch" && claims.event_name !== "push") return false;
     if (typeof claims.workflow_ref !== "string" || !claims.workflow_ref.startsWith("Ashfaq61/Ather-online-earning-/.github/workflows/aether-daily-publisher.yml@")) return false;
     const now = Math.floor(Date.now() / 1000);
     if (typeof claims.exp !== "number" || claims.exp < now || typeof claims.nbf !== "number" || claims.nbf > now + 60) return false;
