@@ -31,6 +31,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "24"
+      - name: Validate daily publisher syntax before contacting AETHER
+        run: node --check scripts/aether-daily-publisher.mjs
       - name: Generate original, source-checked posts using AETHER's existing provider key
         env:
           AETHER_API_URL: https://aether-api-production-8cc58cfa.up.railway.app
