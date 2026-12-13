@@ -685,7 +685,8 @@ app.post("/api/editorial/draft", async (req, res) => {
       signal: AbortSignal.timeout(60000),
     });
     if (!response.ok) {
-      res.status(502).json({ error: "The configured AI provider did not complete the article request." });
+      console.error("Editorial AI provider returned HTTP status:", response.status);
+      res.status(502).json({ error: "The configured AI provider returned HTTP " + response.status + "." });
       return;
     }
     const payload = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
