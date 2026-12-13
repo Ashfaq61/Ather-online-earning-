@@ -7,7 +7,7 @@
 <link rel="canonical" href="https://ather-online-earning.pages.dev/">
 <meta property="og:title" content="Aether Studio | Digital services for small businesses"><meta property="og:description" content="Websites, WhatsApp catalogs and practical content kits for shops, creators and growing businesses."><meta property="og:type" content="website"><meta property="og:url" content="https://ather-online-earning.pages.dev/"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#0b1220">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"ProfessionalService","name":"Aether Studio","url":"https://ather-online-earning.pages.dev/","areaServed":["Pakistan","Worldwide"],"telephone":"+923026134398","description":"Practical small-business websites, WhatsApp catalog setup and original digital content kits."}</script>
-<script src="https://quge5.com/88/tag.min.js" data-zone="323186" async data-cfasync="false"></script><script src="https://quge5.com/88/tag.min.js" data-zone="323188" async data-cfasync="false"></script><script src="https://quge5.com/88/tag.min.js" data-zone="323447" async data-cfasync="false"></script>
+
 <title>Aether Studio | Digital services for small businesses</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1220;--surface:#111c2e;--surface2:#16243a;--line:#263750;--ink:#f5f7fb;--muted:#aab8ca;--mint:#7ce5c2;--blue:#9eb3ff;--gold:#f2d39a;--radius:22px}
@@ -55,5 +55,32 @@ document.querySelectorAll('[data-service]').forEach(btn=>btn.addEventListener('c
 function buildRequest(){return ['Aether Studio project enquiry','Service: '+service.value,'Name/business: '+document.getElementById('name').value.trim(),'Approximate budget: '+document.getElementById('budget').value.trim(),'Details: '+document.getElementById('details').value.trim()].join('\n');}
 document.getElementById('copy').addEventListener('click',async()=>{const message=buildRequest();try{await navigator.clipboard.writeText(message);status.textContent='Request copied. You can paste it into WhatsApp.';}catch{status.textContent=message;}});
 document.getElementById('sendWhatsApp').addEventListener('click',e=>{e.currentTarget.href='https://wa.me/923026134398?text='+encodeURIComponent(buildRequest());});
+</script>
+<script>
+(function(){
+  const monetagZones=['323186','323188','323447'];
+  let monetagStarted=false;
+  function loadMonetag(){
+    if(monetagStarted) return;
+    monetagStarted=true;
+    monetagZones.forEach(function(zone){
+      const script=document.createElement('script');
+      script.src='https://quge5.com/88/tag.min.js';
+      script.async=true;
+      script.dataset.zone=zone;
+      script.dataset.cfasync='false';
+      document.head.appendChild(script);
+    });
+  }
+  function scheduleMonetag(){
+    if('requestIdleCallback' in window){
+      window.requestIdleCallback(loadMonetag,{timeout:5000});
+    } else {
+      window.setTimeout(loadMonetag,2500);
+    }
+  }
+  if(document.readyState==='complete') scheduleMonetag();
+  else window.addEventListener('load',scheduleMonetag,{once:true});
+})();
 </script>
 </body></html>
