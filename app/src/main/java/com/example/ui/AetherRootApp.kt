@@ -516,7 +516,8 @@ fun AetherRootApp(
                             leads = leads,
                             supportTickets = supportTickets,
                             onAddLead = viewModel::addClientLead,
-                            onCreateTicket = viewModel::createSupportTicket
+                            onCreateTicket = viewModel::createSupportTicket,
+                            onUpdateLeadStage = viewModel::updateClientLeadStage
                         )
                         AetherDestination.FINANCE_AND_EARNINGS -> FinanceAndEarningsScreen(
                             entries = financeEntries,
