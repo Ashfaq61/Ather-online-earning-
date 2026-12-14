@@ -57,6 +57,23 @@ enum class AiProviderType(
         supportsFreeTier = false,
         estimatedCostPer1kTokensUsd = 0.0015
     ),
+    NVIDIA_NIM(
+        displayName = "NVIDIA NIM",
+        defaultBaseUrl = "https://integrate.api.nvidia.com/v1/chat/completions",
+        defaultModel = "meta/llama-3.1-8b-instruct",
+        requiresApiKey = true,
+        supportsFreeTier = true,
+        estimatedCostPer1kTokensUsd = 0.0
+    ),
+    CLOUDFLARE_WORKERS_AI(
+        displayName = "Cloudflare Workers AI",
+        // Replace ACCOUNT_ID with the Cloudflare account ID before saving the provider slot.
+        defaultBaseUrl = "https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1/chat/completions",
+        defaultModel = "@cf/meta/llama-3.1-8b-instruct",
+        requiresApiKey = true,
+        supportsFreeTier = true,
+        estimatedCostPer1kTokensUsd = 0.0
+    ),
     OLLAMA(
         displayName = "Ollama (Self-Hosted)",
         defaultBaseUrl = "http://192.168.1.10:11434/api/chat",

@@ -124,7 +124,8 @@ class ModelDiscoveryEngine(
             AiProviderType.HUGGINGFACE -> discoverHuggingFaceModels(slot.baseUrl, apiKey)
             AiProviderType.GEMINI_DIRECT -> discoverGeminiDirectModels(slot.baseUrl, apiKey)
             AiProviderType.OLLAMA -> discoverOllamaModels(slot.baseUrl, apiKey)
-            AiProviderType.GROQ, AiProviderType.DEEPSEEK, AiProviderType.OPENAI_COMPAT ->
+            AiProviderType.GROQ, AiProviderType.DEEPSEEK, AiProviderType.OPENAI_COMPAT,
+            AiProviderType.NVIDIA_NIM, AiProviderType.CLOUDFLARE_WORKERS_AI ->
                 discoverOpenAiCompatModels(providerType, slot.baseUrl, apiKey)
         }
     }
