@@ -741,9 +741,9 @@ fun ClientsAndSalesScreen(
         ) {
             item {
                 AetherPanelCard(borderColor = SovereignViolet) {
-                    Text("Clients, Sales CRM & Customer Support", style = MaterialTheme.typography.titleLarge, color = ElectricCyan)
+                    Text("Freelance Hub — Drafts & Proposals", style = MaterialTheme.typography.titleLarge, color = ElectricCyan)
                     Spacer(Modifier.height(4.dp))
-                    Text("Tracks prospects, proposals, onboarding, support tickets, and human-gated refunds.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    Text("Fiverr • Upwork • Freelancer. Review saved leads, proposal drafts, pending approvals and manually mark proposals sent.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                         listOf("All", "Drafts", "Pending", "Sent").forEach { filter ->
