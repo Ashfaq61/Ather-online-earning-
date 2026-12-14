@@ -108,20 +108,44 @@ class MoneyMatrixUnitTests {
 
     // --- 2. ADS WATCHING EARNING ENGINE TESTS ---
     @Test
-    fun `ads engine calculates earnings per minute and enforces daily limits`() = runTest {
+    fun `ads engine keeps unverified seeded rewards at zero and blocks execution`() = runTest {
         val epm = adsEngine.calculateEarningsPerMinute(rewardUsd = 0.03, viewingTimeSeconds = 60)
         assertEquals(0.03, epm, 0.001)
+        assertEquals(0.0, adsEngine.calculateEarningsPerMinute(0.03, 0))
 
         adsEngine.seedInitialAdTasksIfEmpty()
         val adTasks = dao.getAdTasksOnce()
         assertTrue(adTasks.isNotEmpty())
+        assertTrue(adTasks.all { it.rewardAmountUsd == 0.0 })
+        assertTrue(adTasks.all { it.earningsPerMinuteUsd == 0.0 })
+        assertTrue(adTasks.all { it.platformPayingStatus == "UNVERIFIED" })
 
-        val task = adTasks.first()
-        val completed = adsEngine.recordAdTaskCompletion(task.id)
-        assertNotNull(completed)
-        assertEquals(1, completed!!.dailyCompletedCount)
-        // Completing a view is not the same as the platform crediting money.
-        assertEquals("PENDING_APPROVAL", completed.status)
+        val result = adsEngine.recordAdTaskCompletion(adTasks.first().id)
+        assertNull("Unverified platform rewards must not be recorded as completed tasks", result)
+    }
+
+    @Test
+    fun `ads engine records verified reward views as pending without crediting income`() = runTest {
+        val verifiedTask = MoneyMatrixAdTaskEntity(
+            id = "ad_verified_test",
+            platformName = "Verified Test Network",
+            officialUrl = "https://example.com/rewards",
+            adFormat = "REWARDED_VIDEO",
+            rewardAmountUsd = 0.02,
+            viewingTimeSeconds = 60,
+            earningsPerMinuteUsd = 0.02,
+            dailyLimitCount = 2,
+            dailyCompletedCount = 0,
+            status = "AVAILABLE",
+            platformPayingStatus = "PAYING"
+        )
+        dao.upsertAdTask(verifiedTask)
+
+        val result = adsEngine.recordAdTaskCompletion(verifiedTask.id)
+        assertNotNull(result)
+        assertEquals("PENDING_APPROVAL", result!!.status)
+        assertEquals(1, result.dailyCompletedCount)
+        assertEquals(0.02, result.rewardAmountUsd, 0.001)
     }
 
     @Test
