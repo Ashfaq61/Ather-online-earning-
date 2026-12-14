@@ -713,10 +713,14 @@ fun ClientsAndSalesScreen(
     var showTicketDialog by remember { mutableStateOf(false) }
     var selectedLeadFilter by remember { mutableStateOf("All") }
     val sentStages = setOf("SENT", "SUBMITTED", "PENDING_RESPONSE")
+    val pendingStages = setOf("PENDING", "AWAITING_APPROVAL", "PENDING_REVIEW", "PROPOSAL_PENDING")
+    val draftLeads = leads.filter { !it.proposalDraft.isNullOrBlank() && it.stage !in sentStages }
+    val pendingLeads = leads.filter { it.stage in pendingStages }
+    val sentLeads = leads.filter { it.stage in sentStages }
     val visibleLeads = when (selectedLeadFilter) {
-        "Drafts" -> leads.filter { !it.proposalDraft.isNullOrBlank() && it.stage !in sentStages }
-        "Pending" -> leads.filter { it.stage == "AWAITING_APPROVAL" || it.stage == "PENDING" }
-        "Sent" -> leads.filter { it.stage in sentStages }
+        "Drafts" -> draftLeads
+        "Pending" -> pendingLeads
+        "Sent" -> sentLeads
         else -> leads
     }
 
@@ -746,11 +750,16 @@ fun ClientsAndSalesScreen(
                     Text("Fiverr • Upwork • Freelancer. Review saved leads, proposal drafts, pending approvals and manually mark proposals sent.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                        listOf("All", "Drafts", "Pending", "Sent").forEach { filter ->
+                        listOf(
+                            "All" to leads.size,
+                            "Drafts" to draftLeads.size,
+                            "Pending" to pendingLeads.size,
+                            "Sent" to sentLeads.size
+                        ).forEach { (filter, count) ->
                             FilterChip(
                                 selected = selectedLeadFilter == filter,
                                 onClick = { selectedLeadFilter = filter },
-                                label = { Text(filter) }
+                                label = { Text("$filter ($count)") }
                             )
                         }
                     }
