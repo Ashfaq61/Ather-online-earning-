@@ -1149,7 +1149,7 @@ class AetherViewModel constructor(
                 clientName = clientName.trim(),
                 platformName = platform.trim(),
                 projectTitle = projectTitle.trim(),
-                stage = "AWAITING_APPROVAL",
+                stage = if (proposalDraft.isBlank()) "DISCOVERED" else "AWAITING_APPROVAL",
                 proposalDraft = proposalDraft.trim(),
                 budgetNote = budget.trim()
             )
@@ -1166,6 +1166,21 @@ class AetherViewModel constructor(
                 )
             )
             _transient.update { it.copy(bannerMessage = "Client lead saved; outreach gated for approval.") }
+        }
+    }
+
+    fun updateClientLeadStage(id: String, stage: String) {
+        if (stage !in setOf("PROPOSAL_DRAFTED", "SENT", "PENDING_RESPONSE")) return
+        viewModelScope.launch {
+            val lead = dao.getClientLeadByIdOnce(id) ?: return@launch
+            dao.upsertClientLead(lead.copy(stage = stage, updatedAt = System.currentTimeMillis()))
+            _transient.update {
+                it.copy(bannerMessage = when (stage) {
+                    "SENT" -> "Proposal marked as sent. AETHER did not send it."
+                    "PENDING_RESPONSE" -> "Proposal moved to pending response."
+                    else -> "Proposal moved back to drafts."
+                })
+            }
         }
     }
 
