@@ -704,11 +704,20 @@ fun ClientsAndSalesScreen(
     leads: List<ClientLeadEntity>,
     supportTickets: List<SupportTicketEntity>,
     onAddLead: (String, String, String, String, String) -> Unit,
-    onCreateTicket: (String, String, String, Boolean) -> Unit
+    onCreateTicket: (String, String, String, Boolean) -> Unit,
+    onUpdateLeadStage: (String, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     var showAdd by remember { mutableStateOf(false) }
     var showTicketDialog by remember { mutableStateOf(false) }
+    var selectedLeadFilter by remember { mutableStateOf("All") }
+    val sentStages = setOf("SENT", "SUBMITTED", "PENDING_RESPONSE")
+    val visibleLeads = when (selectedLeadFilter) {
+        "Drafts" -> leads.filter { !it.proposalDraft.isNullOrBlank() && it.stage !in sentStages }
+        "Pending" -> leads.filter { it.stage == "AWAITING_APPROVAL" || it.stage == "PENDING" }
+        "Sent" -> leads.filter { it.stage in sentStages }
+        else -> leads
+    }
 
     Scaffold(
         containerColor = ObsidianBlack,
@@ -735,6 +744,16 @@ fun ClientsAndSalesScreen(
                     Spacer(Modifier.height(4.dp))
                     Text("Tracks prospects, proposals, onboarding, support tickets, and human-gated refunds.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        listOf("All", "Drafts", "Pending", "Sent").forEach { filter ->
+                            FilterChip(
+                                selected = selectedLeadFilter == filter,
+                                onClick = { selectedLeadFilter = filter },
+                                label = { Text(filter) }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                     OutlinedButton(onClick = { showTicketDialog = true }) {
                         Text("Log Customer Support / Refund Ticket")
                     }
@@ -748,7 +767,15 @@ fun ClientsAndSalesScreen(
                     }
                 }
             }
-            items(leads, key = { it.id }) { lead ->
+            if (leads.isNotEmpty() && visibleLeads.isEmpty()) {
+                item {
+                    AetherPanelCard {
+                        Text("No " + selectedLeadFilter.lowercase() + " proposals yet.", style = MaterialTheme.typography.titleMedium)
+                        Text("Saved leads and drafts stay on this device. Use All to view every lead.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    }
+                }
+            }
+            items(visibleLeads, key = { it.id }) { lead ->
                 val sourceUrl = lead.budgetNote.lineSequence().firstOrNull()
                     ?.takeIf { it.startsWith("Source URL: ") }
                     ?.removePrefix("Source URL: ")
@@ -772,6 +799,16 @@ fun ClientsAndSalesScreen(
                     if (!lead.proposalDraft.isNullOrBlank()) {
                         Spacer(Modifier.height(6.dp))
                         Text(lead.proposalDraft, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        Spacer(Modifier.height(8.dp))
+                        if (lead.stage in sentStages) {
+                            OutlinedButton(onClick = { onUpdateLeadStage(lead.id, "PROPOSAL_DRAFTED") }) {
+                                Text("Move back to Draft")
+                            }
+                        } else {
+                            OutlinedButton(onClick = { onUpdateLeadStage(lead.id, "SENT") }) {
+                                Text("Mark Sent (after sending)")
+                            }
+                        }
                     }
                     if (!sourceUrl.isNullOrBlank() && MarketplaceBrowserPolicy.isLikelyJobDetailUrl(lead.platformName, sourceUrl)) {
                         Spacer(Modifier.height(6.dp))
