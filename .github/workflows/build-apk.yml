@@ -2,9 +2,9 @@ name: Build & Verify AETHER AI APK
 
 on:
   push:
-    branches: [ main, master, ceo/earning-storefront-v1, 'feature/**' ]
+    branches: [ main, master, ceo/earning-storefront-v1, 'feature/**', 'freelance/**', aether-v2.12-general-command-router ]
   pull_request:
-    branches: [ main, master, ceo/earning-storefront-v1 ]
+    branches: [ main, master, ceo/earning-storefront-v1, aether-v2.12-general-command-router, 'freelance/**' ]
   workflow_dispatch:
 
 jobs:
