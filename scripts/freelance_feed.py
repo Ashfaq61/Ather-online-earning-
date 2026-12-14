@@ -13,17 +13,17 @@ from pathlib import Path
 
 OUT = Path("data/freelance-opportunities.json")
 CONTRACT_TERMS = re.compile(
-    r"\\b(freelanc(?:e|er|ing)|contract(?:or|ual)?|part[- ]time|project[- ]based|hourly|fixed[- ]price|gig)\\b",
+    r"\b(freelanc(?:e|er|ing)|contract(?:or|ual)?|part[- ]time|project[- ]based|hourly|fixed[- ]price|gig)\b",
     re.I,
 )
 EXCLUDE = re.compile(
-    r"\\b(onsite|on-site|must be located in|US only|USA only|UK only|no remote|"
-    r"US citizenship required|U\\.S\\. citizenship|required residency in the U\\.S\\.|"
-    r"must reside in the United States|security clearance required)\\b",
+    r"\b(onsite|on-site|must be located in|US only|USA only|UK only|no remote|"
+    r"US citizenship required|U\.S\. citizenship|required residency in the U\.S\.|"
+    r"must reside in the United States|security clearance required)\b",
     re.I,
 )
 REMOTE = re.compile(
-    r"\\b(remote|worldwide|anywhere|global|work from home|distributed|Pakistan|EMEA|APAC|Asia)\\b",
+    r"\b(remote|worldwide|anywhere|global|work from home|distributed|Pakistan|EMEA|APAC|Asia)\b",
     re.I,
 )
 
@@ -40,7 +40,7 @@ def get_json(url: str):
 def clean(value) -> str:
     if isinstance(value, (dict, list)):
         value = json.dumps(value, ensure_ascii=False)
-    return re.sub(r"\\s+", " ", str(value or "")).strip()
+    return re.sub(r"\s+", " ", str(value or "")).strip()
 
 
 def normalize(title, company, url, description, source, extra=""):
@@ -128,7 +128,7 @@ def main():
             ensure_ascii=False,
             indent=2,
         )
-        + "\\n",
+        + "\n",
         encoding="utf-8",
     )
     print(f"Wrote {len(result)} freelance/contract opportunities; source errors={len(errors)}")
