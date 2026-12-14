@@ -41,6 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ai.AiProviderType
@@ -672,6 +674,7 @@ fun ClientsAndSalesScreen(
     var showAdd by remember { mutableStateOf(false) }
     var showTicketDialog by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
 
     Scaffold(
         containerColor = ObsidianBlack,
@@ -698,6 +701,22 @@ fun ClientsAndSalesScreen(
                     Spacer(Modifier.height(4.dp))
                     Text("Automatically discovers public remote contract leads, ranks them and prepares proposal drafts. You review every application before sending.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     Spacer(Modifier.height(8.dp))
+                    Text("Marketplace accounts", style = MaterialTheme.typography.titleSmall, color = ElectricCyan)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { context.startActivity(Intent(context, com.example.automation.browser.UpworkBrowserActivity::class.java)) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Upwork") }
+                        OutlinedButton(
+                            onClick = { context.startActivity(Intent(context, com.example.automation.browser.FiverrBrowserActivity::class.java)) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Fiverr") }
+                        OutlinedButton(
+                            onClick = { context.startActivity(Intent(context, com.example.automation.browser.FreelancerBrowserActivity::class.java)) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Freelancer") }
+                    }
+                    Spacer(Modifier.height(8.dp))
                     OutlinedButton(onClick = { showTicketDialog = true }) {
                         Text("Log Customer Support / Refund Ticket")
                     }
@@ -713,8 +732,8 @@ fun ClientsAndSalesScreen(
             }
             items(leads, key = { it.id }) { lead ->
                 val sourceUrl = lead.budgetNote.lineSequence()
-                    .firstOrNull { it.startsWith("Original listing: https://") }
-                    ?.substringAfter("Original listing: ")?.trim()
+                    .firstOrNull { it.startsWith("Original listing: https://") || it.startsWith("Source URL: https://") }
+                    ?.substringAfter(": ")?.trim()
                 AetherPanelCard {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(modifier = Modifier.weight(1f)) {

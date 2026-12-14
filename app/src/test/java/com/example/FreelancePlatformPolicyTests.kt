@@ -11,6 +11,7 @@ class FreelancePlatformPolicyTests {
         assertTrue(FreelancePlatformPolicy.destinations.isNotEmpty())
         assertTrue(FreelancePlatformPolicy.destinations.all { it.url.startsWith("https://") })
         assertTrue(FreelancePlatformPolicy.destinations.all { FreelancePlatformPolicy.isMarketplaceUrl(it.url) })
+        assertTrue(FreelancePlatformPolicy.destinations.any { it.url.contains("freelancer.com") })
     }
 
     @Test
