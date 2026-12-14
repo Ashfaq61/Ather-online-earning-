@@ -35,7 +35,7 @@ enum class AetherDestination(
     ANDROID_AUTOMATION("android_automation", "Android Automation", "Android", Icons.Filled.Android),
     AI_TOOL_FACTORY("ai_tool_factory", "AI Tool Factory", "Factory", Icons.Filled.PrecisionManufacturing),
     DIGITAL_PRODUCTS("digital_products", "Digital Products", "Products", Icons.Filled.Inventory2),
-    CLIENTS_AND_SALES("clients_and_sales", "Clients & Sales", "Clients", Icons.Filled.Handshake),
+    CLIENTS_AND_SALES("clients_and_sales", "Freelance Hub", "Freelance", Icons.Filled.Handshake),
     FINANCE_AND_EARNINGS("finance_and_earnings", "Finance & Earnings", "Finance", Icons.Filled.AccountBalanceWallet),
     COMPANY_MEMORY("company_memory", "Company Memory", "Memory", Icons.Filled.Memory),
     ANALYTICS("analytics", "Analytics", "Analytics", Icons.AutoMirrored.Filled.ShowChart),
