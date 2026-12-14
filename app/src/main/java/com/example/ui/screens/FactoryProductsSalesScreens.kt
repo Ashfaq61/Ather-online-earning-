@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -671,6 +672,18 @@ fun ClientsAndSalesScreen(
 ) {
     var showAdd by remember { mutableStateOf(false) }
     var showTicketDialog by remember { mutableStateOf(false) }
+    var selectedLeadFilter by remember { mutableStateOf("All") }
+    val sentStages = setOf("SENT", "SUBMITTED", "PENDING_RESPONSE")
+    val pendingStages = setOf("PENDING", "AWAITING_APPROVAL", "PENDING_REVIEW", "PROPOSAL_PENDING")
+    val draftLeads = leads.filter { it.proposalDraft.isNotBlank() && it.stage !in sentStages }
+    val pendingLeads = leads.filter { it.stage in pendingStages }
+    val sentLeads = leads.filter { it.stage in sentStages }
+    val visibleLeads = when (selectedLeadFilter) {
+        "Drafts" -> draftLeads
+        "Pending" -> pendingLeads
+        "Sent" -> sentLeads
+        else -> leads
+    }
     val uriHandler = LocalUriHandler.current
 
     Scaffold(
@@ -701,6 +714,24 @@ fun ClientsAndSalesScreen(
                     OutlinedButton(onClick = { showTicketDialog = true }) {
                         Text("Log Customer Support / Refund Ticket")
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    ) {
+                        listOf(
+                            "All" to leads.size,
+                            "Drafts" to draftLeads.size,
+                            "Pending" to pendingLeads.size,
+                            "Sent" to sentLeads.size
+                        ).forEach { (filter, count) ->
+                            FilterChip(
+                                selected = selectedLeadFilter == filter,
+                                onClick = { selectedLeadFilter = filter },
+                                label = { Text("$filter ($count)") }
+                            )
+                        }
+                    }
                 }
             }
             if (leads.isEmpty()) {
@@ -711,7 +742,7 @@ fun ClientsAndSalesScreen(
                     }
                 }
             }
-            items(leads, key = { it.id }) { lead ->
+            items(visibleLeads, key = { it.id }) { lead ->
                 val sourceUrl = lead.budgetNote.lineSequence()
                     .firstOrNull { it.startsWith("Original listing: https://") }
                     ?.substringAfter("Original listing: ")?.trim()
