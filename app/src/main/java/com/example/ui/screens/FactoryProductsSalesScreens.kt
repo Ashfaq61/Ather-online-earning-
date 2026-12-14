@@ -744,6 +744,9 @@ fun ClientsAndSalesScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     if (lead.proposalDraft.isNotBlank()) {
+                        if (lead.stage == "ELIGIBILITY_REVIEW" || lead.stage == "NOT_ELIGIBLE") {
+                            Text("AI eligibility analysis — no proposal prepared for this lead.", style = MaterialTheme.typography.labelSmall, color = AmberWarning)
+                        }
                         Text(lead.proposalDraft, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     } else {
                         Text("Proposal draft pending — background agent will prepare it when a free AI model is available.", style = MaterialTheme.typography.bodySmall, color = TextMuted)

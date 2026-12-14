@@ -57,7 +57,9 @@ class FreelanceFeedDiscoveryWorker(
                 if (title.isBlank() || !isHttps(url)) continue
                 val company = jsonText(job, "companyName", "company").ifBlank { "Company not listed" }.take(160)
                 val description = cleanText(jsonText(job, "jobExcerpt", "jobDescription", "description")).take(3_500)
-                val location = jsonText(job, "jobGeo", "location").ifBlank { "Remote eligibility not stated" }
+                val rawLocation = jsonText(job, "jobGeo", "location")
+                if (!FreelancePakistanEligibility.isPakistanEligible(rawLocation, worldwideFeed = false)) continue
+                val location = rawLocation.ifBlank { "Remote eligibility not stated" }
                 val level = jsonText(job, "jobLevel", "seniority")
                 val salary = jsonText(job, "salaryMin", "salaryMax", "salaryCurrency", "salaryPeriod")
                 val note = buildString {
@@ -85,7 +87,8 @@ class FreelanceFeedDiscoveryWorker(
                 if (title.isBlank() || !isHttps(url)) continue
                 val company = job.optString("companyName").ifBlank { "Company not listed" }.take(160)
                 val locationRestrictions = jsonArrayText(job.optJSONArray("locationRestrictions"))
-                val location = if (locationRestrictions.isBlank()) "Worldwide" else locationRestrictions
+                if (!FreelancePakistanEligibility.isPakistanEligible(locationRestrictions, worldwideFeed = locationRestrictions.isBlank())) continue
+                val location = if (locationRestrictions.isBlank()) "Worldwide (API worldwide filter)" else locationRestrictions
                 val description = cleanText(job.optString("excerpt").ifBlank { job.optString("description") }).take(3_500)
                 val salary = buildString {
                     val min = job.optString("minSalary").takeIf { it.isNotBlank() && it != "null" }
