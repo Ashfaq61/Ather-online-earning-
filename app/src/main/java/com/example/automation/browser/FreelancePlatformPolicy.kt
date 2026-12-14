@@ -17,6 +17,11 @@ object FreelancePlatformPolicy {
             label = "Fiverr — Seller Home",
             url = "https://www.fiverr.com/",
             purpose = "Open the seller account, manage gigs and buyer messages after sign-in."
+        ),
+        Destination(
+            label = "Freelancer — Browse Projects",
+            url = "https://www.freelancer.com/search/projects/",
+            purpose = "Browse public projects and review client requirements after sign-in."
         )
     )
 
@@ -55,6 +60,7 @@ object FreelancePlatformPolicy {
     fun isMarketplaceUrl(url: String): Boolean {
         val host = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull() ?: return false
         return host == "upwork.com" || host.endsWith(".upwork.com") ||
-            host == "fiverr.com" || host.endsWith(".fiverr.com")
+            host == "fiverr.com" || host.endsWith(".fiverr.com") ||
+            host == "freelancer.com" || host.endsWith(".freelancer.com")
     }
 }
