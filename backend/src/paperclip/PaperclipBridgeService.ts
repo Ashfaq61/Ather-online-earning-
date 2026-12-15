@@ -66,7 +66,7 @@ export class PaperclipBridgeService {
         permissions: ["READ_PUBLIC_WEB", "SEARCH_GITHUB_HF", "READ_COMPANY_MEMORY", "WRITE_COMPANY_MEMORY", "ANALYZE_FINANCE"],
         budgetMonthlyCents: 1500,
         spentMonthlyCents: 0,
-        status: "ACTIVE",
+        status: "IDLE",
         lastHeartbeatAt: null,
       },
       {
@@ -82,7 +82,7 @@ export class PaperclipBridgeService {
         permissions: ["READ_PUBLIC_WEB", "SEARCH_GITHUB_HF", "READ_COMPANY_MEMORY"],
         budgetMonthlyCents: 600,
         spentMonthlyCents: 0,
-        status: "ACTIVE",
+        status: "IDLE",
         lastHeartbeatAt: null,
       },
       {
@@ -178,7 +178,7 @@ export class PaperclipBridgeService {
         permissions: ["ANALYZE_FINANCE", "READ_COMPANY_MEMORY"],
         budgetMonthlyCents: 200,
         spentMonthlyCents: 0,
-        status: "ACTIVE",
+        status: "IDLE",
         lastHeartbeatAt: null,
       },
       {
@@ -194,7 +194,7 @@ export class PaperclipBridgeService {
         permissions: ["READ_COMPANY_MEMORY", "ANDROID_NODE_INSPECT"],
         budgetMonthlyCents: 200,
         spentMonthlyCents: 0,
-        status: "ACTIVE",
+        status: "IDLE",
         lastHeartbeatAt: null,
       },
     ];
