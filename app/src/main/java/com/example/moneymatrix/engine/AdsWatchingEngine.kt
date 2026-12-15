@@ -139,20 +139,6 @@ class AdsWatchingEngine(
             return null
         }
 
-        if (task.platformPayingStatus != "PAYING" || task.rewardAmountUsd <= 0.0) {
-            dao.insertAuditLog(
-                AuditLogEntity(
-                    id = UUID.randomUUID().toString(),
-                    actor = "AdsWatchingAgent",
-                    action = "AD_TASK_BLOCKED_UNVERIFIED",
-                    target = task.platformName,
-                    policyResult = "BLOCKED",
-                    details = "Task not executed: live reward and payout eligibility are not verified."
-                )
-            )
-            return null
-        }
-
         if (task.platformPayingStatus == "STOPPED_PAYING_SCAM") {
             dao.insertAuditLog(
                 AuditLogEntity(
@@ -162,6 +148,20 @@ class AdsWatchingEngine(
                     target = task.platformName,
                     policyResult = "BLOCKED",
                     details = "Refused to execute ad task: platform is flagged as STOPPED_PAYING_SCAM."
+                )
+            )
+            return null
+        }
+
+        if (task.platformPayingStatus != "PAYING" || task.rewardAmountUsd <= 0.0) {
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    actor = "AdsWatchingAgent",
+                    action = "AD_TASK_BLOCKED_UNVERIFIED",
+                    target = task.platformName,
+                    policyResult = "BLOCKED",
+                    details = "Task not executed: live reward and payout eligibility are not verified."
                 )
             )
             return null
