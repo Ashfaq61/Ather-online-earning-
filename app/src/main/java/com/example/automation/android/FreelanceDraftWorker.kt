@@ -41,14 +41,36 @@ class FreelanceDraftWorker(
             return Result.success()
         }
 
+        // Backfill approval cards for legacy drafts created before the approval queue was wired.
+        // INSERT IGNORE preserves any existing APPROVED / REJECTED decision and never resubmits work.
+        val existingApprovalIds = dao.getApprovalsOnce().mapTo(mutableSetOf()) { it.id }
+        var approvalsBackfilled = 0
+        dao.getSavedUnsentProposalLeadsOnce().forEach { savedLead ->
+            val approvalId = "apr_${savedLead.id}"
+            if (approvalId !in existingApprovalIds) {
+                val inserted = dao.insertApprovalIfMissing(
+                    ApprovalRequestEntity(
+                        id = approvalId,
+                        actionType = "EXTERNAL_MESSAGE_OR_PROPOSAL",
+                        title = "Review proposal: ${savedLead.platformName} — ${savedLead.projectTitle}",
+                        summary = "Client: ${savedLead.clientName} | Budget: ${savedLead.budgetNote.ifBlank { "Not confirmed" }} | Existing draft; not submitted.",
+                        requestedByAgent = "Meridian Freelance",
+                        payloadPreview = savedLead.proposalDraft,
+                        status = "PENDING"
+                    )
+                )
+                if (inserted != -1L) approvalsBackfilled += 1
+            }
+        }
+
         val gateway = app?.aiGateway ?: return Result.retry()
-        // Fail closed: only explicit client-job records may enter the proposal worker.
+        // Only explicit client-job records with no existing proposal text enter generation.
         val leads = dao.getUndraftedClientLeads(MAX_CANDIDATES_TO_RANK)
-            .filter { it.stage == "DISCOVERED" && !it.platformName.equals("Fiverr Service", ignoreCase = true) }
+            .filter { it.stage in setOf("DISCOVERED", "PROPOSAL_DRAFTED", "DRAFT") && !it.platformName.equals("Fiverr Service", ignoreCase = true) }
             .sortedByDescending(::leadPriorityScore)
             .take(MAX_LEADS_PER_RUN)
         if (leads.isEmpty()) {
-            AutomationTelemetryBus.updateLastActionStatus("Freelance background cycle: no undispatched proposal drafts.")
+            AutomationTelemetryBus.updateLastActionStatus("Freelance background cycle: approval cards backfilled=$approvalsBackfilled; no new proposal drafts needed.")
             return Result.success()
         }
 
@@ -103,7 +125,7 @@ class FreelanceDraftWorker(
             }
         }
 
-        val summary = "Freelance background cycle: drafted=$drafted, pending=$skipped. Nothing was sent or submitted."
+        val summary = "Freelance background cycle: approval cards backfilled=$approvalsBackfilled, drafted=$drafted, pending=$skipped. Nothing was sent or submitted."
         AutomationTelemetryBus.updateLastActionStatus(summary)
         if (drafted > 0) FreelanceNotificationHelper.notify(applicationContext, "AETHER proposal drafts ready", "$drafted draft(s) prepared; $skipped pending. Review before sending.", 4101)
         return Result.success()
