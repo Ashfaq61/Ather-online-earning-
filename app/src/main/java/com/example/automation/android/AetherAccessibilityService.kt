@@ -190,6 +190,10 @@ class AetherAccessibilityService : AccessibilityService() {
 
     private fun isAutomationArmed(action: FreelanceScreenAction): Boolean {
         val state = AutomationTelemetryBus.state.value
+        if (state.emergencyStopActive) {
+            AutomationTelemetryBus.updateLastActionStatus("Blocked: Emergency Stop is active. Resume manually in AETHER before screen control.")
+            return false
+        }
         if (state.currentPackageName != packageName) {
             AutomationTelemetryBus.updateLastActionStatus("Blocked: active screen is outside AETHER marketplace browser.")
             return false
@@ -199,7 +203,7 @@ class AetherAccessibilityService : AccessibilityService() {
             FreelanceAgentSession(
                 accessibilityEnabled = state.accessibilityConnected,
                 automationArmedByOwner = state.automationArmedByUser,
-                emergencyStop = false,
+                emergencyStop = state.emergencyStopActive,
                 currentUrl = state.currentMarketplaceUrl,
                 securityBarrier = state.securityBarrierDetected
             )
