@@ -27,6 +27,7 @@ data class AndroidAutomationState(
     val foregroundServiceRunning: Boolean = false,
     val automationArmedByUser: Boolean = false,
     val currentPackageName: String = "None",
+    val currentMarketplaceUrl: String = "",
     val visibleNodes: List<UiNodeSummary> = emptyList(),
     val screenTextPreview: String = "",
     val securityBarrierDetected: String? = null,
@@ -68,6 +69,10 @@ object AutomationTelemetryBus {
                 lastActionStatus = if (armed) "Visible automation session armed" else "Automation disarmed"
             )
         }
+    }
+
+    fun setCurrentMarketplaceUrl(url: String?) {
+        _state.update { it.copy(currentMarketplaceUrl = url.orEmpty().take(2_048)) }
     }
 
     fun updateVisibleUiTree(
