@@ -27,6 +27,7 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import java.util.zip.ZipFile
 
 /**
  * Produces a first, deliberately narrow MVP of freelance deliverables:
@@ -160,6 +161,13 @@ class FreelanceDeliverableWorker(
                 zip.putNextEntry(ZipEntry("README-QA.txt"))
                 zip.write(manifest.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
+            }
+
+            require(zipFile.isFile && zipFile.length() > 0L) { "ZIP package is empty." }
+            ZipFile(zipFile).use { archive ->
+                require(archive.getEntry(markdownFile.name) != null && archive.getEntry("README-QA.txt") != null) {
+                    "ZIP package is missing a required entry."
+                }
             }
 
             val approvalId = "freelance_deliverable_${job.id}"
