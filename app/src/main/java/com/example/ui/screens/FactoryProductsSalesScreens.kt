@@ -674,7 +674,9 @@ fun ClientsAndSalesScreen(
     var showTicketDialog by remember { mutableStateOf(false) }
     var selectedLeadFilter by remember { mutableStateOf("All") }
     val sentStages = setOf("SENT", "SUBMITTED", "PENDING_RESPONSE")
-    val pendingStages = setOf("PENDING", "AWAITING_APPROVAL", "PENDING_REVIEW", "PROPOSAL_PENDING")
+    // Legacy records used PROPOSAL_DRAFTED / DRAFT before the approval queue was connected.
+    // Keep them visible under Pending until the owner reviews them; this does not submit anything.
+    val pendingStages = setOf("PENDING", "AWAITING_APPROVAL", "PENDING_REVIEW", "PROPOSAL_PENDING", "PROPOSAL_DRAFTED", "DRAFT")
     val draftLeads = leads.filter { it.proposalDraft.isNotBlank() && it.stage !in sentStages }
     val pendingLeads = leads.filter { it.stage in pendingStages }
     val sentLeads = leads.filter { it.stage in sentStages }
