@@ -44,6 +44,7 @@ class AetherAccessibilityService : AccessibilityService() {
     }
 
     fun refreshSnapshot(): Int {
+        if (!isAutomationArmed()) return 0
         val root = rootInActiveWindow ?: return 0
         val pkg = root.packageName?.toString() ?: "active"
         val count = captureTree(pkg, root)
@@ -52,6 +53,12 @@ class AetherAccessibilityService : AccessibilityService() {
     }
 
     fun captureScreenSnapshot(onComplete: (Boolean, String) -> Unit = { _, _ -> }) {
+        if (!isAutomationArmed()) {
+            val msg = "Blocked: arm the visible automation session before capturing the screen."
+            AutomationTelemetryBus.updateLastActionStatus(msg)
+            onComplete(false, msg)
+            return
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             val msg = "Accessibility takeScreenshot requires Android 11+ (API 30)."
             AutomationTelemetryBus.updateLastActionStatus(msg)
@@ -88,6 +95,7 @@ class AetherAccessibilityService : AccessibilityService() {
     }
 
     fun clickNodeByText(targetText: String): Boolean {
+        if (!isAutomationArmed()) return false
         if (MarketplaceBrowserPolicy.requiresHumanApprovalForLabel(targetText)) {
             AutomationTelemetryBus.updateLastActionStatus("Blocked: this marketplace commitment/action requires explicit human approval.")
             return false
@@ -110,6 +118,7 @@ class AetherAccessibilityService : AccessibilityService() {
     }
 
     fun inputTextInFocusedField(text: String): Boolean {
+        if (!isAutomationArmed()) return false
         val root = rootInActiveWindow ?: return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: run {
             AutomationTelemetryBus.updateLastActionStatus("No focused editable input field found.")
@@ -140,6 +149,7 @@ class AetherAccessibilityService : AccessibilityService() {
     }
 
     fun performScroll(forward: Boolean): Boolean {
+        if (!isAutomationArmed()) return false
         val root = rootInActiveWindow ?: return false
         val scrollable = findFirstScrollable(root) ?: return false
         val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
@@ -151,6 +161,7 @@ class AetherAccessibilityService : AccessibilityService() {
     fun performSwipeUpGesture(): Boolean = performSwipeGesture(up = true)
 
     fun performSwipeGesture(up: Boolean): Boolean {
+        if (!isAutomationArmed()) return false
         val metrics = resources.displayMetrics
         val x = metrics.widthPixels * 0.5f
         val startY = if (up) metrics.heightPixels * 0.72f else metrics.heightPixels * 0.28f
@@ -167,9 +178,27 @@ class AetherAccessibilityService : AccessibilityService() {
     }
 
     fun performGlobalNavigation(actionId: Int, label: String): Boolean {
+        if (!isAutomationArmed()) return false
+        if (MarketplaceBrowserPolicy.requiresHumanApprovalForLabel(label)) {
+            AutomationTelemetryBus.updateLastActionStatus("Blocked: global navigation label requires owner approval.")
+            return false
+        }
         val ok = performGlobalAction(actionId)
         AutomationTelemetryBus.updateLastActionStatus("Global navigation $label: ${if (ok) "verified" else "failed"}")
         return ok
+    }
+
+    private fun isAutomationArmed(): Boolean {
+        val state = AutomationTelemetryBus.state.value
+        if (!state.accessibilityConnected || !state.automationArmedByUser) {
+            AutomationTelemetryBus.updateLastActionStatus("Blocked: Accessibility must be connected and the automation session explicitly armed.")
+            return false
+        }
+        if (!state.securityBarrierDetected.isNullOrBlank()) {
+            AutomationTelemetryBus.updateLastActionStatus("Paused: resolve the detected login / OTP / CAPTCHA barrier manually.")
+            return false
+        }
+        return true
     }
 
     private fun captureTree(pkg: String, root: AccessibilityNodeInfo): Int {
