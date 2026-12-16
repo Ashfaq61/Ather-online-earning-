@@ -106,6 +106,12 @@ class FreelanceDeliverableWorker(
             return Result.retry()
         }
 
+        val afterGeneration = settingsStore.settingsFlow.first()
+        if (afterGeneration.emergencyStopActive || !afterGeneration.autonomousModeEnabled || isStopped) {
+            AutomationTelemetryBus.updateLastActionStatus("Freelance deliverable stopped before saving: automation was paused.")
+            return Result.success()
+        }
+
         val content = result.content.trim()
         val qa = FreelanceDeliverableQualityGate.check(content)
         if (!qa.passed) {
@@ -198,7 +204,7 @@ class FreelanceDeliverableWorker(
                     actor = "Meridian Freelance",
                     action = "DELIVERABLE_CREATED_FOR_REVIEW",
                     target = job.jobTitle,
-                    policyResult = "OWNER_REVIEW_REQUIRED",
+                    policyResult = "APPROVAL_REQUIRED",
                     details = "Created ${zipFile.name}; basic document QA passed. Nothing was sent or uploaded."
                 )
             )
