@@ -135,10 +135,8 @@ class AdsWatchingEngine(
      */
     suspend fun recordAdTaskCompletion(taskId: String): MoneyMatrixAdTaskEntity? {
         val task = dao.getAdTaskByIdOnce(taskId) ?: return null
-        if (task.dailyCompletedCount >= task.dailyLimitCount) {
-            return null
-        }
-
+        // Classify known scam platforms before ordinary quota checks so the
+        // audit trail never hides a scam rejection as a generic limit return.
         if (task.platformPayingStatus == "STOPPED_PAYING_SCAM") {
             dao.insertAuditLog(
                 AuditLogEntity(
@@ -150,6 +148,10 @@ class AdsWatchingEngine(
                     details = "Refused to execute ad task: platform is flagged as STOPPED_PAYING_SCAM."
                 )
             )
+            return null
+        }
+
+        if (task.dailyCompletedCount >= task.dailyLimitCount) {
             return null
         }
 
