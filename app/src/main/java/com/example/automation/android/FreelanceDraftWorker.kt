@@ -107,7 +107,7 @@ class FreelanceDraftWorker(
                 )
                 dao.upsertClientLead(draftReady)
                 // Keep each proposal as its own review item. Approval never auto-submits it.
-                dao.upsertApproval(
+                dao.insertApprovalIfMissing(
                     ApprovalRequestEntity(
                         id = "apr_${lead.id}",
                         actionType = "EXTERNAL_MESSAGE_OR_PROPOSAL",
