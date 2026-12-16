@@ -181,16 +181,10 @@ class AetherAccessibilityService : AccessibilityService() {
     }
 
     fun performGlobalNavigation(actionId: Int, label: String): Boolean {
-        AutomationTelemetryBus.updateLastActionStatus("Blocked: global Android navigation is disabled during guarded freelance sessions.")
+        AutomationTelemetryBus.updateLastActionStatus(
+            "Blocked: global Android navigation is disabled during guarded freelance sessions."
+        )
         return false
-        if (!isAutomationArmed(FreelanceScreenAction.OPEN_JOB)) return false
-        if (MarketplaceBrowserPolicy.requiresHumanApprovalForLabel(label)) {
-            AutomationTelemetryBus.updateLastActionStatus("Blocked: global navigation label requires owner approval.")
-            return false
-        }
-        val ok = performGlobalAction(actionId)
-        AutomationTelemetryBus.updateLastActionStatus("Global navigation $label: ${if (ok) "verified" else "failed"}")
-        return ok
     }
 
     private fun isAutomationArmed(action: FreelanceScreenAction): Boolean {
