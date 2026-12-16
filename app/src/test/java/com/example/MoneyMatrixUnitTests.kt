@@ -167,6 +167,10 @@ class MoneyMatrixUnitTests {
 
         val result = adsEngine.recordAdTaskCompletion("ad_scam_test")
         assertNull("Execution must be blocked for STOPPED_PAYING_SCAM platforms", result)
+
+        val audit = dao.getAuditLogsOnce().single { it.target == scamTask.platformName }
+        assertEquals("AD_TASK_REJECTED_SCAM", audit.action)
+        assertEquals("BLOCKED", audit.policyResult)
     }
 
     // --- 3. REVIEW EARNING ENGINE TESTS ---
