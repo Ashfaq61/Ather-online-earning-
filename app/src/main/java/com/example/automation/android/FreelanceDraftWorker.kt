@@ -13,6 +13,7 @@ import com.example.AetherApplication
 import com.example.ai.AiCompletionResult
 import com.example.ai.TaskComplexity
 import com.example.data.local.AetherDatabase
+import com.example.data.local.ApprovalRequestEntity
 import com.example.data.preferences.AppSettingsDataStore
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
@@ -77,11 +78,22 @@ class FreelanceDraftWorker(
             }.getOrNull()
 
             if (result is AiCompletionResult.LiveSuccess) {
-                dao.upsertClientLead(
-                    lead.copy(
-                        stage = "PROPOSAL_DRAFTED",
-                        proposalDraft = result.content,
-                        updatedAt = System.currentTimeMillis()
+                val draftReady = lead.copy(
+                    stage = "AWAITING_APPROVAL",
+                    proposalDraft = result.content,
+                    updatedAt = System.currentTimeMillis()
+                )
+                dao.upsertClientLead(draftReady)
+                // Keep each proposal as its own review item. Approval never auto-submits it.
+                dao.upsertApproval(
+                    ApprovalRequestEntity(
+                        id = "apr_${lead.id}",
+                        actionType = "EXTERNAL_MESSAGE_OR_PROPOSAL",
+                        title = "Review proposal: ${lead.platformName} — ${lead.projectTitle}",
+                        summary = "Client: ${lead.clientName} | Budget: ${lead.budgetNote.ifBlank { "Not confirmed" }} | Status: Draft only; not submitted.",
+                        requestedByAgent = "Meridian Freelance",
+                        payloadPreview = result.content,
+                        status = "PENDING"
                     )
                 )
                 drafted += 1
