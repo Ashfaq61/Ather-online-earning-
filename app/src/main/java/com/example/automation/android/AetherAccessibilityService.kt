@@ -33,6 +33,7 @@ class AetherAccessibilityService : AccessibilityService() {
         if (!AutomationTelemetryBus.state.value.automationArmedByUser) return
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: event?.packageName?.toString() ?: "unknown"
+        if (pkg != packageName) AutomationTelemetryBus.setCurrentMarketplaceUrl(null)
         captureTree(pkg, root)
     }
 
@@ -189,6 +190,10 @@ class AetherAccessibilityService : AccessibilityService() {
 
     private fun isAutomationArmed(action: FreelanceScreenAction): Boolean {
         val state = AutomationTelemetryBus.state.value
+        if (state.currentPackageName != packageName) {
+            AutomationTelemetryBus.updateLastActionStatus("Blocked: active screen is outside AETHER marketplace browser.")
+            return false
+        }
         val decision = FreelanceExecutionAgentPolicy.evaluate(
             action,
             FreelanceAgentSession(
