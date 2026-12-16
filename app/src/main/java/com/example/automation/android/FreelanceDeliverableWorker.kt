@@ -94,9 +94,7 @@ class FreelanceDeliverableWorker(
                 monthlySpendLimitUsd = 0.0,
                 emergencyStopActive = currentSettings.emergencyStopActive,
                 otlpEndpoint = currentSettings.telemetryOtlpUrl
-            ) {
-                // no-op: completion signature does not expose a streaming callback
-            }
+            )
         }.getOrNull()
 
         if (result !is AiCompletionResult.LiveSuccess) {
