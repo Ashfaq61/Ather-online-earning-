@@ -376,6 +376,13 @@ class AetherViewModel constructor(
     val fallbackHistory: StateFlow<List<FallbackEvent>> = ai.fallbackHistory
 
     init {
+        // Keep the AccessibilityService kill-switch synchronized with persisted settings,
+        // including cold start and changes made from any settings screen.
+        viewModelScope.launch {
+            settingsStore.settingsFlow.collect { current ->
+                AutomationTelemetryBus.setEmergencyStopActive(current.emergencyStopActive)
+            }
+        }
         if (!android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
             viewModelScope.launch {
                 runCatching { ceo.recoverInterruptedTasksOnStartup() }
@@ -399,11 +406,12 @@ class AetherViewModel constructor(
 
     fun toggleAutonomousMode(enabled: Boolean) {
         viewModelScope.launch {
+            if (enabled && settings.value.emergencyStopActive) {
+                _transient.update { it.copy(bannerMessage = "Emergency Stop is active. Clear it explicitly before enabling Autonomous Mode.") }
+                return@launch
+            }
             settingsStore.setAutonomousMode(enabled)
             if (enabled) {
-                if (settings.value.emergencyStopActive) {
-                    settingsStore.setEmergencyStop(false)
-                }
                 settingsStore.updateBackgroundSync(true)
                 AetherSyncWorker.schedule(app)
                 AetherSyncWorker.enqueueImmediateRecovery(app)
@@ -586,6 +594,7 @@ class AetherViewModel constructor(
     fun triggerEmergencyStop() {
         viewModelScope.launch {
             settingsStore.setEmergencyStop(true)
+            AutomationTelemetryBus.setEmergencyStopActive(true)
             settingsStore.setAutonomousMode(false)
             AutomationTelemetryBus.setAutomationArmed(false)
             AetherForegroundService.stop(app)
@@ -604,6 +613,7 @@ class AetherViewModel constructor(
     fun resumeFromEmergencyStop() {
         viewModelScope.launch {
             settingsStore.setEmergencyStop(false)
+            AutomationTelemetryBus.setEmergencyStopActive(false)
             dao.insertAuditLog(
                 AuditLogEntity(
                     id = UUID.randomUUID().toString(),
