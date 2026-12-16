@@ -26,6 +26,7 @@ data class AndroidAutomationState(
     val notificationListenerConnected: Boolean = false,
     val foregroundServiceRunning: Boolean = false,
     val automationArmedByUser: Boolean = false,
+    val emergencyStopActive: Boolean = false,
     val currentPackageName: String = "None",
     val currentMarketplaceUrl: String = "",
     val visibleNodes: List<UiNodeSummary> = emptyList(),
@@ -58,6 +59,16 @@ object AutomationTelemetryBus {
             it.copy(
                 foregroundServiceRunning = running,
                 lastActionStatus = status ?: it.lastActionStatus
+            )
+        }
+    }
+
+    fun setEmergencyStopActive(active: Boolean) {
+        _state.update {
+            it.copy(
+                emergencyStopActive = active,
+                automationArmedByUser = if (active) false else it.automationArmedByUser,
+                lastActionStatus = if (active) "Emergency Stop active — screen automation blocked" else "Emergency Stop cleared by owner"
             )
         }
     }
