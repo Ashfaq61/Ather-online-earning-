@@ -171,7 +171,7 @@ class FreelanceDeliverableWorker(
                     title = "Review deliverable: ${job.platformName} — ${job.jobTitle}",
                     summary = "Draft package created and basic QA passed. Owner review required; not uploaded or sent.",
                     requestedByAgent = "Meridian Freelance",
-                    payloadPreview = "ZIP: ${zipFile.absolutePath}\nSHA-256: ${sha256(zipFile.readBytes().toString(Charsets.ISO_8859_1))}\nQA: ${qa.summary}",
+                    payloadPreview = "ZIP: ${zipFile.absolutePath}\nSHA-256: ${sha256(zipFile.readBytes())}\nQA: ${qa.summary}",
                     status = "PENDING"
                 )
             )
@@ -218,9 +218,11 @@ class FreelanceDeliverableWorker(
         return supported.any { it in value } && unsupported.none { it in value }
     }
 
-    private fun sha256(value: String): String =
+    private fun sha256(value: String): String = sha256(value.toByteArray(Charsets.UTF_8))
+
+    private fun sha256(value: ByteArray): String =
         MessageDigest.getInstance("SHA-256")
-            .digest(value.toByteArray(Charsets.UTF_8))
+            .digest(value)
             .joinToString("") { "%02x".format(it) }
 
     companion object {
