@@ -10,7 +10,24 @@ const tag=(s,n)=>{const m=s.match(new RegExp("<"+n+"(?:\s[^>]*)?>([\s\S]*?)</"+n
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const slug=s=>s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,58);
 function validUrl(s,domains){try{const u=new URL(s);return u.protocol==="https:"&&domains.some(d=>u.hostname===d||u.hostname.endsWith("."+d))}catch{return false}}
-async function getTrends(){const regions=["GB","DE","FR","NL","ES","IT","IE"];return (await Promise.all(regions.map(async region=>{try{const r=await fetch("https://trends.google.com/trending/rss?geo="+region,{headers:{"user-agent":"AETHER-DailyPublisher/1.0"},signal:AbortSignal.timeout(12000)});if(!r.ok)return[];const xml=await r.text();return(xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[]).map(i=>({region,query:tag(i,"title"),url:tag(i,"link"),date:tag(i,"pubDate")})).filter(x=>x.query&&/^https:\/\//i.test(x.url))}catch{return[]}}))).flat()}
+async function getTrends(){
+const regions=["GB","DE","FR","NL","ES","IT","IE"];
+return (await Promise.all(regions.map(async region=>{
+try{
+const r=await fetch("https://trends.google.com/trending/rss?geo="+region,{headers:{"user-agent":"AETHER-DailyPublisher/1.0"},signal:AbortSignal.timeout(12000)});
+if(!r.ok)return[];
+const xml=await r.text();
+return(xml.match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/gi)||[]).map(i=>({
+region,
+query:tag(i,"title"),
+url:tag(i,"ht:news_item_url")||tag(i,"link"),
+headline:tag(i,"ht:news_item_title"),
+source:tag(i,"ht:news_item_source"),
+date:tag(i,"pubDate")
+})).filter(x=>x.query&&/^https:\\/\\//i.test(x.url));
+}catch{return[]}
+}))).flat();
+}
 async function draft(site,trend){
 const requestUrl=process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
 const requestToken=process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
@@ -40,7 +57,7 @@ const source=i.match(/<source[^>]*url="([^"]+)"[^>]*>/i);
 return {region:"GB",query:tag(i,"title"),url:source?decode(source[1]):"",date:tag(i,"pubDate")};
 }).filter(x=>x.query&&validUrl(x.url,site.domains));
 }catch{return[]}}))).flat();
-return results.sort((a,b)=>Date.parse(b.date||0)-Date.parse(a.date||0));
+const recentAfter=Date.now()-14*24*60*60*1000;\nreturn results.filter(x=>Date.parse(x.date||"")>=recentAfter).sort((a,b)=>Date.parse(b.date||0)-Date.parse(a.date||0));
 }
 
 function xmlEscape(value){return String(value||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;")}
@@ -64,14 +81,14 @@ console.log(site.id+" RSS feed updated with "+items.length+" articles.");
 let count=0;
 const googleFallback=await getTrends();
 for(const site of sites){
-let candidates=googleFallback.filter(x=>site.match.test(x.query)).sort((a,b)=>Date.parse(b.date||0)-Date.parse(a.date||0));
+let candidates=googleFallback.filter(x=>site.match.test(x.query+" "+(x.headline||""))&&validUrl(x.url,site.domains)).sort((a,b)=>Date.parse(b.date||0)-Date.parse(a.date||0));
 if(!candidates.length){
 console.log(site.id+" Google Trends had no relevant topic; trying Google News search.");
 candidates=await googleNewsSearch(site);
 }
 const trend=candidates[0];
 if(!trend){console.log(site.id+" no relevant, source-verified Google result; safely skipped");continue}
-if(await publish(site,trend))count++;
+if(await publish(site,trend)){count++;published.push(site)}
 }
 for(const site of sites) await buildRssFeed(site);
 console.log("Daily publisher finished; articles created: "+count);
