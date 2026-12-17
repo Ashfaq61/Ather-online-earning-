@@ -17,14 +17,14 @@ try{
 const r=await fetch("https://trends.google.com/trending/rss?geo="+region,{headers:{"user-agent":"AETHER-DailyPublisher/1.0"},signal:AbortSignal.timeout(12000)});
 if(!r.ok)return[];
 const xml=await r.text();
-return(xml.match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/gi)||[]).map(i=>({
+return(xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[]).map(i=>({
 region,
 query:tag(i,"title"),
 url:tag(i,"ht:news_item_url")||tag(i,"link"),
 headline:tag(i,"ht:news_item_title"),
 source:tag(i,"ht:news_item_source"),
 date:tag(i,"pubDate")
-})).filter(x=>x.query&&/^https:\\/\\//i.test(x.url));
+})).filter(x=>x.query&&/^https:\/\//i.test(x.url));
 }catch{return[]}
 }))).flat();
 }
@@ -46,8 +46,8 @@ return "<!doctype html><html lang=\""+site.lang+"\"><head><meta charset=\"utf-8\
 async function publish(site,trend){const a=await draft(site,trend);const image=featuredImage(site,trend);const filename=DAY+"-"+slug(a.title)+".html";const path=site.dir+"/"+filename;try{await fs.access(path);console.log(site.id+" already published today");return false}catch{}await fs.writeFile(path,html(site,a,filename,trend));const ip=site.dir+"/index.html";let index=await fs.readFile(ip,"utf8");const card="<article class=\"card\"><img class=\"card-image\" src=\""+image.url+"\" alt=\""+esc(image.alt)+"\" loading=\"lazy\"><div class=\"meta\">TRENDING GUIDE · "+DAY+"</div><h2><a href=\""+filename+"\">"+esc(a.title)+"</a></h2><p>"+esc(a.description)+"</p></article>\n";const sid=site.id==="flowai"?"guides":"new-articles";const start=index.indexOf('id="'+sid+'"');const end=start<0?-1:index.indexOf("</div></section>",start);if(end<0)throw new Error(site.id+" homepage card area not found");index=index.slice(0,end)+card+index.slice(end);await fs.writeFile(ip,index);const sp=site.dir+"/sitemap.xml";let sm=await fs.readFile(sp,"utf8");sm=sm.replace("</urlset>","<url><loc>"+site.base+"/"+filename+"</loc><lastmod>"+DAY+"</lastmod></url>\n</urlset>");await fs.writeFile(sp,sm);console.log("Created "+path);return true}
 async function googleNewsSearch(site){
 const queries=site.id==="brightnest"
-?["Europe household electricity bills energy policy December 2026","Europe winter heating energy efficiency advice","Europe solar home battery electricity grid policy"]
-:["AI tools productivity workplace Europe","AI privacy cybersecurity guidance Europe","small business automation AI Europe"];
+?["Europe household electricity bills energy policy when:14d","Europe winter heating energy efficiency advice when:14d","Europe solar home battery electricity grid policy when:14d"]
+:["AI tools productivity workplace Europe when:14d","AI privacy cybersecurity guidance Europe when:14d","small business automation AI Europe when:14d"];
 const results=(await Promise.all(queries.map(async q=>{try{
 const url="https://news.google.com/rss/search?q="+encodeURIComponent(q)+"&hl=en-GB&gl=GB&ceid=GB:en";
 const r=await fetch(url,{headers:{"user-agent":"AETHER-DailyPublisher/1.0"},signal:AbortSignal.timeout(12000)});
@@ -57,7 +57,8 @@ const source=i.match(/<source[^>]*url="([^"]+)"[^>]*>/i);
 return {region:"GB",query:tag(i,"title"),url:source?decode(source[1]):"",date:tag(i,"pubDate")};
 }).filter(x=>x.query&&validUrl(x.url,site.domains));
 }catch{return[]}}))).flat();
-const recentAfter=Date.now()-14*24*60*60*1000;\nreturn results.filter(x=>Date.parse(x.date||"")>=recentAfter).sort((a,b)=>Date.parse(b.date||0)-Date.parse(a.date||0));
+const recentAfter=Date.now()-14*24*60*60*1000;
+return results.filter(x=>Date.parse(x.date||"")>=recentAfter).sort((a,b)=>Date.parse(b.date||0)-Date.parse(a.date||0));
 }
 
 function xmlEscape(value){return String(value||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;")}
