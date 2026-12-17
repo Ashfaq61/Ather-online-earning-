@@ -17,7 +17,8 @@ const filename=day+"-"+slug+".html";
 const postsDir=path.join(root,"store","blog","posts");
 await fs.mkdir(postsDir,{recursive:true});
 const dest=path.join(postsDir,filename);
-try{await fs.access(dest);console.log("Already published: "+filename);process.exit(0)}catch{}
+const todaysPost=(await fs.readdir(postsDir)).some(name=>name.startsWith(day+"-")&&name.endsWith(".html"));
+if(todaysPost){console.log("AETHER Studio already has an article dated "+day+"; skipping duplicate daily publication.");process.exit(0)}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const sections=item.sections.map(([h,ps])=>"<section><h2>"+esc(h)+"</h2>"+ps.map(p=>"<p>"+esc(p)+"</p>").join("")+"</section>").join("");
 const checks="<section><h2>Quick checklist</h2><ul>"+item.checks.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul></section>";
