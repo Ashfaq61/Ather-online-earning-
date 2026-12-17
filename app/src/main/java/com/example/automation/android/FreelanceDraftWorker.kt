@@ -69,7 +69,7 @@ class FreelanceDraftWorker(
         // Only pending approval previews are refreshed; prior APPROVED / REJECTED decisions stay untouched.
         val approvalsById = dao.getApprovalsOnce().associateBy { it.id }
         val legacyDraftsNeedingUrdu = dao.getSavedUnsentProposalLeadsOnce()
-            .filter { !it.proposalDraft.contains("\\nURDU VERSION:") }
+            .filter { !it.proposalDraft.contains("\nURDU VERSION:") }
             .take(MAX_URDU_TRANSLATIONS_PER_RUN)
         var translatedLegacyDrafts = 0
         for (savedLead in legacyDraftsNeedingUrdu) {
@@ -77,7 +77,7 @@ class FreelanceDraftWorker(
             val translationResult = runCatching {
                 gateway.complete(
                     systemPrompt = "You are a careful Urdu translator for freelance proposals. Translate the complete English proposal faithfully into clear, natural Urdu script (not Roman Urdu). Explain in Urdu what the client is asking for, the work to be done, deliverables, milestones, budget/payment terms if present, and any risks or unknowns. Do not invent facts, change prices, add promises, or omit caveats. Preserve headings and important details. Return only the Urdu translation and explanation.",
-                    userPrompt = "Translate and explain this saved freelance proposal in Urdu. Clearly state what work is being offered and what the client expects. Keep all figures, dates, conditions and uncertainties unchanged:\\n\\n" + savedLead.proposalDraft,
+                    userPrompt = "Translate and explain this saved freelance proposal in Urdu. Clearly state what work is being offered and what the client expects. Keep all figures, dates, conditions and uncertainties unchanged:\n\n" + savedLead.proposalDraft,
                     allowFailover = true,
                     prioritizeFree = true,
                     complexity = TaskComplexity.STANDARD_REASONING,
@@ -89,7 +89,7 @@ class FreelanceDraftWorker(
             }.getOrNull()
             if (translationResult is AiCompletionResult.LiveSuccess) {
                 val bilingualDraft = savedLead.proposalDraft.trimEnd() +
-                    "\\n\\nURDU VERSION:\\n" + translationResult.content.trim()
+                    "\n\nURDU VERSION:\n" + translationResult.content.trim()
                 dao.upsertClientLead(savedLead.copy(proposalDraft = bilingualDraft, updatedAt = System.currentTimeMillis()))
                 val approval = approvalsById["apr_" + savedLead.id]
                 if (approval != null && approval.status == "PENDING") {
