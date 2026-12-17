@@ -79,6 +79,7 @@ console.log(site.id+" RSS feed updated with "+items.length+" articles.");
 }
 
 let count=0;
+const published=[];
 const googleFallback=await getTrends();
 for(const site of sites){
 let candidates=googleFallback.filter(x=>site.match.test(x.query+" "+(x.headline||""))&&validUrl(x.url,site.domains)).sort((a,b)=>Date.parse(b.date||0)-Date.parse(a.date||0));
@@ -90,5 +91,6 @@ const trend=candidates[0];
 if(!trend){console.log(site.id+" no relevant, source-verified Google result; safely skipped");continue}
 if(await publish(site,trend)){count++;published.push(site)}
 }
-for(const site of sites) await buildRssFeed(site);
+for(const site of published) await buildRssFeed(site);
+if(count===0)console.log("No new articles were validated; existing RSS feeds left unchanged.");
 console.log("Daily publisher finished; articles created: "+count);
