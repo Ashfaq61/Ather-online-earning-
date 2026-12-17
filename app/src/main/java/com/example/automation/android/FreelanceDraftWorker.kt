@@ -74,6 +74,8 @@ class FreelanceDraftWorker(
         var translatedLegacyDrafts = 0
         for (savedLead in legacyDraftsNeedingUrdu) {
             if (isStopped) return Result.retry()
+            val translationSettings = app.settingsStore.settingsFlow.first()
+            if (translationSettings.emergencyStopActive || !translationSettings.autonomousModeEnabled) break
             val translationResult = runCatching {
                 gateway.complete(
                     systemPrompt = "You are a careful Urdu translator for freelance proposals. Translate the complete English proposal faithfully into clear, natural Urdu script (not Roman Urdu). Explain in Urdu what the client is asking for, the work to be done, deliverables, milestones, budget/payment terms if present, and any risks or unknowns. Do not invent facts, change prices, add promises, or omit caveats. Preserve headings and important details. Return only the Urdu translation and explanation.",
@@ -83,8 +85,8 @@ class FreelanceDraftWorker(
                     complexity = TaskComplexity.STANDARD_REASONING,
                     agentName = "Meridian Freelance Urdu Translator",
                     monthlySpendLimitUsd = 0.0,
-                    emergencyStopActive = currentSettings.emergencyStopActive,
-                    otlpEndpoint = currentSettings.telemetryOtlpUrl
+                    emergencyStopActive = translationSettings.emergencyStopActive,
+                    otlpEndpoint = translationSettings.telemetryOtlpUrl
                 )
             }.getOrNull()
             if (translationResult is AiCompletionResult.LiveSuccess) {
