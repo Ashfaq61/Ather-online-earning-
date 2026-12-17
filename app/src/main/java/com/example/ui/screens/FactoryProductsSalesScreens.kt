@@ -758,7 +758,20 @@ fun ClientsAndSalesScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     if (lead.proposalDraft.isNotBlank()) {
-                        Text(lead.proposalDraft, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        val urduMarker = "\nURDU VERSION:"
+                        val urduStart = lead.proposalDraft.indexOf(urduMarker)
+                        val englishProposal = if (urduStart >= 0) lead.proposalDraft.substring(0, urduStart).trim() else lead.proposalDraft
+                        val urduProposal = if (urduStart >= 0) lead.proposalDraft.substring(urduStart + urduMarker.length).trim() else ""
+                        Text("PROPOSAL / اصل انگریزی مسودہ", style = MaterialTheme.typography.labelMedium, color = ElectricCyan)
+                        Text(englishProposal, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        if (urduProposal.isNotBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("اردو ترجمہ اور آسان وضاحت", style = MaterialTheme.typography.labelMedium, color = EmeraldVerified)
+                            Text(urduProposal, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        } else {
+                            Spacer(Modifier.height(6.dp))
+                            Text("اردو ترجمہ ابھی تیار نہیں؛ بیک گراؤنڈ ایجنٹ اسے مفت AI دستیاب ہونے پر شامل کرے گا۔", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        }
                     } else {
                         Text("Proposal draft pending — background agent will prepare it when a free AI model is available.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
                     }
