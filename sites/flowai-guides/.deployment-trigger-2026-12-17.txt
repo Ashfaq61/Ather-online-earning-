@@ -1,0 +1,1 @@
+Deployment trigger for the 2026-12-17 article publication. No site content or settings changed.
