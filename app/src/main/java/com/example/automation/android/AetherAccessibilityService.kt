@@ -133,11 +133,15 @@ class AetherAccessibilityService : AccessibilityService() {
             focused.contentDescription?.toString(),
             focused.viewIdResourceName
         ).joinToString(" ").lowercase()
-        val isPhoneField = (focused.inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_PHONE
-        val isVerificationField = Regex("otp|one.?time|verification.?code|security.?code|phone|mobile")
-            .containsMatchIn(fieldHints)
-        if (focused.isPassword || isPhoneField || isVerificationField) {
-            AutomationTelemetryBus.updateLastActionStatus("Blocked: password, OTP, verification and phone fields require manual human input.")
+        val fieldType = when {
+            focused.isPassword -> "password"
+            (focused.inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_PHONE -> "tel"
+            else -> "text"
+        }
+        if (FreelanceExecutionAgentPolicy.isSensitiveField(fieldType, fieldHints)) {
+            AutomationTelemetryBus.updateLastActionStatus(
+                "Blocked: authentication, contact, financial and identity fields require manual human input."
+            )
             return false
         }
         val args = Bundle().apply {
