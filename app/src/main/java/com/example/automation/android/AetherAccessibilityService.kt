@@ -9,6 +9,9 @@ import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import com.example.automation.browser.MarketplaceBrowserPolicy
+import com.example.automation.freelance.FreelanceExecutionAgentPolicy
+import com.example.automation.freelance.FreelanceAgentSession
+import com.example.automation.freelance.FreelanceScreenAction
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -30,6 +33,7 @@ class AetherAccessibilityService : AccessibilityService() {
         if (!AutomationTelemetryBus.state.value.automationArmedByUser) return
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: event?.packageName?.toString() ?: "unknown"
+        if (pkg != packageName) AutomationTelemetryBus.setCurrentMarketplaceUrl(null)
         captureTree(pkg, root)
     }
 
@@ -44,6 +48,7 @@ class AetherAccessibilityService : AccessibilityService() {
     }
 
     fun refreshSnapshot(): Int {
+        if (!isAutomationArmed(FreelanceScreenAction.INSPECT_SCREEN)) return 0
         val root = rootInActiveWindow ?: return 0
         val pkg = root.packageName?.toString() ?: "active"
         val count = captureTree(pkg, root)
@@ -52,6 +57,12 @@ class AetherAccessibilityService : AccessibilityService() {
     }
 
     fun captureScreenSnapshot(onComplete: (Boolean, String) -> Unit = { _, _ -> }) {
+        if (!isAutomationArmed(FreelanceScreenAction.INSPECT_SCREEN)) {
+            val msg = "Blocked: arm the visible automation session before capturing the screen."
+            AutomationTelemetryBus.updateLastActionStatus(msg)
+            onComplete(false, msg)
+            return
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             val msg = "Accessibility takeScreenshot requires Android 11+ (API 30)."
             AutomationTelemetryBus.updateLastActionStatus(msg)
@@ -88,6 +99,7 @@ class AetherAccessibilityService : AccessibilityService() {
     }
 
     fun clickNodeByText(targetText: String): Boolean {
+        if (!isAutomationArmed(FreelanceScreenAction.CLICK_NON_COMMITMENT)) return false
         if (MarketplaceBrowserPolicy.requiresHumanApprovalForLabel(targetText)) {
             AutomationTelemetryBus.updateLastActionStatus("Blocked: this marketplace commitment/action requires explicit human approval.")
             return false
@@ -110,6 +122,7 @@ class AetherAccessibilityService : AccessibilityService() {
     }
 
     fun inputTextInFocusedField(text: String): Boolean {
+        if (!isAutomationArmed(FreelanceScreenAction.FILL_NON_SECRET_FIELD)) return false
         val root = rootInActiveWindow ?: return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: run {
             AutomationTelemetryBus.updateLastActionStatus("No focused editable input field found.")
@@ -120,11 +133,15 @@ class AetherAccessibilityService : AccessibilityService() {
             focused.contentDescription?.toString(),
             focused.viewIdResourceName
         ).joinToString(" ").lowercase()
-        val isPhoneField = (focused.inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_PHONE
-        val isVerificationField = Regex("otp|one.?time|verification.?code|security.?code|phone|mobile")
-            .containsMatchIn(fieldHints)
-        if (focused.isPassword || isPhoneField || isVerificationField) {
-            AutomationTelemetryBus.updateLastActionStatus("Blocked: password, OTP, verification and phone fields require manual human input.")
+        val fieldType = when {
+            focused.isPassword -> "password"
+            (focused.inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_PHONE -> "tel"
+            else -> "text"
+        }
+        if (FreelanceExecutionAgentPolicy.isSensitiveField(fieldType, fieldHints)) {
+            AutomationTelemetryBus.updateLastActionStatus(
+                "Blocked: authentication, contact, financial and identity fields require manual human input."
+            )
             return false
         }
         val args = Bundle().apply {
@@ -140,6 +157,7 @@ class AetherAccessibilityService : AccessibilityService() {
     }
 
     fun performScroll(forward: Boolean): Boolean {
+        if (!isAutomationArmed(FreelanceScreenAction.READ_PAGE)) return false
         val root = rootInActiveWindow ?: return false
         val scrollable = findFirstScrollable(root) ?: return false
         val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
@@ -151,6 +169,7 @@ class AetherAccessibilityService : AccessibilityService() {
     fun performSwipeUpGesture(): Boolean = performSwipeGesture(up = true)
 
     fun performSwipeGesture(up: Boolean): Boolean {
+        if (!isAutomationArmed(FreelanceScreenAction.READ_PAGE)) return false
         val metrics = resources.displayMetrics
         val x = metrics.widthPixels * 0.5f
         val startY = if (up) metrics.heightPixels * 0.72f else metrics.heightPixels * 0.28f
@@ -167,9 +186,34 @@ class AetherAccessibilityService : AccessibilityService() {
     }
 
     fun performGlobalNavigation(actionId: Int, label: String): Boolean {
-        val ok = performGlobalAction(actionId)
-        AutomationTelemetryBus.updateLastActionStatus("Global navigation $label: ${if (ok) "verified" else "failed"}")
-        return ok
+        AutomationTelemetryBus.updateLastActionStatus(
+            "Blocked: global Android navigation is disabled during guarded freelance sessions."
+        )
+        return false
+    }
+
+    private fun isAutomationArmed(action: FreelanceScreenAction): Boolean {
+        val state = AutomationTelemetryBus.state.value
+        if (state.emergencyStopActive) {
+            AutomationTelemetryBus.updateLastActionStatus("Blocked: Emergency Stop is active. Resume manually in AETHER before screen control.")
+            return false
+        }
+        if (state.currentPackageName != packageName) {
+            AutomationTelemetryBus.updateLastActionStatus("Blocked: active screen is outside AETHER marketplace browser.")
+            return false
+        }
+        val decision = FreelanceExecutionAgentPolicy.evaluate(
+            action,
+            FreelanceAgentSession(
+                accessibilityEnabled = state.accessibilityConnected,
+                automationArmedByOwner = state.automationArmedByUser,
+                emergencyStop = state.emergencyStopActive,
+                currentUrl = state.currentMarketplaceUrl,
+                securityBarrier = state.securityBarrierDetected
+            )
+        )
+        if (!decision.allowed) AutomationTelemetryBus.updateLastActionStatus("Blocked: ${decision.reason}")
+        return decision.allowed
     }
 
     private fun captureTree(pkg: String, root: AccessibilityNodeInfo): Int {
