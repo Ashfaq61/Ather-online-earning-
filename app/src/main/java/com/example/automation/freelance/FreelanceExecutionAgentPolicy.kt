@@ -122,7 +122,7 @@ object FreelanceExecutionAgentPolicy {
         val type = fieldType.orEmpty().lowercase(Locale.ROOT)
         val hint = label.lowercase(Locale.ROOT)
         return type in setOf("password", "tel", "one-time-code") ||
-            Regex("password|passcode|otp|verification|security code|phone number|mobile number")
+            Regex("password|passcode|otp|verification|security code|phone|mobile|bank|account number|iban|routing number|credit card|debit card|card number|\\bcvv\\b|\\bcvc\\b|national id|passport number|tax id")
                 .containsMatchIn(hint)
     }
 }
