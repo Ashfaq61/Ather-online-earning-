@@ -91,6 +91,11 @@ class FreelanceExecutionAgentPolicyTests {
         assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("password"))
         assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "OTP verification code"))
         assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("tel"))
+        assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "Bank account number"))
+        assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "IBAN"))
+        assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "Credit card number"))
+        assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "CVV"))
+        assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "Passport number"))
         assertFalse(FreelanceExecutionAgentPolicy.isSensitiveField("text", "Project description"))
     }
 }
