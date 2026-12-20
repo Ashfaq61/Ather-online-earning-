@@ -173,6 +173,31 @@ class MoneyMatrixUnitTests {
         assertEquals("BLOCKED", audit.policyResult)
     }
 
+    @Test
+    fun `ads engine records scam classification even when daily limit is exhausted`() = runTest {
+        val scamTask = MoneyMatrixAdTaskEntity(
+            id = "ad_scam_limit_test",
+            platformName = "Scam Network At Daily Limit",
+            officialUrl = "https://example.com/scam",
+            adFormat = "PTC",
+            rewardAmountUsd = 0.01,
+            viewingTimeSeconds = 30,
+            earningsPerMinuteUsd = 0.02,
+            dailyLimitCount = 5,
+            dailyCompletedCount = 5,
+            status = "AVAILABLE",
+            platformPayingStatus = "STOPPED_PAYING_SCAM"
+        )
+        dao.upsertAdTask(scamTask)
+
+        val result = adsEngine.recordAdTaskCompletion(scamTask.id)
+
+        assertNull(result)
+        val audit = dao.getAuditLogsOnce().single { it.target == scamTask.platformName }
+        assertEquals("AD_TASK_REJECTED_SCAM", audit.action)
+        assertEquals("BLOCKED", audit.policyResult)
+    }
+
     // --- 3. REVIEW EARNING ENGINE TESTS ---
     @Test
     fun `review engine generates compliant outline with mandatory disclosure`() {
