@@ -96,6 +96,14 @@ class FreelanceExecutionAgentPolicyTests {
         assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "Credit card number"))
         assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "CVV"))
         assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "Passport number"))
+        assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "Account No."))
+        assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "SWIFT / BIC"))
+        assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "Sort code"))
+        assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "Card expiry date"))
+        assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "Social Security Number"))
+        assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "SSN"))
+        assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "Date of birth"))
+        assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "Driver's license"))
         assertFalse(FreelanceExecutionAgentPolicy.isSensitiveField("text", "Project description"))
     }
 }
