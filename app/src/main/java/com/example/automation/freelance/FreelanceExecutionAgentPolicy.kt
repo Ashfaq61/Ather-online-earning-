@@ -131,4 +131,9 @@ object FreelanceExecutionAgentPolicy {
                     "date of birth|birth date|driver'?s license"
             ).containsMatchIn(hint)
     }
+
+
+    /** Redacts potentially sensitive accessibility text before it enters previews or telemetry. */
+    fun safeAccessibilityLabel(fieldType: String?, label: String): String =
+        if (isSensitiveField(fieldType, label)) "[Sensitive field hidden]" else label
 }
