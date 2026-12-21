@@ -87,6 +87,15 @@ class FreelanceExecutionAgentPolicyTests {
     }
 
     @Test
+    fun screenshotCaptureFailsClosedWhenSecurityBarrierIsPresent() {
+        assertTrue(FreelanceExecutionAgentPolicy.canCaptureScreenshot(null))
+        assertTrue(FreelanceExecutionAgentPolicy.canCaptureScreenshot(""))
+        assertFalse(FreelanceExecutionAgentPolicy.canCaptureScreenshot("Sensitive financial or identity field detected"))
+        assertFalse(FreelanceExecutionAgentPolicy.canCaptureScreenshot("CAPTCHA detected"))
+        assertFalse(FreelanceExecutionAgentPolicy.canCaptureScreenshot("Login field detected"))
+    }
+
+    @Test
     fun passwordOtpAndPhoneFieldsAreNeverTreatedAsOrdinaryInputs() {
         assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("password"))
         assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "OTP verification code"))
