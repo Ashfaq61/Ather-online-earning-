@@ -2,7 +2,7 @@ name: Aether AI CI/CD
 
 on:
   push:
-    branches: [ main, master, aether-v2.12-general-command-router, freelance/candidate-profile-aware-v2.11 ]
+    branches: [ main, master, aether-v2.12-general-command-router, freelance/candidate-profile-aware-v2.11, ceo/freelance-execution-agent-v2.13 ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:

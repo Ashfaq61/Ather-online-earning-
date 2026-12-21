@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.example.AetherApplication
 import com.example.automation.android.FreelanceNotificationHelper
+import com.example.automation.android.AutomationTelemetryBus
 import com.example.ai.AiCompletionResult
 import com.example.ai.TaskComplexity
 import com.example.data.local.ClientLeadEntity
@@ -152,6 +153,7 @@ abstract class MarketplaceProfileActivity : Activity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                AutomationTelemetryBus.setCurrentMarketplaceUrl(url)
                 if (!url.isNullOrBlank()) {
                     address.setText(url)
                     profilePreferences.edit().putString("last_url", url).apply()

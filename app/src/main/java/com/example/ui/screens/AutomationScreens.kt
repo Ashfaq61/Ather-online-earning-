@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.example.automation.android.AetherAccessibilityService
+import com.example.automation.android.AutomationTelemetryBus
 import com.example.automation.android.AndroidAutomationState
 import com.example.automation.browser.BrowserAgentController
 import com.example.automation.browser.BrowserDomSnapshot
@@ -176,6 +177,7 @@ fun BrowserAutomationScreen(
 
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     super.onPageFinished(view, url)
+                                    AutomationTelemetryBus.setCurrentMarketplaceUrl(url)
                                     if (view != null) {
                                         BrowserAgentController.inspectDom(view) { snap ->
                                             snapshot = snap
@@ -185,6 +187,7 @@ fun BrowserAutomationScreen(
                                 }
                             }
                             if (BrowserAgentController.isUrlPermitted(activeTab.url)) {
+                                AutomationTelemetryBus.setCurrentMarketplaceUrl(activeTab.url)
                                 loadUrl(activeTab.url)
                             } else {
                                 verificationBanner = "Blocked unsafe initial URL. Only HTTPS is permitted."
