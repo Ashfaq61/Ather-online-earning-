@@ -69,6 +69,23 @@ class AetherAccessibilityService : AccessibilityService() {
             onComplete(false, msg)
             return
         }
+        val activeRoot = rootInActiveWindow ?: run {
+            val msg = "Screenshot blocked: no active screen is available for a fresh safety inspection."
+            AutomationTelemetryBus.updateLastActionStatus(msg)
+            onComplete(false, msg)
+            return
+        }
+        val activePackage = activeRoot.packageName?.toString() ?: "active"
+        captureTree(activePackage, activeRoot)
+        if (!FreelanceExecutionAgentPolicy.canCaptureScreenshot(
+                AutomationTelemetryBus.state.value.securityBarrierDetected
+            )
+        ) {
+            val msg = "Screenshot blocked: a sensitive field or verification barrier is visible. Close it before capturing a preview."
+            AutomationTelemetryBus.updateLastActionStatus(msg)
+            onComplete(false, msg)
+            return
+        }
         takeScreenshot(
             Display.DEFAULT_DISPLAY,
             mainExecutor,
@@ -221,8 +238,10 @@ class AetherAccessibilityService : AccessibilityService() {
         val textLines = mutableListOf<String>()
         var hasPasswordOrLogin = false
         var hasCaptchaHint = false
+        var hasSensitiveField = false
 
         collectNodes(root, nodes, textLines, limit = 35) { node, label ->
+            if (label == "[Sensitive field hidden]") hasSensitiveField = true
             if (node.isPassword) hasPasswordOrLogin = true
             val low = label.lowercase()
             if ("captcha" in low || "verify you are human" in low || "i'm not a robot" in low) {
@@ -235,6 +254,7 @@ class AetherAccessibilityService : AccessibilityService() {
 
         val barrier = when {
             hasCaptchaHint -> "CAPTCHA / Human Verification detected — pause automation for manual operator resolution."
+            hasSensitiveField -> "Sensitive financial or identity field detected — hide it before capturing screenshots or continuing automation."
             hasPasswordOrLogin -> "Login / Password / OTP field detected — manual operator input required."
             else -> null
         }
