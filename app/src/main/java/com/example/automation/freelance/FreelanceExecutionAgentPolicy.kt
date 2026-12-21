@@ -136,4 +136,8 @@ object FreelanceExecutionAgentPolicy {
     /** Redacts potentially sensitive accessibility text before it enters previews or telemetry. */
     fun safeAccessibilityLabel(fieldType: String?, label: String): String =
         if (isSensitiveField(fieldType, label)) "[Sensitive field hidden]" else label
+
+    /** Screenshot previews must fail closed whenever the current screen has a security barrier. */
+    fun canCaptureScreenshot(securityBarrierDetected: String?): Boolean =
+        securityBarrierDetected.isNullOrBlank()
 }
