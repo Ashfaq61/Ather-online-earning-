@@ -105,5 +105,8 @@ class FreelanceExecutionAgentPolicyTests {
         assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "Date of birth"))
         assertTrue(FreelanceExecutionAgentPolicy.isSensitiveField("text", "Driver's license"))
         assertFalse(FreelanceExecutionAgentPolicy.isSensitiveField("text", "Project description"))
+        assertEquals("[Sensitive field hidden]", FreelanceExecutionAgentPolicy.safeAccessibilityLabel("text", "Bank account number"))
+        assertEquals("[Sensitive field hidden]", FreelanceExecutionAgentPolicy.safeAccessibilityLabel("password", ""))
+        assertEquals("Project description", FreelanceExecutionAgentPolicy.safeAccessibilityLabel("text", "Project description"))
     }
 }
