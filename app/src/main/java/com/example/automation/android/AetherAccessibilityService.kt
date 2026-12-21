@@ -257,17 +257,26 @@ class AetherAccessibilityService : AccessibilityService() {
     ) {
         if (node == null) return
         val label = (node.text ?: node.contentDescription ?: node.hintText)?.toString()?.trim().orEmpty()
-        onInspect(node, label)
-        if (label.isNotBlank() && textLines.size < 45) {
-            textLines.add(label.take(120))
+        val fieldHints = listOfNotNull(
+            node.hintText?.toString(),
+            node.contentDescription?.toString(),
+            node.viewIdResourceName,
+            label
+        ).joinToString(" ")
+        val fieldType = if (node.isPassword) "password" else "text"
+        val safeLabel = FreelanceExecutionAgentPolicy.safeAccessibilityLabel(fieldType, fieldHints)
+            .let { if (it == "[Sensitive field hidden]") it else label }
+        onInspect(node, safeLabel)
+        if (safeLabel.isNotBlank() && textLines.size < 45) {
+            textLines.add(safeLabel.take(120))
         }
-        if (out.size < limit && (label.isNotBlank() || node.isClickable || node.isEditable)) {
+        if (out.size < limit && (safeLabel.isNotBlank() || node.isClickable || node.isEditable)) {
             val rect = Rect()
             node.getBoundsInScreen(rect)
             out.add(
                 UiNodeSummary(
                     className = node.className?.toString()?.substringAfterLast('.') ?: "View",
-                    text = label.ifBlank { "[Interactive element]" },
+                    text = safeLabel.ifBlank { "[Interactive element]" },
                     isClickable = node.isClickable,
                     isEditable = node.isEditable,
                     isScrollable = node.isScrollable,
