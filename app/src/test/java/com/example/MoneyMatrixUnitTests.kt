@@ -198,6 +198,32 @@ class MoneyMatrixUnitTests {
         assertEquals("BLOCKED", audit.policyResult)
     }
 
+    @Test
+    fun `ads engine cannot manually promote a platform to paying without payout evidence`() = runTest {
+        val task = MoneyMatrixAdTaskEntity(
+            id = "ad_status_guard_test",
+            platformName = "Status Guard Network",
+            officialUrl = "https://example.com/rewards",
+            adFormat = "REWARDED_VIDEO",
+            rewardAmountUsd = 0.0,
+            viewingTimeSeconds = 60,
+            earningsPerMinuteUsd = 0.0,
+            dailyLimitCount = 2,
+            dailyCompletedCount = 0,
+            status = "AVAILABLE",
+            platformPayingStatus = "UNVERIFIED"
+        )
+        dao.upsertAdTask(task)
+
+        val promoted = adsEngine.updatePlatformPayingStatus(task.id, "PAYING", "operator says it pays")
+
+        assertNull(promoted)
+        assertEquals("UNVERIFIED", dao.getAdTaskByIdOnce(task.id)!!.platformPayingStatus)
+        val audit = dao.getAuditLogsOnce().single { it.target == task.platformName }
+        assertEquals("AD_PLATFORM_STATUS_UPDATE_REJECTED", audit.action)
+        assertEquals("BLOCKED", audit.policyResult)
+    }
+
     // --- 3. REVIEW EARNING ENGINE TESTS ---
     @Test
     fun `review engine generates compliant outline with mandatory disclosure`() {
