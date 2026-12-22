@@ -202,8 +202,25 @@ class AdsWatchingEngine(
         reason: String
     ): MoneyMatrixAdTaskEntity? {
         val task = dao.getAdTaskByIdOnce(taskId) ?: return null
+        // Manual status updates may only make eligibility more conservative.
+        // PAYING requires independent payout evidence and cannot be asserted here.
+        val normalizedStatus = newStatus.trim().uppercase()
+        val allowedManualStatuses = setOf("UNVERIFIED", "DELAYED", "STOPPED_PAYING_SCAM")
+        if (normalizedStatus !in allowedManualStatuses || reason.isBlank() || reason.length > 500) {
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    actor = "ScamFraudInvestigatorAgent",
+                    action = "AD_PLATFORM_STATUS_UPDATE_REJECTED",
+                    target = task.platformName,
+                    policyResult = "BLOCKED",
+                    details = "Rejected unsupported or insufficiently documented manual platform status update."
+                )
+            )
+            return null
+        }
         val updated = task.copy(
-            platformPayingStatus = newStatus,
+            platformPayingStatus = normalizedStatus,
             updatedAt = System.currentTimeMillis()
         )
         dao.upsertAdTask(updated)
@@ -215,7 +232,7 @@ class AdsWatchingEngine(
                 action = "AD_PLATFORM_STATUS_UPDATED",
                 target = task.platformName,
                 policyResult = "ALLOWED",
-                details = "Updated ${task.platformName} paying status to $newStatus. Reason: $reason"
+                details = "Updated ${task.platformName} paying status to $normalizedStatus. Reason: ${reason.trim()}"
             )
         )
         return updated
