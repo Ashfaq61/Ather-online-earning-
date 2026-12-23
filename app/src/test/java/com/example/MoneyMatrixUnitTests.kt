@@ -224,6 +224,38 @@ class MoneyMatrixUnitTests {
         assertEquals("BLOCKED", audit.policyResult)
     }
 
+    @Test
+    fun `ads engine allows conservative status updates only with a bounded reason`() = runTest {
+        val validTask = MoneyMatrixAdTaskEntity(
+            id = "ad_status_delayed_test",
+            platformName = "Delayed Status Network",
+            officialUrl = "https://example.com/rewards",
+            adFormat = "REWARDED_VIDEO",
+            rewardAmountUsd = 0.0,
+            viewingTimeSeconds = 60,
+            earningsPerMinuteUsd = 0.0,
+            dailyLimitCount = 2,
+            dailyCompletedCount = 0,
+            status = "AVAILABLE",
+            platformPayingStatus = "UNVERIFIED"
+        )
+        dao.upsertAdTask(validTask)
+
+        val delayed = adsEngine.updatePlatformPayingStatus(validTask.id, " delayed ", "Payout review is pending")
+        assertNotNull(delayed)
+        assertEquals("DELAYED", delayed!!.platformPayingStatus)
+        assertEquals("DELAYED", dao.getAdTaskByIdOnce(validTask.id)!!.platformPayingStatus)
+
+        val blankReasonTask = validTask.copy(id = "ad_status_blank_reason_test", platformName = "Blank Reason Network")
+        dao.upsertAdTask(blankReasonTask)
+        val rejected = adsEngine.updatePlatformPayingStatus(blankReasonTask.id, "STOPPED_PAYING_SCAM", "   ")
+        assertNull(rejected)
+        assertEquals("UNVERIFIED", dao.getAdTaskByIdOnce(blankReasonTask.id)!!.platformPayingStatus)
+        val rejectionAudit = dao.getAuditLogsOnce().single { it.target == blankReasonTask.platformName }
+        assertEquals("AD_PLATFORM_STATUS_UPDATE_REJECTED", rejectionAudit.action)
+        assertEquals("BLOCKED", rejectionAudit.policyResult)
+    }
+
     // --- 3. REVIEW EARNING ENGINE TESTS ---
     @Test
     fun `review engine generates compliant outline with mandatory disclosure`() {
