@@ -55,7 +55,10 @@
       a.fetchPriority='high';
       a.setAttribute('data-cfasync','false');
       a.dataset.brightnestAdsterra='true';
-      document.head.appendChild(a);
+      var adSlot=document.querySelector('.ad-slot');
+      var adContainer=document.getElementById('container-cd8e07e5db34bf7f83cba30f81a08c08');
+      if(adSlot && adContainer) adSlot.insertBefore(a,adContainer);
+      else document.body.appendChild(a);
     }
   }
   function saveChoice(choice){
