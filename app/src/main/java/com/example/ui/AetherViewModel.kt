@@ -2542,7 +2542,7 @@ class AetherViewModel constructor(
         viewModelScope.launch {
             val completed = adsEngine.recordAdTaskCompletion(taskId)
             if (completed != null) {
-                _transient.update { it.copy(bannerMessage = "Ad task completed: +$${completed.rewardAmountUsd} credited (${completed.dailyCompletedCount}/${completed.dailyLimitCount}).") }
+                _transient.update { it.copy(bannerMessage = "Ad view recorded and pending approval (${completed.dailyCompletedCount}/${completed.dailyLimitCount}); no payout has been credited.") }
             } else {
                 _transient.update { it.copy(bannerMessage = "Ad task blocked: Platform stopped paying or scam risk.") }
             }
