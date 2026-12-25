@@ -430,4 +430,36 @@ class MoneyMatrixUnitTests {
         assertTrue(report.hoursSpent > 0.0)
         assertTrue(report.executiveSummary.contains("CEO Strategic Directive"))
     }
+    @Test
+    fun `ads engine enforces the 500 character manual status reason boundary`() = runTest {
+        val task = MoneyMatrixAdTaskEntity(
+            id = "ad_status_reason_boundary_test",
+            platformName = "Reason Boundary Network",
+            officialUrl = "https://example.com/rewards",
+            adFormat = "REWARDED_VIDEO",
+            rewardAmountUsd = 0.0,
+            viewingTimeSeconds = 60,
+            earningsPerMinuteUsd = 0.0,
+            dailyLimitCount = 2,
+            dailyCompletedCount = 0,
+            status = "AVAILABLE",
+            platformPayingStatus = "UNVERIFIED"
+        )
+        dao.upsertAdTask(task)
+
+        val acceptedReason = "a".repeat(500)
+        val accepted = adsEngine.updatePlatformPayingStatus(task.id, "DELAYED", acceptedReason)
+        assertNotNull(accepted)
+        assertEquals("DELAYED", dao.getAdTaskByIdOnce(task.id)!!.platformPayingStatus)
+
+        val rejectedTask = task.copy(id = "ad_status_reason_too_long_test", platformName = "Long Reason Network")
+        dao.upsertAdTask(rejectedTask)
+        val rejected = adsEngine.updatePlatformPayingStatus(rejectedTask.id, "DELAYED", "a".repeat(501))
+        assertNull(rejected)
+        assertEquals("UNVERIFIED", dao.getAdTaskByIdOnce(rejectedTask.id)!!.platformPayingStatus)
+        val rejectionAudit = dao.getAuditLogsOnce().single { it.target == rejectedTask.platformName }
+        assertEquals("AD_PLATFORM_STATUS_UPDATE_REJECTED", rejectionAudit.action)
+        assertEquals("BLOCKED", rejectionAudit.policyResult)
+    }
+
 }
