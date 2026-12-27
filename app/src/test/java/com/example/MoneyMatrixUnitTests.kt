@@ -93,11 +93,20 @@ class MoneyMatrixUnitTests {
         val withoutReceipt = dramaEngine.confirmRewardCredit(first.id, " ")
         assertNull(withoutReceipt)
 
-        // Only a user-confirmed platform receipt/reference can reconcile the reward.
-        val credited = dramaEngine.confirmRewardCredit(first.id, "platform-receipt-test-001")
-        assertNotNull(credited)
-        assertEquals("CREDITED", credited!!.status)
-        assertTrue(credited.payoutEvidenceNote.contains("platform-receipt-test-001"))
+        // A user-entered reference is not provider verification and cannot credit income.
+        val reported = dramaEngine.confirmRewardCredit(first.id, "platform-receipt-test-001")
+        assertNotNull(reported)
+        assertEquals("RECEIPT_REPORTED_PENDING_VERIFICATION", reported!!.status)
+        assertTrue(reported.payoutEvidenceNote.contains("USER_REPORTED_UNVERIFIED_REFERENCE"))
+        assertTrue(reported.payoutEvidenceNote.contains("platform-receipt-test-001"))
+        assertEquals(0.0, dao.getDramaTaskByIdOnce(first.id)!!.let {
+            if (it.status == "CREDITED") it.rewardAmount else 0.0
+        }, 0.0)
+        val receiptAudit = dao.getAuditLogsOnce().single {
+            it.action == "DRAMA_RECEIPT_REPORTED_PENDING_VERIFICATION"
+        }
+        assertEquals("USER_REPORTED", receiptAudit.policyResult)
+        assertTrue(receiptAudit.details.contains("no income was credited"))
     }
 
     @Test
