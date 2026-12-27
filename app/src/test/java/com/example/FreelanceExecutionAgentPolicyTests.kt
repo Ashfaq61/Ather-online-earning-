@@ -41,6 +41,22 @@ class FreelanceExecutionAgentPolicyTests {
     }
 
     @Test
+    fun missingOrUntrustedMarketplaceDestinationFailsClosed() {
+        val missing = FreelanceExecutionAgentPolicy.evaluate(
+            FreelanceScreenAction.READ_PAGE, armedSession(url = "")
+        )
+        val nonHttps = FreelanceExecutionAgentPolicy.evaluate(
+            FreelanceScreenAction.READ_PAGE, armedSession(url = "http://www.upwork.com/")
+        )
+        val lookalikeHost = FreelanceExecutionAgentPolicy.evaluate(
+            FreelanceScreenAction.READ_PAGE, armedSession(url = "https://upwork.com.example.org/")
+        )
+        assertFalse(missing.allowed)
+        assertFalse(nonHttps.allowed)
+        assertFalse(lookalikeHost.allowed)
+    }
+
+    @Test
     fun externalCommitmentsAndFinancialActionsAlwaysRequireOwnerApproval() {
         val protected = listOf(
             FreelanceScreenAction.SEND_MESSAGE,
