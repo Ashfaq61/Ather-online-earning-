@@ -144,6 +144,13 @@ abstract class MarketplaceProfileActivity : Activity() {
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(browser, true)
         browser.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                // A previous page's approved URL must not authorize actions while a new
+                // destination is still loading or cannot yet be validated.
+                AutomationTelemetryBus.setCurrentMarketplaceUrl(null)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean {
                 val target = request.url.toString()
                 val allowed = isMarketplaceAddress(target)
@@ -182,6 +189,27 @@ abstract class MarketplaceProfileActivity : Activity() {
         } ?: false
         val savedUrl = profilePreferences.getString("last_url", null)
         if (!restored) navigate(savedUrl?.takeIf(::isMarketplaceAddress) ?: "https://$marketplaceRoot/")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::browser.isInitialized) {
+            val currentUrl = browser.url
+            AutomationTelemetryBus.setCurrentMarketplaceUrl(
+                currentUrl?.takeIf { MarketplaceBrowserPolicy.evaluateNavigation(it).allowed }
+            )
+        }
+    }
+
+    override fun onPause() {
+        // Fail closed whenever this dedicated browser is not the foreground Activity.
+        AutomationTelemetryBus.setCurrentMarketplaceUrl(null)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        AutomationTelemetryBus.setCurrentMarketplaceUrl(null)
+        super.onDestroy()
     }
 
     private fun restoreLastSavedLead() {
