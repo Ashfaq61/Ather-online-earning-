@@ -20,7 +20,7 @@ data class MoneyMatrixDramaTaskEntity(
     val rewardPoints: Int,
     val rewardCurrency: String = "PKR",
     val rewardAmount: Double,
-    val status: String, // AVAILABLE, IN_PROGRESS, WATCHED_AWAITING_CREDIT, CREDITED, FAILED
+    val status: String, // AVAILABLE, IN_PROGRESS, WATCHED_AWAITING_CREDIT, RECEIPT_REPORTED_PENDING_VERIFICATION, CREDITED, FAILED
     val payoutEvidenceNote: String = "",
     val countryAvailabilityCsv: String = "PK,US,UK,GLOBAL",
     val timeSpentMinutes: Int = 0,
