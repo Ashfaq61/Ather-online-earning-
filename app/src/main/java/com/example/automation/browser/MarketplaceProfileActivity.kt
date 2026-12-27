@@ -191,27 +191,6 @@ abstract class MarketplaceProfileActivity : Activity() {
         if (!restored) navigate(savedUrl?.takeIf(::isMarketplaceAddress) ?: "https://$marketplaceRoot/")
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (::browser.isInitialized) {
-            val currentUrl = browser.url
-            AutomationTelemetryBus.setCurrentMarketplaceUrl(
-                currentUrl?.takeIf { MarketplaceBrowserPolicy.evaluateNavigation(it).allowed }
-            )
-        }
-    }
-
-    override fun onPause() {
-        // Fail closed whenever this dedicated browser is not the foreground Activity.
-        AutomationTelemetryBus.setCurrentMarketplaceUrl(null)
-        super.onPause()
-    }
-
-    override fun onDestroy() {
-        AutomationTelemetryBus.setCurrentMarketplaceUrl(null)
-        super.onDestroy()
-    }
-
     private fun restoreLastSavedLead() {
         val leadId = profilePreferences.getString("last_saved_lead_id", null) ?: return
         val app = application as? AetherApplication ?: return
@@ -447,6 +426,8 @@ abstract class MarketplaceProfileActivity : Activity() {
     }
 
     override fun onPause() {
+        // The foreground marketplace URL is no longer authoritative while this Activity is paused.
+        AutomationTelemetryBus.setCurrentMarketplaceUrl(null)
         if (::browser.isInitialized) {
             browser.url?.let { profilePreferences.edit().putString("last_url", it).apply() }
             browser.onPause()
@@ -457,10 +438,17 @@ abstract class MarketplaceProfileActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::browser.isInitialized) browser.onResume()
+        if (::browser.isInitialized) {
+            browser.onResume()
+            val currentUrl = browser.url
+            AutomationTelemetryBus.setCurrentMarketplaceUrl(
+                currentUrl?.takeIf { MarketplaceBrowserPolicy.evaluateNavigation(it).allowed }
+            )
+        }
     }
 
     override fun onDestroy() {
+        AutomationTelemetryBus.setCurrentMarketplaceUrl(null)
         if (::browser.isInitialized) {
             CookieManager.getInstance().flush()
             (browser.parent as? ViewGroup)?.removeView(browser)
