@@ -211,27 +211,26 @@ class DramaWatchingEngine(
             return null
         }
 
-        // This method is an explicit human-confirmed receipt action, not an automatic
-        // inference from watch completion. Keep the supplied receipt/reference in the
-        // existing evidence field so the user can audit why the task was credited.
-        val credited = task.copy(
-            status = "CREDITED",
-            payoutEvidenceNote = "User-confirmed platform receipt/reference: $evidenceReference",
+        // A user-entered reference is an unverified claim, not provider evidence.
+        // Preserve it for review but never move the reward into the credited ledger.
+        val reported = task.copy(
+            status = "RECEIPT_REPORTED_PENDING_VERIFICATION",
+            payoutEvidenceNote = "USER_REPORTED_UNVERIFIED_REFERENCE: $evidenceReference",
             updatedAt = System.currentTimeMillis()
         )
-        dao.upsertDramaTask(credited)
+        dao.upsertDramaTask(reported)
 
         dao.insertAuditLog(
             AuditLogEntity(
                 id = UUID.randomUUID().toString(),
                 actor = "DramaWatchingAgent",
-                action = "DRAMA_REWARD_CREDITED",
+                action = "DRAMA_RECEIPT_REPORTED_PENDING_VERIFICATION",
                 target = task.dramaTitle,
-                policyResult = "USER_CONFIRMED",
-                details = "User confirmed receipt/reference '$evidenceReference' for ${credited.rewardAmount} ${credited.rewardCurrency} from ${credited.platformName}."
+                policyResult = "USER_REPORTED",
+                details = "User supplied an unverified receipt/reference for ${reported.platformName}; no income was credited."
             )
         )
-        return credited
+        return reported
     }
 
     /**
