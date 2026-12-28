@@ -93,12 +93,25 @@ class MoneyMatrixUnitTests {
         val withoutReceipt = dramaEngine.confirmRewardCredit(first.id, " ")
         assertNull(withoutReceipt)
 
+        // Oversized user input must not be persisted as receipt evidence.
+        val oversizedReference = dramaEngine.confirmRewardCredit(first.id, "x".repeat(241))
+        assertNull(oversizedReference)
+
         // A user-entered reference is not provider verification and cannot credit income.
         val reported = dramaEngine.confirmRewardCredit(first.id, "platform-receipt-test-001")
         assertNotNull(reported)
         assertEquals("RECEIPT_REPORTED_PENDING_VERIFICATION", reported!!.status)
         assertTrue(reported.payoutEvidenceNote.contains("USER_REPORTED_UNVERIFIED_REFERENCE"))
         assertTrue(reported.payoutEvidenceNote.contains("platform-receipt-test-001"))
+
+        // Once reported, a later reference cannot overwrite the original user report.
+        val duplicateReport = dramaEngine.confirmRewardCredit(first.id, "replacement-reference")
+        assertNull(duplicateReport)
+        assertTrue(dao.getDramaTaskByIdOnce(first.id)!!.payoutEvidenceNote.contains("platform-receipt-test-001"))
+        assertEquals(1, dao.getAuditLogsOnce().count {
+            it.action == "DRAMA_RECEIPT_REPORTED_PENDING_VERIFICATION"
+        })
+
         assertEquals(0.0, dao.getDramaTaskByIdOnce(first.id)!!.let {
             if (it.status == "CREDITED") it.rewardAmount else 0.0
         }, 0.0)
