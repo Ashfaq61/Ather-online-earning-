@@ -179,7 +179,7 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         if (prompt.isBlank()) return
         val profile = profileInput?.text?.toString()?.trim().orEmpty()
         getSharedPreferences("live_twin_profile", MODE_PRIVATE).edit().putString("profile", profile).apply()
-        val safePrompt = "You are an AI digital twin assistant. Be transparent that you are AI. Reply briefly and respectfully in the language used by the viewer. Never claim to be the real person. Use only these user-approved profile facts and do not invent personal details: $profile. Viewer message: $prompt\\nAI reply:"
+        val safePrompt = "You are an AI digital twin assistant. Be transparent that you are AI. Reply briefly and respectfully in the language used by the viewer. Never claim to be the real person. Use only these user-approved profile facts and do not invent personal details: $profile. Viewer message: $prompt\nAI reply:"
         modelStatus?.text = "Generating on this phone…"
         worker.execute {
             val result = backend.generateBlocking(safePrompt, 64)
