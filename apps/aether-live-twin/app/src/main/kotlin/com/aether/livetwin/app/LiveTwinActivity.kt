@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.media.MediaRecorder
+import android.media.MediaPlayer
 import android.os.Build
 import android.content.pm.PackageManager
 import java.io.File
@@ -43,6 +44,7 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
     private var currentVideo: Uri? = null
     private var modelLoaded = false
     private var voiceRecorder: MediaRecorder? = null
+    private var voicePlayer: MediaPlayer? = null
     private var voiceSampleFile: File? = null
     private var languageSpinner: Spinner? = null
 
@@ -112,6 +114,8 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(button("Speak a comment with microphone") { startSpeechInput() })
         root.addView(button("Record my voice sample (max 5 minutes)") { startVoiceSample() })
         root.addView(button("Stop voice recording") { stopVoiceSample() })
+        root.addView(button("Play saved voice sample") { playVoiceSample() })
+        root.addView(button("Export voice sample (choose location)") { exportVoiceSample() })
         root.addView(button("Delete private voice sample") {
             stopVoiceSampleIfActive()
             val deleted = voiceSampleFile?.delete() ?: File(filesDir, "live-twin-voice-sample.m4a").delete()
@@ -137,7 +141,10 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(button("Emergency stop") {
             backend.cancel()
             tts?.stop()
-            modelStatus?.text = "Stopped. Speech cancelled."
+            stopVoiceSampleIfActive()
+            stopVoicePlayback()
+            videoView?.stopPlayback()
+            modelStatus?.text = "Emergency stop active: generation, speech, recording and video playback stopped."
         })
         root.addView(text(
             "The video is a private reference preview only, not a generated talking avatar. Voice output is Android TTS, not a voice clone. TikTok connection and live comment ingestion are not enabled.",
@@ -225,6 +232,42 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
                 modelStatus?.text = if (result.isSuccess) "Draft ready. Review before speaking." else "Local inference failed."
             }
         }
+    }
+
+    private fun playVoiceSample() {
+        val file = voiceSampleFile ?: File(filesDir, "live-twin-voice-sample.m4a")
+        if (!file.exists() || file.length() == 0L) {
+            modelStatus?.text = "Record a voice sample first."
+            return
+        }
+        stopVoicePlayback()
+        voicePlayer = runCatching {
+            MediaPlayer.create(this, Uri.fromFile(file))?.apply {
+                setOnCompletionListener { stopVoicePlayback() }
+                start()
+            }
+        }.getOrNull()
+        modelStatus?.text = if (voicePlayer != null) "Playing your private reference recording. This is not voice cloning." else "Could not play the saved recording."
+    }
+
+    private fun stopVoicePlayback() {
+        voicePlayer?.runCatching { if (isPlaying) stop() }
+        voicePlayer?.release()
+        voicePlayer = null
+    }
+
+    private fun exportVoiceSample() {
+        val file = voiceSampleFile ?: File(filesDir, "live-twin-voice-sample.m4a")
+        if (!file.exists() || file.length() == 0L) {
+            modelStatus?.text = "Record a voice sample first."
+            return
+        }
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "audio/mp4"
+            putExtra(Intent.EXTRA_TITLE, "aether-live-twin-voice-sample.m4a")
+        }
+        startActivityForResult(intent, REQUEST_EXPORT_VOICE)
     }
 
     private fun startVoiceSample() {
@@ -329,6 +372,21 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
             }
+            REQUEST_EXPORT_VOICE -> {
+                val destination = data.data ?: return
+                val source = voiceSampleFile ?: File(filesDir, "live-twin-voice-sample.m4a")
+                modelStatus?.text = "Exporting voice sample to the selected location…"
+                worker.execute {
+                    val result = runCatching {
+                        contentResolver.openOutputStream(destination, "wt")?.use { output ->
+                            source.inputStream().use { input -> input.copyTo(output) }
+                        } ?: error("Could not open destination.")
+                    }
+                    runOnUiThread {
+                        modelStatus?.text = if (result.isSuccess) "Voice sample exported. Keep it private and only use it with a service/model you trust." else "Export failed: ${result.exceptionOrNull()?.message}"
+                    }
+                }
+            }
             REQUEST_VIDEO -> {
                 val uri = data.data ?: return
                 currentVideo = uri
@@ -374,6 +432,7 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         if (voiceRecorder != null) stopVoiceSample()
         backend.release()
+        stopVoicePlayback()
         tts?.stop()
         tts?.shutdown()
         worker.shutdownNow()
@@ -385,5 +444,6 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         private const val REQUEST_VIDEO = 102
         private const val REQUEST_SPEECH = 103
         private const val REQUEST_AUDIO_PERMISSION = 104
+        private const val REQUEST_EXPORT_VOICE = 105
     }
 }
