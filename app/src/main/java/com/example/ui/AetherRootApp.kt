@@ -158,6 +158,7 @@ fun AetherRootApp(
     val discoveredModelsBySlot by viewModel.discoveredModelsBySlot.collectAsStateWithLifecycle()
     val fallbackHistory by viewModel.fallbackHistory.collectAsStateWithLifecycle()
     val transient by viewModel.transient.collectAsStateWithLifecycle()
+    val tiktokReplyState by viewModel.tiktokReplyState.collectAsStateWithLifecycle()
     val payoneerMode = remember(paymentAccounts) {
         com.example.finance.FinancialManager.resolvePayoneerConnectionMode(paymentAccounts)
     }
@@ -596,7 +597,10 @@ fun AetherRootApp(
                             onReadRepoFile = viewModel::readGitHubSourceFile,
                             onCommitFixOnSameBranch = viewModel::commitFixOnExistingBranch
                         )
-                        AetherDestination.TIKTOK_ASSISTANT -> TikTokAssistantScreen()
+                        AetherDestination.TIKTOK_ASSISTANT -> TikTokAssistantScreen(
+                            replyState = tiktokReplyState,
+                            onGenerateReply = viewModel::generateTikTokReply
+                        )
                         AetherDestination.SETTINGS -> SettingsApiCenterScreen(
                             apiSlots = apiSlots,
                             testResults = transient.apiTestResults,
