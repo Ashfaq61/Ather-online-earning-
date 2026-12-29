@@ -599,6 +599,8 @@ fun AetherRootApp(
                         )
                         AetherDestination.TIKTOK_ASSISTANT -> TikTokAssistantScreen(
                             replyState = tiktokReplyState,
+                            automationState = androidAutoState,
+                            onUseVisibleText = { visibleText -> viewModel.setTikTokCommentDraft(visibleText) },
                             onGenerateReply = viewModel::generateTikTokReply
                         )
                         AetherDestination.SETTINGS -> SettingsApiCenterScreen(
