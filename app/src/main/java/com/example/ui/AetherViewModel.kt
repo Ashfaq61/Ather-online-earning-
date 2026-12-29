@@ -392,7 +392,7 @@ class AetherViewModel constructor(
                 prioritizeFree = true,
                 complexity = TaskComplexity.FAST_LIGHTWEIGHT,
                 agentName = "AETHER TikTok LIVE Assistant",
-                monthlySpendLimitUsd = cur.monthlySpendLimitUsd,
+                monthlySpendLimitUsd = 0.0,
                 emergencyStopActive = cur.emergencyStopActive,
                 otlpEndpoint = cur.telemetryOtlpUrl
             )
