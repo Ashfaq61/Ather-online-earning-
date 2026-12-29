@@ -40,19 +40,6 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "ndk;27.2.12479018" "cmake;3.22.1"
           echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
 
-      - name: Build standalone Live Twin Android library
-        run: |
-          chmod +x ./gradlew
-          env -u CI ./gradlew --no-daemon :live-twin-runtime:assembleRelease
-
-      - name: Upload standalone Android library
-        uses: actions/upload-artifact@v4
-        with:
-          name: aether-live-twin-runtime-aar
-          path: apps/aether-live-twin/android/build/outputs/aar/*.aar
-          if-no-files-found: error
-          retention-days: 7
-
       - name: Fetch upstream llama.cpp source
         run: |
           git clone --depth 1 https://github.com/ggml-org/llama.cpp.git third_party/llama.cpp
@@ -78,6 +65,32 @@ jobs:
         run: |
           cmake --build build/llama-android --config Release --parallel 2
           cmake --install build/llama-android --prefix build/llama-install
+
+      - name: Build JNI bridge and package arm64 runtime libraries
+        run: |
+          cmake -S apps/aether-live-twin/android/src/main/cpp -B build/live-twin-jni \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/27.2.12479018/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-28 \
+            -DLLAMA_INSTALL_DIR="$GITHUB_WORKSPACE/build/llama-install"
+          cmake --build build/live-twin-jni --config Release --parallel 2
+          mkdir -p apps/aether-live-twin/android/src/main/jniLibs/arm64-v8a
+          cp build/live-twin-jni/libaether_llama_jni.so apps/aether-live-twin/android/src/main/jniLibs/arm64-v8a/
+          find build/llama-install/lib -maxdepth 1 -type f -name '*.so' -exec cp {} apps/aether-live-twin/android/src/main/jniLibs/arm64-v8a/ ;
+
+      - name: Build standalone Live Twin Android library with JNI
+        run: |
+          chmod +x ./gradlew
+          env -u CI ./gradlew --no-daemon :live-twin-runtime:assembleRelease
+
+      - name: Upload standalone Android library with JNI
+        uses: actions/upload-artifact@v4
+        with:
+          name: aether-live-twin-runtime-aar
+          path: apps/aether-live-twin/android/build/outputs/aar/*.aar
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Publish native library build artifact
         uses: actions/upload-artifact@v4
