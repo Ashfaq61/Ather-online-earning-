@@ -7,6 +7,7 @@ Standalone Android companion prototype. This project is deliberately separate fr
 - Browser rehearsal dashboard: local video/camera preview, device speech recognition/TTS, voice sample recording, draft replies, disclosure, moderation rehearsal, and emergency stop.
 - Android runtime library: low-memory RAM preflight, private GGUF import/store (550 MiB maximum), and a JNI adapter for llama.cpp.
 - Standalone Android app: import a user-selected GGUF model, assess available RAM, load the local model, draft short replies, use Android system TTS, accept speech-to-text from the installed recognizer, preview a user-selected reference video, and stop speech/generation.
+- Voice sample can be replayed and explicitly exported to a user-selected file location; it is not uploaded or trained automatically.
 - Native runtime build: GitHub Actions compiles llama.cpp and the JNI bridge for arm64-v8a, packages native libraries in the runtime AAR, and builds a separate debug APK.
 
 ## Important feature boundaries
