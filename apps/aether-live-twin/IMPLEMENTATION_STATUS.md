@@ -28,15 +28,18 @@ Open `index.html` in a modern browser. Microphone access and speech recognition 
 
 ## Android-only direction
 - Target is the user's Android phone only; do not assume access to a Windows PC or NVIDIA GPU.
-- Prefer Android-compatible, small/local models and browser-native capabilities first. Heavy face animation and high-quality voice cloning may exceed phone RAM, storage, thermal, or accelerator limits; measure the exact handset before selecting a model.
-- A front-camera preview is now available for framing tests. It does not save or upload face images.
+- User reports the handset has 4 GB RAM. Treat this as a strict low-memory target; Android and background apps consume a substantial share, so do not assume all 4 GB is available to the model.
+- Initial on-device AI target: benchmark a small 0.5B–1B parameter instruction model in 4-bit quantization, with a short context window and one request at a time. A 1.5B model is an optional experiment only if measured free RAM, thermal behavior, and latency permit it.
+- Do not promise reliable Urdu quality, sustained LIVE performance, voice cloning, or photorealistic lip-sync from this hardware without on-device testing. Start with text replies; keep speech output on Android's installed TTS voices until a local voice model is proven viable.
+- Prefer Android-compatible runtimes and browser-native capabilities first. Benchmark cold start, peak memory, first-token latency, sustained response time, battery/heat, and Urdu/English reply quality before selecting or bundling a model.
+- A front-camera preview is available for framing tests. It does not save or upload face images.
 - A voice sample can be recorded and downloaded locally. It has not been supplied to this project or trained into a model.
 
 ## Remaining work that cannot be completed from this browser-only prototype alone
 1. Owner must record and download a clean 2–5 minute voice sample. It has not been supplied to this project; do not commit it to Git.
 2. A voice-clone model requires an Android-compatible runtime/model and enough device resources, or a separately approved inference host. No trained voice model exists yet.
 3. A photorealistic face twin and lip-sync require an Android-compatible avatar/video model and suitable compute; no face model has been created.
-4. A real AI reply engine needs a chosen local model/runtime and hardware budget. Current replies are canned templates only.
+4. A real AI reply engine needs an Android runtime integration and measured model choice. Current replies are canned templates only.
 5. TikTok LIVE comment ingestion and broadcast require an authorized supported interface and access approval. No login automation or session-cookie extraction is used.
 6. Moderation, stream-level human takeover, and emergency-stop integration must be tested in a real broadcast environment. Current safety controls are prototype-only.
 
