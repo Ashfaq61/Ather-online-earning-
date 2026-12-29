@@ -15,6 +15,8 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.ArrayAdapter
 import android.widget.TextView
 import android.widget.VideoView
 import com.aether.livetwin.runtime.LiveTwinRuntimePolicy
@@ -42,6 +44,7 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
     private var modelLoaded = false
     private var voiceRecorder: MediaRecorder? = null
     private var voiceSampleFile: File? = null
+    private var languageSpinner: Spinner? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,6 +81,15 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
             setText(getSharedPreferences("live_twin_profile", MODE_PRIVATE).getString("profile", ""))
         }
         root.addView(profileInput)
+        root.addView(text("Reply language / آواز کی زبان", 14f, true))
+        languageSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@LiveTwinActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                arrayOf("Urdu (Pakistan)", "English (US)", "Punjabi", "Hindi", "Arabic")
+            )
+        }
+        root.addView(languageSpinner)
         promptInput = EditText(this).apply {
             hint = "Type a viewer comment or question…"
             minLines = 3
@@ -87,11 +99,35 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(button("Generate local AI reply") { generateReply() })
         root.addView(button("Speak reply (system TTS)") {
             val reply = responseView?.text?.toString().orEmpty()
-            if (reply.isNotBlank()) tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "live-twin-reply")
+            val languageResult = tts?.setLanguage(selectedLocale())
+            if (reply.isNotBlank() &&
+                languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+            ) {
+                tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "live-twin-reply")
+            } else if (reply.isNotBlank()) {
+                modelStatus?.text = "This language is not installed in Android TTS. Choose another voice in system settings."
+            }
         })
         root.addView(button("Speak a comment with microphone") { startSpeechInput() })
-        root.addView(button("Record my voice sample") { startVoiceSample() })
+        root.addView(button("Record my voice sample (max 5 minutes)") { startVoiceSample() })
         root.addView(button("Stop voice recording") { stopVoiceSample() })
+        root.addView(button("Delete private voice sample") {
+            stopVoiceSampleIfActive()
+            val deleted = voiceSampleFile?.delete() ?: File(filesDir, "live-twin-voice-sample.m4a").delete()
+            voiceSampleFile = null
+            modelStatus?.text = if (deleted) "Private voice sample deleted from this app." else "No saved voice sample was found."
+        })
+        root.addView(button("Delete imported local model") {
+            worker.execute {
+                backend.release()
+                modelLoaded = false
+                val deleted = store.deleteModel()
+                runOnUiThread {
+                    modelStatus?.text = if (deleted) "Local model deleted. Import a GGUF to use AI again." else "Could not delete local model."
+                }
+            }
+        })
         responseView = text("AI reply will appear here.", 16f, false).also { root.addView(it) }
         root.addView(button("Choose your reference video") { chooseVideo() })
         videoView = VideoView(this)
@@ -179,7 +215,8 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         if (prompt.isBlank()) return
         val profile = profileInput?.text?.toString()?.trim().orEmpty()
         getSharedPreferences("live_twin_profile", MODE_PRIVATE).edit().putString("profile", profile).apply()
-        val safePrompt = "You are an AI digital twin assistant. Be transparent that you are AI. Reply briefly and respectfully in the language used by the viewer. Never claim to be the real person. Use only these user-approved profile facts and do not invent personal details: $profile. Viewer message: $prompt\nAI reply:"
+        val language = selectedLanguageTag()
+        val safePrompt = "You are an AI digital twin assistant. Always disclose that you are AI when relevant. Reply briefly and respectfully in language $language. Never claim to be the real person. Use only these user-approved profile facts and do not invent personal details: $profile. Viewer message: $prompt\nAI reply:"
         modelStatus?.text = "Generating on this phone…"
         worker.execute {
             val result = backend.generateBlocking(safePrompt, 64)
@@ -207,6 +244,12 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
             recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             recorder.setAudioSamplingRate(44100)
             recorder.setAudioEncodingBitRate(128000)
+            recorder.setMaxDuration(5 * 60 * 1000)
+            recorder.setOnInfoListener { _, what, _ ->
+                if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) {
+                    runOnUiThread { stopVoiceSample() }
+                }
+            }
             recorder.setOutputFile(output.absolutePath)
             recorder.prepare()
             recorder.start()
@@ -218,6 +261,10 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
             voiceRecorder = null
             modelStatus?.text = "Could not start recording: ${error.message}"
         }
+    }
+
+    private fun stopVoiceSampleIfActive() {
+        if (voiceRecorder != null) stopVoiceSample()
     }
 
     private fun stopVoiceSample() {
@@ -251,7 +298,7 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
     private fun startSpeechInput() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ur-PK")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, selectedLanguageTag())
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a viewer comment")
         }
         try {
@@ -291,11 +338,28 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun selectedLanguageTag(): String = when (languageSpinner?.selectedItemPosition ?: 0) {
+        1 -> "en-US"
+        2 -> "pa-PK"
+        3 -> "hi-IN"
+        4 -> "ar"
+        else -> "ur-PK"
+    }
+
+    private fun selectedLocale(): Locale = when (languageSpinner?.selectedItemPosition ?: 0) {
+        1 -> Locale.US
+        2 -> Locale("pa", "PK")
+        3 -> Locale("hi", "IN")
+        4 -> Locale("ar")
+        else -> Locale("ur", "PK")
+    }
+
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
-            val result = tts?.setLanguage(Locale("ur", "PK"))
+            val result = tts?.setLanguage(selectedLocale())
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                 tts?.setLanguage(Locale.US)
+                modelStatus?.text = "Selected device TTS language is unavailable; using English fallback."
             }
         }
     }
