@@ -1,0 +1,238 @@
+package com.aether.livetwin.app
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.VideoView
+import com.aether.livetwin.runtime.LiveTwinRuntimePolicy
+import com.aether.livetwin.runtime.ModelFileStore
+import com.aether.livetwin.runtime.NativeLlamaCppBackend
+import java.util.Locale
+import java.util.concurrent.Executors
+
+/**
+ * Standalone Android Live Twin starter. It offers local GGUF chat, system TTS,
+ * speech-to-text via Android's installed recognizer, and a private video preview.
+ * It does not impersonate a human or connect to TikTok LIVE.
+ */
+class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
+    private val worker = Executors.newSingleThreadExecutor()
+    private lateinit var store: ModelFileStore
+    private val backend = NativeLlamaCppBackend()
+    private var tts: TextToSpeech? = null
+    private var modelStatus: TextView? = null
+    private var responseView: TextView? = null
+    private var promptInput: EditText? = null
+    private var videoView: VideoView? = null
+    private var currentVideo: Uri? = null
+    private var modelLoaded = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        store = ModelFileStore(this)
+        tts = TextToSpeech(this, this)
+        buildScreen()
+        refreshRamStatus()
+    }
+
+    private fun buildScreen() {
+        val scroll = ScrollView(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22, 24, 22, 32)
+        }
+        scroll.addView(root)
+        setContentView(scroll)
+
+        root.addView(text("AETHER AI · LIVE TWIN", 26f, true))
+        root.addView(text(
+            "Android local-host prototype · Free-first · Separate from JARVIS-PRO",
+            14f, false
+        ))
+        root.addView(text(
+            "Disclosure: this is an AI digital twin prototype. It uses local AI and your device's system voice. It does not claim to be you, clone your voice, or start a TikTok broadcast.",
+            14f, false
+        ))
+        modelStatus = text("Checking available RAM…", 14f, true).also(root::addView)
+        root.addView(button("Import GGUF model (up to 550 MiB)") { chooseModel() })
+        root.addView(button("Load local AI model") { loadModel() })
+        promptInput = EditText(this).apply {
+            hint = "Type a viewer comment or question…"
+            minLines = 3
+            setText("Assalam-o-alaikum! Apna ta'aruf karwa dein.")
+        }
+        root.addView(promptInput)
+        root.addView(button("Generate local AI reply") { generateReply() })
+        root.addView(button("Speak reply (system TTS)") {
+            val reply = responseView?.text?.toString().orEmpty()
+            if (reply.isNotBlank()) tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "live-twin-reply")
+        })
+        root.addView(button("Speak a comment with microphone") { startSpeechInput() })
+        responseView = text("AI reply will appear here.", 16f, false).also(root::addView)
+        root.addView(button("Choose your reference video") { chooseVideo() })
+        videoView = VideoView(this)
+        root.addView(videoView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 220
+        ))
+        root.addView(button("Emergency stop") {
+            backend.cancel()
+            tts?.stop()
+            modelStatus?.text = "Stopped. Speech cancelled."
+        })
+        root.addView(text(
+            "The video is a private reference preview only, not a generated talking avatar. Voice output is Android TTS, not a voice clone. TikTok connection and live comment ingestion are not enabled.",
+            13f, false
+        ))
+    }
+
+    private fun text(value: String, size: Float, bold: Boolean) =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, 10, 0, 10)
+        }
+
+    private fun button(label: String, action: () -> Unit) =
+        Button(this).apply {
+            text = label
+            isAllCaps = false
+            setOnClickListener { action() }
+        }
+
+    private fun refreshRamStatus() {
+        val assessment = LiveTwinRuntimePolicy.assess(this)
+        modelStatus?.text = "RAM gate: ${assessment.tier} · ${assessment.reason}"
+    }
+
+    private fun chooseModel() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, REQUEST_MODEL)
+    }
+
+    private fun chooseVideo() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "video/*"
+        }
+        startActivityForResult(intent, REQUEST_VIDEO)
+    }
+
+    private fun loadModel() {
+        val file = store.installedModel()
+        if (file == null) {
+            modelStatus?.text = "Import a .gguf model first."
+            return
+        }
+        val assessment = LiveTwinRuntimePolicy.assess(this)
+        val profile = LiveTwinRuntimePolicy.profileFor(assessment.tier)
+        if (profile == null) {
+            modelStatus?.text = assessment.reason
+            return
+        }
+        modelStatus?.text = "Loading local model… keep the app open."
+        worker.execute {
+            val result = backend.loadBlocking(file, profile)
+            runOnUiThread {
+                modelLoaded = result.isSuccess
+                modelStatus?.text = result.fold(
+                    { "Model loaded. One request at a time; short replies recommended." },
+                    { "Model load failed: ${it.message}" }
+                )
+            }
+        }
+    }
+
+    private fun generateReply() {
+        if (!modelLoaded) {
+            modelStatus?.text = "Load a GGUF model before generating."
+            return
+        }
+        val prompt = promptInput?.text?.toString()?.trim().orEmpty()
+        if (prompt.isBlank()) return
+        val safePrompt = "You are an AI digital twin assistant. Be transparent that you are AI. Reply briefly and respectfully in the language used by the viewer. Never claim to be the real person. Viewer message: $prompt\nAI reply:"
+        modelStatus?.text = "Generating on this phone…"
+        worker.execute {
+            val result = backend.generateBlocking(safePrompt, 64)
+            runOnUiThread {
+                responseView?.text = result.getOrElse { "Generation failed: ${it.message}" }
+                modelStatus?.text = if (result.isSuccess) "Draft ready. Review before speaking." else "Local inference failed."
+            }
+        }
+    }
+
+    private fun startSpeechInput() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ur-PK")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a viewer comment")
+        }
+        try {
+            startActivityForResult(intent, REQUEST_SPEECH)
+        } catch (_: Exception) {
+            modelStatus?.text = "No compatible speech recognizer is installed."
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data == null) return
+        val uri = data.data ?: return
+        when (requestCode) {
+            REQUEST_MODEL -> {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val result = store.importModel(input)
+                    modelStatus?.text = result.fold(
+                        { "Model imported privately: ${it.length() / (1024 * 1024)} MiB. Now load it." },
+                        { "Import failed: ${it.message}" }
+                    )
+                } ?: run { modelStatus?.text = "Unable to read selected file." }
+            }
+            REQUEST_VIDEO -> {
+                currentVideo = uri
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                videoView?.setVideoURI(uri)
+                videoView?.start()
+            }
+            REQUEST_SPEECH -> {
+                val spoken = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+                if (!spoken.isNullOrBlank()) promptInput?.setText(spoken)
+            }
+        }
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            val result = tts?.setLanguage(Locale("ur", "PK"))
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts?.language = Locale.US
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        backend.release()
+        tts?.stop()
+        tts?.shutdown()
+        worker.shutdownNow()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val REQUEST_MODEL = 101
+        private const val REQUEST_VIDEO = 102
+        private const val REQUEST_SPEECH = 103
+    }
+}
