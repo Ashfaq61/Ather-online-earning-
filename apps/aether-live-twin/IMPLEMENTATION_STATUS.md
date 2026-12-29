@@ -63,3 +63,9 @@ No paid APIs, subscriptions, hosted inference, or credits are configured. Ask th
 - Model file validation now requires GGUF format and a file size no larger than 550 MiB.
 - Workflow has been committed but has NOT been dispatched or tested. No native artifact exists yet.
 - The native library build is not yet connected to a JNI bridge, Android app module, APK, or model file. Do not describe the local LLM as working until those steps and handset tests pass.
+
+## Standalone Android runtime module (new)
+- Added `apps/aether-live-twin/android/build.gradle.kts` and registered it as `:live-twin-runtime` in `settings.gradle.kts`.
+- The library module contains the existing RAM preflight policy plus `ModelFileStore`, which stages a user-provided GGUF stream in app-private storage, enforces the 550 MiB size cap, validates the `.gguf` extension, and can delete the staged model.
+- The library module is intentionally not yet added as a dependency of `:app`; no main-app screens, permissions, application ID, or signing configuration were changed.
+- Not yet implemented: Android document-picker UI, JNI bridge, llama.cpp linkage, inference calls, model benchmark, or APK packaging. No Gradle build or handset test has been run in this environment.
