@@ -207,7 +207,7 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (error: Exception) {
             voiceRecorder?.release()
             voiceRecorder = null
-            modelStatus?.text = "Could not start recording: \${error.message}"
+            modelStatus?.text = "Could not start recording: ${error.message}"
         }
     }
 
@@ -218,9 +218,9 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         }
         try {
             recorder.stop()
-            modelStatus?.text = "Voice sample saved privately on this phone (\${voiceSampleFile?.length()?.div(1024) ?: 0} KB). This is a reference recording, not a cloned voice."
+            modelStatus?.text = "Voice sample saved privately on this phone (${voiceSampleFile?.length()?.div(1024) ?: 0} KB). This is a reference recording, not a cloned voice."
         } catch (error: Exception) {
-            modelStatus?.text = "Recording was too short or failed: \${error.message}"
+            modelStatus?.text = "Recording was too short or failed: ${error.message}"
             voiceSampleFile?.delete()
         } finally {
             recorder.reset()
