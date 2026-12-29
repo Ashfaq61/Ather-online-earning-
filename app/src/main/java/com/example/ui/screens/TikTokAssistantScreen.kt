@@ -73,7 +73,10 @@ fun TikTokAssistantScreen(
                     Text("No TikTok screen text captured yet.", style = MaterialTheme.typography.bodySmall)
                 }
                 OutlinedButton(
-                    onClick = { onUseVisibleText(automationState.screenTextPreview) },
+                    onClick = {
+                        viewerComment = automationState.screenTextPreview.take(1000)
+                        onUseVisibleText(automationState.screenTextPreview)
+                    },
                     enabled = automationState.accessibilityConnected &&
                         automationState.automationArmedByUser &&
                         automationState.currentPackageName == "com.zhiliaoapp.musically" &&
