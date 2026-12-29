@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PrecisionManufacturing
 import androidx.compose.material.icons.filled.Public
@@ -40,5 +41,6 @@ enum class AetherDestination(
     COMPANY_MEMORY("company_memory", "Company Memory", "Memory", Icons.Filled.Memory),
     ANALYTICS("analytics", "Analytics", "Analytics", Icons.AutoMirrored.Filled.ShowChart),
     SECURITY_CENTER("security_center", "Security Center", "Security", Icons.Filled.Security),
+    TIKTOK_ASSISTANT("tiktok_assistant", "TikTok LIVE Assistant", "TikTok LIVE", Icons.Filled.LiveTv),
     SETTINGS("settings", "Settings & API Hub", "Settings", Icons.Filled.Settings)
 }
