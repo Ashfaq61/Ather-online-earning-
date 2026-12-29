@@ -27,10 +27,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.ui.TikTokReplyUiState
+import com.example.automation.android.AndroidAutomationState
 
 @Composable
 fun TikTokAssistantScreen(
     replyState: TikTokReplyUiState,
+    automationState: AndroidAutomationState,
+    onUseVisibleText: (String) -> Unit,
     onGenerateReply: (String, String) -> Unit
 ) {
     val context = LocalContext.current
@@ -51,6 +54,35 @@ fun TikTokAssistantScreen(
     ) {
         Text("AETHER • TikTok LIVE Assistant", style = MaterialTheme.typography.headlineSmall)
         Text("JARVIS-PRO se alag module. Viewer comment ka AI reply draft banayein; post karne se pehle khud review karein.")
+
+        Card {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Live screen reader (user-controlled)", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    when {
+                        !automationState.accessibilityConnected -> "Accessibility service is not connected."
+                        !automationState.automationArmedByUser -> "Service connected. Arm the session in Android Automation before reading."
+                        automationState.currentPackageName != "com.zhiliaoapp.musically" -> "Open TikTok LIVE first. Current app: ${automationState.currentPackageName}"
+                        else -> "TikTok screen detected. Review the visible text below before using it."
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (automationState.currentPackageName == "com.zhiliaoapp.musically" && automationState.screenTextPreview.isNotBlank()) {
+                    Text(automationState.screenTextPreview.take(900), style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text("No TikTok screen text captured yet.", style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedButton(
+                    onClick = { onUseVisibleText(automationState.screenTextPreview) },
+                    enabled = automationState.accessibilityConnected &&
+                        automationState.automationArmedByUser &&
+                        automationState.currentPackageName == "com.zhiliaoapp.musically" &&
+                        automationState.screenTextPreview.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Use captured text in reply box") }
+                Text("Nothing is posted automatically. Check the captured text and edit it before generating a reply.")
+            }
+        }
 
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
