@@ -169,6 +169,9 @@ class DramaWatchingEngine(
 
         // Use Long arithmetic before clamping so a large caller-supplied delta cannot overflow Int.
         val targetSeconds = task.durationMinutes.coerceAtLeast(0).toLong() * 60L
+        // A zero/invalid duration cannot legitimately complete a watch task.
+        if (targetSeconds <= 0L) return null
+
         val totalSeconds = (
             task.watchedSeconds.coerceAtLeast(0).toLong() + additionalWatchedSeconds.toLong()
         ).coerceAtMost(targetSeconds).toInt()
