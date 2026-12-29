@@ -5,6 +5,7 @@ This is a standalone project under `apps/aether-live-twin/`, separate from JARVI
 ## Working in this prototype
 - Responsive setup dashboard.
 - Local video preview using a browser object URL; the file is not uploaded.
+- Local microphone recorder for a 2–5 minute consented voice sample, with playback, download, and discard; audio is not uploaded.
 - Browser text-to-speech using voices installed on the device (not a cloned voice).
 - Optional browser speech recognition where the browser supports it.
 - Comment rehearsal with deterministic sample replies.
@@ -21,7 +22,7 @@ This is a standalone project under `apps/aether-live-twin/`, separate from JARVI
 Open `index.html` in a modern browser. Microphone access and speech recognition generally require HTTPS or localhost and explicit browser permission. If speech recognition is unavailable, use the comment text box. On Android, behavior depends on the browser and installed speech services.
 
 ## Next engineering steps
-1. Collect a longer clean voice recording with the owner's explicit consent; keep it out of Git.
+1. Owner records and downloads a clean 2–5 minute voice sample using the in-app local recorder; keep it out of Git.
 2. Evaluate a local/open-source TTS and voice-conversion stack on suitable hardware before selecting a model.
 3. Evaluate a photorealistic lip-sync renderer and its compute requirements.
 4. Add a server-side adapter only after choosing a free/local runtime and confirming device/hosting capacity.
