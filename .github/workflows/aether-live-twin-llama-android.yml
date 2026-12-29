@@ -89,7 +89,7 @@ jobs:
           cmake --build build/live-twin-jni --config Release --parallel 2
           mkdir -p apps/aether-live-twin/android/src/main/jniLibs/arm64-v8a
           cp build/live-twin-jni/libaether_llama_jni.so apps/aether-live-twin/android/src/main/jniLibs/arm64-v8a/
-          find build/llama-install/lib -maxdepth 1 -type f -name '*.so' -exec cp {} apps/aether-live-twin/android/src/main/jniLibs/arm64-v8a/ ;
+          for so in build/llama-install/lib/*.so; do cp "$so" apps/aether-live-twin/android/src/main/jniLibs/arm64-v8a/; done
 
       - name: Build standalone Live Twin Android library with JNI
         run: |
