@@ -70,3 +70,12 @@ No paid APIs, subscriptions, hosted inference, or credits are configured. Ask th
 - The standalone `:live-twin-app` now depends on `:live-twin-runtime`; it uses its own application ID `com.aether.livetwin` and does not alter the main AETHER app signing identity.
 - Implemented: Android document-picker GGUF import, JNI bridge, llama.cpp linkage, local inference calls, voice-sample record/playback/export/delete, and debug APK packaging.
 - Verified: GitHub Actions produced a successful arm64 APK build. Not yet verified: physical installation, model inference on the user's 4 GB handset, voice-clone model, face animation/lip-sync, or TikTok LIVE integration.
+
+
+## Latest CI verification — 2026-12-29
+- Workflow run [52498816229](https://github.com/Ashfaq61/Ather-online-earning-/actions/runs/52498816229) completed successfully on branch `feature/aether-ai-live-twin-v1`.
+- Verified CI steps: arm64-v8a llama.cpp native libraries, JNI bridge, standalone runtime AAR, and standalone debug APK all built and uploaded.
+- Debug APK artifact: `aether-live-twin-android-debug-apk` (artifact ID `18133949641`; 22,793,834 bytes). APK SHA-256: `8a8a010dafea8b2d7dbd1abe91bfdb9ca9a1d0a88ec4b4b20b911289b2c25a89`.
+- APK archive inspection confirms the APK contains `libaether_llama_jni.so`, `libggml-base.so`, `libggml-cpu.so`, `libggml.so`, and `libllama.so` for `arm64-v8a`.
+- This confirms packaging/build only. It does not establish successful installation, model loading, Urdu quality, stable inference, or performance on the owner's phone. No model weights are bundled.
+- The Android app is a single standalone Live Twin package (`com.aether.livetwin`). Face animation/lip-sync, cloned voice, and TikTok LIVE integration remain unimplemented.
