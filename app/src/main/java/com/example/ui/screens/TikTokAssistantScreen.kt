@@ -34,6 +34,7 @@ fun TikTokAssistantScreen(
     replyState: TikTokReplyUiState,
     automationState: AndroidAutomationState,
     onUseVisibleText: (String) -> Unit,
+    onRefreshScreen: () -> Unit,
     onGenerateReply: (String, String) -> Unit
 ) {
     val context = LocalContext.current
@@ -67,6 +68,11 @@ fun TikTokAssistantScreen(
                     },
                     style = MaterialTheme.typography.bodySmall
                 )
+                OutlinedButton(
+                    onClick = onRefreshScreen,
+                    enabled = automationState.accessibilityConnected && automationState.automationArmedByUser,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Refresh TikTok screen text") }
                 if (automationState.currentPackageName == "com.zhiliaoapp.musically" && automationState.screenTextPreview.isNotBlank()) {
                     Text(automationState.screenTextPreview.take(900), style = MaterialTheme.typography.bodySmall)
                 } else {
