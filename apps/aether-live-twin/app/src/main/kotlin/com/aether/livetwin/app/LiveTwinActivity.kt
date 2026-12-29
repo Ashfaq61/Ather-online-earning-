@@ -118,6 +118,7 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(button("Export voice sample (choose location)") { exportVoiceSample() })
         root.addView(button("Delete private voice sample") {
             stopVoiceSampleIfActive()
+            stopVoicePlayback()
             val deleted = voiceSampleFile?.delete() ?: File(filesDir, "live-twin-voice-sample.m4a").delete()
             voiceSampleFile = null
             modelStatus?.text = if (deleted) "Private voice sample deleted from this app." else "No saved voice sample was found."
@@ -251,8 +252,12 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun stopVoicePlayback() {
-        voicePlayer?.runCatching { if (isPlaying) stop() }
-        voicePlayer?.release()
+        runCatching {
+            voicePlayer?.let { player ->
+                if (player.isPlaying) player.stop()
+                player.release()
+            }
+        }
         voicePlayer = null
     }
 
