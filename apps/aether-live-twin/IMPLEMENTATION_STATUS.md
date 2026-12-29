@@ -21,7 +21,7 @@ This is a standalone project under `apps/aether-live-twin/`, separate from JARVI
 - A voice model trained on the owner's recording.
 - An AI/LLM response backend.
 - TikTok LIVE authentication, comment ingestion, or broadcasting.
-- APK packaging or production deployment.
+- Production deployment and physical handset validation. A debug APK has been built in GitHub Actions, but it has not been installed or benchmarked on the user's phone.
 
 ## Run locally
 Open `index.html` in a modern browser. Microphone access and speech recognition generally require HTTPS or localhost and explicit browser permission. If speech recognition is unavailable, use the comment text box. On Android, behavior depends on the browser and installed speech services.
