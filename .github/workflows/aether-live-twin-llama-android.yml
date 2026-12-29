@@ -11,21 +11,12 @@ on:
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
       - '.github/workflows/aether-live-twin-llama-android.yml'
-  pull_request:
-    branches:
-      - main
-    paths:
-      - 'apps/aether-live-twin/**'
-      - 'gradle/libs.versions.toml'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - '.github/workflows/aether-live-twin-llama-android.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: live-twin-build-${{ github.ref }}
+  group: live-twin-build
   cancel-in-progress: true
 
 jobs:
