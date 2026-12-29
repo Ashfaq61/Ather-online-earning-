@@ -314,13 +314,20 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         when (requestCode) {
             REQUEST_MODEL -> {
                 val uri = data.data ?: return
-                contentResolver.openInputStream(uri)?.use { input ->
-                    val result = store.importModel(input)
-                    modelStatus?.text = result.fold(
-                        { "Model imported privately: ${it.length() / (1024 * 1024)} MiB. Now load it." },
-                        { "Import failed: ${it.message}" }
-                    )
-                } ?: run { modelStatus?.text = "Unable to read selected file." }
+                modelStatus?.text = "Importing model into private app storage…"
+                worker.execute {
+                    val result = runCatching {
+                        contentResolver.openInputStream(uri)?.use { input ->
+                            store.importModel(input).getOrThrow()
+                        } ?: error("Unable to read selected file.")
+                    }
+                    runOnUiThread {
+                        modelStatus?.text = result.fold(
+                            { file -> "Model imported privately: \${file.length() / (1024 * 1024)} MiB. Now load it." },
+                            { error -> "Import failed: \${error.message}" }
+                        )
+                    }
+                }
             }
             REQUEST_VIDEO -> {
                 val uri = data.data ?: return
