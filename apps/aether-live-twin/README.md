@@ -1,43 +1,55 @@
 # AETHER AI Live Twin
 
-Standalone TikTok LIVE companion prototype. This is deliberately separate from JARVIS-PRO.
+Standalone Android companion prototype. This project is deliberately separate from JARVIS-PRO and the main AETHER application.
 
-## Current status
-The browser dashboard is a rehearsal prototype. It does **not** yet generate a photorealistic talking-head clone, clone a voice, connect to TikTok LIVE, read live comments, or start a broadcast.
+## Current implementation
 
-An Android low-memory runtime preflight scaffold now exists at `android/src/main/kotlin/com/aether/livetwin/runtime/LiveTwinRuntimePolicy.kt`. It checks currently available RAM, selects a cautious model tier, validates a model file size, and defines an inference-backend interface. It does not contain llama.cpp, download weights, or perform inference, and is not yet wired into an Android Gradle module.
+- Browser rehearsal dashboard: local video/camera preview, device speech recognition/TTS, voice sample recording, draft replies, disclosure, moderation rehearsal, and emergency stop.
+- Android runtime library: low-memory RAM preflight, private GGUF import/store (550 MiB maximum), and a JNI adapter for llama.cpp.
+- Standalone Android app: import a user-selected GGUF model, assess available RAM, load the local model, draft short replies, use Android system TTS, accept speech-to-text from the installed recognizer, preview a user-selected reference video, and stop speech/generation.
+- Native runtime build: GitHub Actions compiles llama.cpp and the JNI bridge for arm64-v8a, packages native libraries in the runtime AAR, and builds a separate debug APK.
 
-## Android 4 GB RAM model strategy
-- First candidate: a 360M-parameter instruction model in 4-bit GGUF for a minimal local text-reply trial.
-- Second candidate: Qwen2.5-0.5B-Instruct GGUF in 4-bit quantization, only if the runtime preflight reports at least 1.2 GiB currently available RAM.
-- Keep model weights outside the APK and do not auto-download on mobile data.
-- Start with short prompts, a small context window, one generation at a time, and a conservative output-token limit.
-- Use Android TTS voices initially; voice cloning and photorealistic face animation are not part of this low-memory model trial.
-- The RAM thresholds are conservative engineering gates, not proof that a model will run smoothly. Benchmark actual peak memory, latency, heat, battery drain, and Urdu/English output before enabling it.
+## Important feature boundaries
 
-## Planned stages
-1. Capture consented source media and validate face/audio quality.
-2. Add a replaceable avatar-rendering adapter (local/open-source first).
-3. Add a voice adapter with explicit speaker consent and a clear AI disclosure.
-4. Add a TikTok LIVE comment ingestion adapter using supported/authorized interfaces.
-5. Add moderation, host controls, and a human stop switch.
-6. Test locally before any production deployment.
+This is **not yet a complete digital face/voice clone or TikTok LIVE broadcaster**.
 
-## Free-first constraints
+- The Android speech output is the device's system TTS voice, not a cloned voice.
+- The selected video is a reference preview only; there is no generated talking-head avatar or lip-sync.
+- The local model produces text drafts. It is not connected to TikTok comments or LIVE broadcast controls.
+- Speech recognition availability and Urdu language quality depend on the installed Android recognition service.
+- A successful CI build does not prove that a GGUF model runs smoothly on a specific handset. Actual 4 GB device testing is required for memory, heat, battery, latency, and Urdu/English quality.
+- Use only a model whose license permits your intended use. Model weights are selected/imported by the user and are not bundled in the APK.
+
+## Android 4 GB strategy
+
+- First test a small 360M-parameter 4-bit GGUF model.
+- Allow a cautious 0.5B 4-bit trial only when available RAM is at least 1.2 GiB.
+- Model weights stay outside the APK in app-private storage; no automatic download or broad storage permission.
+- Use short prompts, one request at a time, two CPU threads, and conservative output limits.
+- The 550 MiB model-file cap is a safety limit, not a guarantee that every model below that size fits in memory.
+
+## Free-first and safety constraints
+
 - No paid APIs, subscriptions, hosting, or credits without explicit approval.
 - Never store source video or voice recordings in the repository.
-- Do not automate login, bypass platform restrictions, or represent the AI as a human.
-- Keep broadcast start/stop under the user's control.
+- Never extract TikTok passwords/session cookies, bypass access controls, or evade platform restrictions.
+- Clearly disclose that viewers are interacting with an AI digital twin.
+- Keep broadcast start/stop and consequential replies under the user's control.
 
-## Run
-Open `index.html` in a modern browser. The video preview is local to the browser tab and is not uploaded anywhere.
+## Build
 
-## Native runtime build (GitHub Actions)
-A manual workflow is provided at `.github/workflows/aether-live-twin-llama-android.yml`. In GitHub, open Actions → “Build Live Twin llama.cpp Android arm64” → Run workflow on branch `feature/aether-ai-live-twin-v1`. It checks out the branch, builds the standalone Android runtime library into a short-lived AAR artifact, then builds upstream llama.cpp for `arm64-v8a` using the Android NDK and uploads the native-library artifact.
+GitHub Actions workflow: `.github/workflows/aether-live-twin-llama-android.yml`
 
-Important: this workflow currently builds native llama.cpp libraries only. It does not yet create a JNI bridge, package the libraries into the AETHER APK, download model weights, or prove inference works on the handset. Those steps remain before this can be called an integrated on-device AI engine. The workflow is manual so it does not consume build minutes on every commit.
+Branch: `feature/aether-ai-live-twin-v1`
 
-## Standalone Android runtime module (new)
-- Registered `:live-twin-runtime` as an isolated Android library module at `apps/aether-live-twin/android`; it is not yet a dependency of the main AETHER app, so the existing APK behavior and signing configuration remain untouched.
-- Added `ModelFileStore` for app-private GGUF storage. It accepts a stream supplied by a future Android document-picker UI, enforces the existing 550 MiB cap, validates the `.gguf` extension, and supports deleting the staged model.
-- This is model-file handling only. There is still no JNI bridge, llama.cpp runtime linkage, model download, UI import flow, or actual inference. The module has not been built or device-tested.
+The workflow builds:
+1. llama.cpp shared libraries for `arm64-v8a`
+2. The JNI inference bridge
+3. The standalone runtime AAR with native libraries
+4. A separate debug APK for the Live Twin app
+
+Artifacts are temporary GitHub Actions artifacts and expire after seven days. They are not signed with or distributed as the main AETHER app; the main app's package/signing identity remains untouched.
+
+## Browser rehearsal
+
+Open `index.html` in a modern browser. Local media remains in the browser session and is not uploaded by the prototype.
