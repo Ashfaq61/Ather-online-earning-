@@ -54,3 +54,10 @@ Artifacts are temporary GitHub Actions artifacts and expire after seven days. Th
 ## Browser rehearsal
 
 Open `index.html` in a modern browser. Local media remains in the browser session and is not uploaded by the prototype.
+
+
+## Latest verified build (2026-12-29)
+
+The manual GitHub Actions run [52498816229](https://github.com/Ashfaq61/Ather-online-earning-/actions/runs/52498816229) completed successfully. It built the arm64-v8a llama.cpp libraries, JNI bridge, runtime AAR, and standalone Android debug APK. The APK is available as the workflow artifact `aether-live-twin-android-debug-apk` (artifact ID `18133949641`; expires after seven days). This is a CI build verification only; installation and runtime performance on the target 4 GB phone still need to be tested.
+
+The APK contains the arm64 native JNI/llama.cpp libraries, but no GGUF model weights. It is not yet a face/voice clone and does not connect to TikTok LIVE. Do not treat the debug build as a production release.
