@@ -2,6 +2,15 @@ name: Build Live Twin llama.cpp Android arm64
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/aether-ai-live-twin-v1
+    paths:
+      - 'apps/aether-live-twin/**'
+      - 'gradle/libs.versions.toml'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - '.github/workflows/aether-live-twin-llama-android.yml'
 
 permissions:
   contents: read
