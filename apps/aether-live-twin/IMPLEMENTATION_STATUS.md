@@ -1,0 +1,32 @@
+# AETHER AI Live Twin — implementation status
+
+This is a standalone project under `apps/aether-live-twin/`, separate from JARVIS-PRO.
+
+## Working in this prototype
+- Responsive setup dashboard.
+- Local video preview using a browser object URL; the file is not uploaded.
+- Browser text-to-speech using voices installed on the device (not a cloned voice).
+- Optional browser speech recognition where the browser supports it.
+- Comment rehearsal with deterministic sample replies.
+- Disabled LIVE controls until an authorized integration is implemented.
+
+## Not implemented yet
+- Photorealistic face recreation, facial animation, or lip-sync.
+- A voice model trained on the owner's recording.
+- An AI/LLM response backend.
+- TikTok LIVE authentication, comment ingestion, or broadcasting.
+- APK packaging or production deployment.
+
+## Run locally
+Open `index.html` in a modern browser. Microphone access and speech recognition generally require HTTPS or localhost and explicit browser permission. If speech recognition is unavailable, use the comment text box. On Android, behavior depends on the browser and installed speech services.
+
+## Next engineering steps
+1. Collect a longer clean voice recording with the owner's explicit consent; keep it out of Git.
+2. Evaluate a local/open-source TTS and voice-conversion stack on suitable hardware before selecting a model.
+3. Evaluate a photorealistic lip-sync renderer and its compute requirements.
+4. Add a server-side adapter only after choosing a free/local runtime and confirming device/hosting capacity.
+5. Integrate TikTok LIVE only through an authorized supported interface; do not automate credential/session-cookie extraction or bypass platform controls.
+6. Add AI disclosure, content moderation, rate limits, human takeover, and an emergency stop before any public broadcast.
+
+## Cost policy
+No paid APIs, subscriptions, hosted inference, or credits are configured. Ask the owner before introducing any cost.
