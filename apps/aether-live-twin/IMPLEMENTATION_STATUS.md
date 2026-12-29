@@ -10,7 +10,7 @@ This is a standalone project under `apps/aether-live-twin/`, separate from JARVI
 - Rehearsal language selector includes Urdu, English, Hindi, Arabic, Punjabi, Bangla, Turkish, French, German, Spanish, Chinese, Japanese, and Indonesian; actual voice availability depends on the device.
 - Browser text-to-speech using voices installed on the device (not a cloned voice).
 - Optional browser speech recognition where the browser supports it.
-- Comment rehearsal with deterministic sample replies.
+- Comment rehearsal with deterministic sample replies, human-reviewed draft speaking, and a basic local safety hold for selected abusive/sensitive phrases (not comprehensive moderation).
 - Disabled LIVE controls until an authorized integration is implemented.
 
 ## Not implemented yet
