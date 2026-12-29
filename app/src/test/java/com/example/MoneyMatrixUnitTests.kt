@@ -133,6 +133,11 @@ class MoneyMatrixUnitTests {
         assertEquals(0, dao.getDramaTaskByIdOnce(task.id)!!.watchedSeconds)
         assertEquals(originalAuditCount, dao.getAuditLogsOnce().size)
 
+        val invalidDurationTask = task.copy(id = "drama_zero_duration_test", durationMinutes = 0)
+        dao.upsertDramaTask(invalidDurationTask)
+        assertNull(dramaEngine.recordWatchProgress(invalidDurationTask.id, 60))
+        assertEquals(0, dao.getDramaTaskByIdOnce(invalidDurationTask.id)!!.watchedSeconds)
+
         val clamped = dramaEngine.recordWatchProgress(task.id, Int.MAX_VALUE)
         assertNotNull(clamped)
         assertEquals(task.durationMinutes * 60, clamped!!.watchedSeconds)
