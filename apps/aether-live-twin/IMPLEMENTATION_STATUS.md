@@ -10,7 +10,9 @@ This is a standalone project under `apps/aether-live-twin/`, separate from JARVI
 - Rehearsal language selector includes Urdu, English, Hindi, Arabic, Punjabi, Bangla, Turkish, French, German, Spanish, Chinese, Japanese, and Indonesian; actual voice availability depends on the device.
 - Browser text-to-speech using voices installed on the device (not a cloned voice).
 - Optional browser speech recognition where the browser supports it.
-- Comment rehearsal with deterministic sample replies, human-reviewed draft speaking, and a basic local safety hold for selected abusive/sensitive phrases (not comprehensive moderation).
+- Comment rehearsal with deterministic sample replies, explicit approve/reject controls for drafts, and a basic local safety hold for selected abusive/sensitive phrases (not comprehensive moderation).
+- Editable AI-host opening/disclosure script for rehearsal.
+- Emergency Stop cancels speech, stops microphone recognition/recording where active, and disables speaking controls until the page is reloaded.
 - Disabled LIVE controls until an authorized integration is implemented.
 
 ## Not implemented yet
@@ -29,7 +31,7 @@ Open `index.html` in a modern browser. Microphone access and speech recognition 
 3. Evaluate a photorealistic lip-sync renderer and its compute requirements.
 4. Add a server-side adapter only after choosing a free/local runtime and confirming device/hosting capacity.
 5. Integrate TikTok LIVE only through an authorized supported interface; do not automate credential/session-cookie extraction or bypass platform controls.
-6. Add AI disclosure, content moderation, rate limits, human takeover, and an emergency stop before any public broadcast.
+6. Expand moderation, add rate limits and a reliable human takeover path before any public broadcast. The prototype now has an editable disclosure script and a local emergency stop, but neither is a production broadcast safeguard.
 
 ## Cost policy
 No paid APIs, subscriptions, hosted inference, or credits are configured. Ask the owner before introducing any cost.
