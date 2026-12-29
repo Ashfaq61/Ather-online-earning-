@@ -55,3 +55,11 @@ No paid APIs, subscriptions, hosted inference, or credits are configured. Ask th
 - These are conservative preflight thresholds, not measured device results. The scaffold is not yet part of a Gradle Android module and does not load or run a model.
 - Candidate sequence: 360M 4-bit instruction model first; Qwen2.5-0.5B-Instruct 4-bit only if memory preflight allows. Keep model weights separate from the APK.
 - Still required: standalone Android module wiring, llama.cpp/JNI backend, model acquisition/verification, actual handset benchmarks, and Urdu/English quality checks. No model is installed or benchmarked yet.
+
+
+## Native Android build preparation (new)
+- Added a manual GitHub Actions workflow at `.github/workflows/aether-live-twin-llama-android.yml` to compile upstream llama.cpp shared libraries for Android `arm64-v8a` with the NDK. It is manually triggered to avoid builds on every commit.
+- Added a conservative generation profile: 768 context / 64 output tokens for the 360M tier; 1024 context / 96 output tokens for the 500M tier; two CPU threads and one request at a time.
+- Model file validation now requires GGUF format and a file size no larger than 550 MiB.
+- Workflow has been committed but has NOT been dispatched or tested. No native artifact exists yet.
+- The native library build is not yet connected to a JNI bridge, Android app module, APK, or model file. Do not describe the local LLM as working until those steps and handset tests pass.
