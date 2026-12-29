@@ -1,0 +1,54 @@
+name: Build Live Twin llama.cpp Android arm64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Install Android SDK and NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned NDK and CMake
+        run: |
+          sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+          echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch upstream llama.cpp source
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git third_party/llama.cpp
+
+      - name: Configure arm64-v8a shared libraries
+        run: |
+          cmake -S third_party/llama.cpp -B build/llama-android \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/27.2.12479018/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-28 \
+            -DBUILD_SHARED_LIBS=ON \
+            -DGGML_NATIVE=OFF \
+            -DGGML_OPENMP=OFF \
+            -DGGML_LLAMAFILE=OFF \
+            -DGGML_CPU_KLEIDIAI=ON \
+            -DLLAMA_OPENSSL=OFF \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_SERVER=OFF
+
+      - name: Build and install native libraries
+        run: |
+          cmake --build build/llama-android --config Release --parallel 2
+          cmake --install build/llama-android --prefix build/llama-install
+
+      - name: Publish native library build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aether-live-twin-llama-android-arm64
+          path: build/llama-install/
+          if-no-files-found: error
+          retention-days: 7
