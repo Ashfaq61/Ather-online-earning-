@@ -66,6 +66,7 @@ import com.example.ui.screens.EarningPlatformsScreen
 import com.example.ui.screens.FinanceAndEarningsScreen
 import com.example.ui.screens.SecurityCenterScreen
 import com.example.ui.screens.SettingsApiCenterScreen
+import com.example.ui.screens.TikTokAssistantScreen
 import com.example.ui.theme.DeepSlate
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightNavy
@@ -595,6 +596,7 @@ fun AetherRootApp(
                             onReadRepoFile = viewModel::readGitHubSourceFile,
                             onCommitFixOnSameBranch = viewModel::commitFixOnExistingBranch
                         )
+                        AetherDestination.TIKTOK_ASSISTANT -> TikTokAssistantScreen()
                         AetherDestination.SETTINGS -> SettingsApiCenterScreen(
                             apiSlots = apiSlots,
                             testResults = transient.apiTestResults,
