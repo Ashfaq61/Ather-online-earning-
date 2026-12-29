@@ -11,6 +11,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: Check out Live Twin source
+        uses: actions/checkout@v4
+
+      - name: Set up Java for Android Gradle Plugin
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Install Android SDK and NDK
         uses: android-actions/setup-android@v3
 
@@ -18,6 +27,19 @@ jobs:
         run: |
           sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
           echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
+
+      - name: Build standalone Live Twin Android library
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :live-twin-runtime:assembleRelease
+
+      - name: Upload standalone Android library
+        uses: actions/upload-artifact@v4
+        with:
+          name: aether-live-twin-runtime-aar
+          path: apps/aether-live-twin/android/build/outputs/aar/*.aar
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Fetch upstream llama.cpp source
         run: |
