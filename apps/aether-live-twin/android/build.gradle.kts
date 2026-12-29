@@ -1,5 +1,5 @@
 plugins {
-    id("com.android.library") version "9.1.1"
+    alias(libs.plugins.android.library)
 }
 
 android {
