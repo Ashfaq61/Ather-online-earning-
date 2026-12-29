@@ -601,6 +601,7 @@ fun AetherRootApp(
                             replyState = tiktokReplyState,
                             automationState = androidAutoState,
                             onUseVisibleText = { visibleText -> viewModel.setTikTokCommentDraft(visibleText) },
+                            onRefreshScreen = { com.example.automation.android.AetherAccessibilityService.instance?.refreshSnapshot() },
                             onGenerateReply = viewModel::generateTikTokReply
                         )
                         AetherDestination.SETTINGS -> SettingsApiCenterScreen(
