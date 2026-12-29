@@ -92,6 +92,18 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Build standalone Live Twin Android APK
+        run: |
+          env -u CI ./gradlew --no-daemon :live-twin-app:assembleDebug
+
+      - name: Upload standalone Live Twin APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aether-live-twin-android-debug-apk
+          path: apps/aether-live-twin/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Publish native library build artifact
         uses: actions/upload-artifact@v4
         with:
