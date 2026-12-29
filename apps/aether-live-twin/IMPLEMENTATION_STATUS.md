@@ -58,10 +58,10 @@ No paid APIs, subscriptions, hosted inference, or credits are configured. Ask th
 
 
 ## Native Android build preparation (new)
-- Added a manual GitHub Actions workflow at `.github/workflows/aether-live-twin-llama-android.yml` to compile upstream llama.cpp shared libraries for Android `arm64-v8a` with the NDK. It is manually triggered to avoid builds on every commit.
+- Added a manual GitHub Actions workflow at `.github/workflows/aether-live-twin-llama-android.yml` to compile the standalone `:live-twin-runtime` Android library into an AAR, then compile upstream llama.cpp shared libraries for Android `arm64-v8a` with the NDK. It is manually triggered to avoid builds on every commit.
 - Added a conservative generation profile: 768 context / 64 output tokens for the 360M tier; 1024 context / 96 output tokens for the 500M tier; two CPU threads and one request at a time.
 - Model file validation now requires GGUF format and a file size no larger than 550 MiB.
-- Workflow has been committed but has NOT been dispatched or tested. No native artifact exists yet.
+- Workflow now also builds the standalone runtime AAR and uploads it separately. It has been committed but has NOT been dispatched or tested. No AAR or native artifact has been verified yet.
 - The native library build is not yet connected to a JNI bridge, Android app module, APK, or model file. Do not describe the local LLM as working until those steps and handset tests pass.
 
 ## Standalone Android runtime module (new)
