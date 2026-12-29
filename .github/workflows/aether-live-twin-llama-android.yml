@@ -44,9 +44,12 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "ndk;27.2.12479018" "cmake;3.22.1"
           echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
 
-      - name: Fetch upstream llama.cpp source
+      - name: Fetch pinned upstream llama.cpp source
         run: |
-          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git third_party/llama.cpp
+          mkdir -p third_party/llama.cpp
+          git -C third_party/llama.cpp init
+          git -C third_party/llama.cpp fetch --depth 1 https://github.com/ggml-org/llama.cpp.git e7cf044795a45a80a7882f2399a462ab7135e521
+          git -C third_party/llama.cpp checkout FETCH_HEAD
 
       - name: Configure arm64-v8a shared libraries
         run: |
