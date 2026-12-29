@@ -3,7 +3,17 @@
 Standalone TikTok LIVE companion prototype. This is deliberately separate from JARVIS-PRO.
 
 ## Current status
-This commit creates the responsive setup dashboard only. It does **not** yet generate a photorealistic talking-head clone, clone a voice, connect to TikTok LIVE, read live comments, or start a broadcast.
+The browser dashboard is a rehearsal prototype. It does **not** yet generate a photorealistic talking-head clone, clone a voice, connect to TikTok LIVE, read live comments, or start a broadcast.
+
+An Android low-memory runtime preflight scaffold now exists at `android/src/main/kotlin/com/aether/livetwin/runtime/LiveTwinRuntimePolicy.kt`. It checks currently available RAM, selects a cautious model tier, validates a model file size, and defines an inference-backend interface. It does not contain llama.cpp, download weights, or perform inference, and is not yet wired into an Android Gradle module.
+
+## Android 4 GB RAM model strategy
+- First candidate: a 360M-parameter instruction model in 4-bit GGUF for a minimal local text-reply trial.
+- Second candidate: Qwen2.5-0.5B-Instruct GGUF in 4-bit quantization, only if the runtime preflight reports at least 1.2 GiB currently available RAM.
+- Keep model weights outside the APK and do not auto-download on mobile data.
+- Start with short prompts, a small context window, one generation at a time, and a conservative output-token limit.
+- Use Android TTS voices initially; voice cloning and photorealistic face animation are not part of this low-memory model trial.
+- The RAM thresholds are conservative engineering gates, not proof that a model will run smoothly. Benchmark actual peak memory, latency, heat, battery drain, and Urdu/English output before enabling it.
 
 ## Planned stages
 1. Capture consented source media and validate face/audio quality.
