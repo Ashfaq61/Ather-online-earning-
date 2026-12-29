@@ -33,7 +33,7 @@ Open `index.html` in a modern browser. Microphone access and speech recognition 
 - Do not promise reliable Urdu quality, sustained LIVE performance, voice cloning, or photorealistic lip-sync from this hardware without on-device testing. Start with text replies; keep speech output on Android's installed TTS voices until a local voice model is proven viable.
 - Prefer Android-compatible runtimes and browser-native capabilities first. Benchmark cold start, peak memory, first-token latency, sustained response time, battery/heat, and Urdu/English reply quality before selecting or bundling a model.
 - A front-camera preview is available for framing tests. It does not save or upload face images.
-- A voice sample can be recorded and downloaded locally. It has not been supplied to this project or trained into a model.
+- Android voice sample can be recorded for up to five minutes, replayed, deleted, and exported through Android's document picker. It remains a private reference recording; it has not been trained into a cloned voice model.
 
 ## Remaining work that cannot be completed from this browser-only prototype alone
 1. Owner must record and download a clean 2–5 minute voice sample. It has not been supplied to this project; do not commit it to Git.
