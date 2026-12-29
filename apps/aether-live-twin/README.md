@@ -31,3 +31,8 @@ An Android low-memory runtime preflight scaffold now exists at `android/src/main
 
 ## Run
 Open `index.html` in a modern browser. The video preview is local to the browser tab and is not uploaded anywhere.
+
+## Native runtime build (GitHub Actions)
+A manual workflow is provided at `.github/workflows/aether-live-twin-llama-android.yml`. In GitHub, open Actions → “Build Live Twin llama.cpp Android arm64” → Run workflow on branch `feature/aether-ai-live-twin-v1`. It builds upstream llama.cpp for `arm64-v8a` using the Android NDK and uploads a short-lived build artifact.
+
+Important: this workflow currently builds native llama.cpp libraries only. It does not yet create a JNI bridge, package the libraries into the AETHER APK, download model weights, or prove inference works on the handset. Those steps remain before this can be called an integrated on-device AI engine. The workflow is manual so it does not consume build minutes on every commit.
