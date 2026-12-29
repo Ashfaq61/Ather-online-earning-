@@ -29,7 +29,7 @@ class ModelFileStore(context: Context) {
      */
     @Synchronized
     fun importModel(input: InputStream): Result<File> = runCatching {
-        val temporary = File(modelDirectory, "$MODEL_FILE_NAME.part")
+        val temporary = File(modelDirectory, "live-twin.part.gguf")
         val destination = File(modelDirectory, MODEL_FILE_NAME)
 
         try {
