@@ -372,6 +372,10 @@ class AetherViewModel constructor(
     private val _tiktokReplyState = MutableStateFlow(TikTokReplyUiState())
     val tiktokReplyState: StateFlow<TikTokReplyUiState> = _tiktokReplyState.asStateFlow()
 
+    fun setTikTokCommentDraft(comment: String) {
+        AutomationTelemetryBus.updateLastActionStatus("TikTok visible text captured for manual review (${comment.length} characters).")
+    }
+
     fun generateTikTokReply(comment: String, language: String) {
         if (comment.isBlank()) {
             _tiktokReplyState.value = TikTokReplyUiState(error = "Pehle LIVE comment paste karein.")
