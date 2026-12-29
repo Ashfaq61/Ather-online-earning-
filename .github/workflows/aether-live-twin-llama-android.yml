@@ -43,7 +43,7 @@ jobs:
       - name: Build standalone Live Twin Android library
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon :live-twin-runtime:assembleRelease
+          env -u CI ./gradlew --no-daemon :live-twin-runtime:assembleRelease
 
       - name: Upload standalone Android library
         uses: actions/upload-artifact@v4
