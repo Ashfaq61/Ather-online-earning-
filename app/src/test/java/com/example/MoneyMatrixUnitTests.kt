@@ -123,6 +123,23 @@ class MoneyMatrixUnitTests {
     }
 
     @Test
+    fun `drama engine rejects non-positive watch deltas and clamps large values safely`() = runTest {
+        dramaEngine.seedInitialDramaTasksIfEmpty()
+        val task = dao.getDramaTasksOnce().first()
+        val originalAuditCount = dao.getAuditLogsOnce().size
+
+        assertNull(dramaEngine.recordWatchProgress(task.id, 0))
+        assertNull(dramaEngine.recordWatchProgress(task.id, -30))
+        assertEquals(0, dao.getDramaTaskByIdOnce(task.id)!!.watchedSeconds)
+        assertEquals(originalAuditCount, dao.getAuditLogsOnce().size)
+
+        val clamped = dramaEngine.recordWatchProgress(task.id, Int.MAX_VALUE)
+        assertNotNull(clamped)
+        assertEquals(task.durationMinutes * 60, clamped!!.watchedSeconds)
+        assertEquals("WATCHED_AWAITING_CREDIT", clamped.status)
+    }
+
+    @Test
     fun `drama engine calculates hourly rate accurately`() {
         val rate = dramaEngine.calculateHourlyRate(timeSpentMinutes = 30, earningsPkr = 150.0)
         assertEquals(300.0, rate, 0.01)
