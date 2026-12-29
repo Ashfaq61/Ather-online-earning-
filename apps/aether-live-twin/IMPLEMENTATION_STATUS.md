@@ -67,5 +67,6 @@ No paid APIs, subscriptions, hosted inference, or credits are configured. Ask th
 ## Standalone Android runtime module (new)
 - Added `apps/aether-live-twin/android/build.gradle.kts` and registered it as `:live-twin-runtime` in `settings.gradle.kts`.
 - The library module contains the existing RAM preflight policy plus `ModelFileStore`, which stages a user-provided GGUF stream in app-private storage, enforces the 550 MiB size cap, validates the `.gguf` extension, and can delete the staged model.
-- The library module is intentionally not yet added as a dependency of `:app`; no main-app screens, permissions, application ID, or signing configuration were changed.
-- Not yet implemented: Android document-picker UI, JNI bridge, llama.cpp linkage, inference calls, model benchmark, or APK packaging. No Gradle build or handset test has been run in this environment.
+- The standalone `:live-twin-app` now depends on `:live-twin-runtime`; it uses its own application ID `com.aether.livetwin` and does not alter the main AETHER app signing identity.
+- Implemented: Android document-picker GGUF import, JNI bridge, llama.cpp linkage, local inference calls, voice-sample record/playback/export/delete, and debug APK packaging.
+- Verified: GitHub Actions produced a successful arm64 APK build. Not yet verified: physical installation, model inference on the user's 4 GB handset, voice-clone model, face animation/lip-sync, or TikTok LIVE integration.
