@@ -56,10 +56,18 @@ object LiveTwinRuntimePolicy {
         ModelTier.BLOCKED -> null
     }
 
-    fun validateModelFile(file: File): Boolean =
-        file.isFile &&
-            file.extension.equals("gguf", ignoreCase = true) &&
-            file.length() in 1..MAX_MODEL_FILE_BYTES
+    fun validateModelFile(file: File): Boolean {
+        if (!file.isFile || !file.extension.equals("gguf", ignoreCase = true) ||
+            file.length() !in 4..MAX_MODEL_FILE_BYTES) return false
+        return runCatching {
+            file.inputStream().use { input ->
+                val magic = ByteArray(4)
+                input.read(magic) == 4 && magic.contentEquals(
+                    byteArrayOf(0x47.toByte(), 0x47.toByte(), 0x55.toByte(), 0x46.toByte())
+                )
+            }
+        }.getOrDefault(false)
+    }
 }
 
 /** Adapter contract only. A tested llama.cpp/JNI implementation is still required. */
