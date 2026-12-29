@@ -31,6 +31,7 @@ class ModelFileStore(context: Context) {
     fun importModel(input: InputStream): Result<File> = runCatching {
         val temporary = File(modelDirectory, "live-twin.part.gguf")
         val destination = File(modelDirectory, MODEL_FILE_NAME)
+        val backup = File(modelDirectory, "live-twin.previous.gguf")
 
         try {
             temporary.outputStream().buffered().use { output ->
@@ -52,12 +53,18 @@ class ModelFileStore(context: Context) {
             require(LiveTwinRuntimePolicy.validateModelFile(temporary)) {
                 "Selected file is not a valid-size GGUF model"
             }
-            if (destination.exists() && !destination.delete()) {
-                error("Unable to replace the previous model")
+            if (backup.exists() && !backup.delete()) {
+                error("Unable to clear the previous model backup")
             }
-            check(temporary.renameTo(destination)) {
-                "Unable to finalize the imported model"
+            val hadPrevious = destination.exists()
+            if (hadPrevious && !destination.renameTo(backup)) {
+                error("Unable to preserve the previous model")
             }
+            if (!temporary.renameTo(destination)) {
+                if (hadPrevious) backup.renameTo(destination)
+                error("Unable to finalize the imported model")
+            }
+            if (backup.exists()) backup.delete()
             destination
         } finally {
             if (temporary.exists()) temporary.delete()
