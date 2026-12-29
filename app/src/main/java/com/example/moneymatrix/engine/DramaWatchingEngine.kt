@@ -164,18 +164,24 @@ class DramaWatchingEngine(
         additionalWatchedSeconds: Int
     ): MoneyMatrixDramaTaskEntity? {
         val task = dao.getDramaTaskByIdOnce(taskId) ?: return null
-        val totalSeconds = task.watchedSeconds + additionalWatchedSeconds
+        // Reject non-positive deltas; they must not erase or rewind recorded viewing.
+        if (additionalWatchedSeconds <= 0) return null
+
+        // Use Long arithmetic before clamping so a large caller-supplied delta cannot overflow Int.
+        val targetSeconds = task.durationMinutes.coerceAtLeast(0).toLong() * 60L
+        val totalSeconds = (
+            task.watchedSeconds.coerceAtLeast(0).toLong() + additionalWatchedSeconds.toLong()
+        ).coerceAtMost(targetSeconds).toInt()
         val totalMinutes = totalSeconds / 60
-        val targetSeconds = task.durationMinutes * 60
 
         val newStatus = when {
-            totalSeconds >= targetSeconds -> "WATCHED_AWAITING_CREDIT"
+            totalSeconds >= targetSeconds && targetSeconds > 0 -> "WATCHED_AWAITING_CREDIT"
             totalSeconds > 0 -> "IN_PROGRESS"
             else -> task.status
         }
 
         val updated = task.copy(
-            watchedSeconds = totalSeconds.coerceAtMost(targetSeconds),
+            watchedSeconds = totalSeconds,
             timeSpentMinutes = totalMinutes,
             status = newStatus,
             updatedAt = System.currentTimeMillis()
