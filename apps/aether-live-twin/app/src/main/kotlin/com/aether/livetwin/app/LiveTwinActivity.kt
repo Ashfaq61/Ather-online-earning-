@@ -68,7 +68,7 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
             "Disclosure: this is an AI digital twin prototype. It uses local AI and your device's system voice. It does not claim to be you, clone your voice, or start a TikTok broadcast.",
             14f, false
         ))
-        modelStatus = text("Checking available RAM…", 14f, true).also(root::addView)
+        modelStatus = text("Checking available RAM…", 14f, true).also { root.addView(it) }
         root.addView(button("Import GGUF model (up to 550 MiB)") { chooseModel() })
         root.addView(button("Load local AI model") { loadModel() })
         promptInput = EditText(this).apply {
@@ -85,7 +85,7 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(button("Speak a comment with microphone") { startSpeechInput() })
         root.addView(button("Record my voice sample") { startVoiceSample() })
         root.addView(button("Stop voice recording") { stopVoiceSample() })
-        responseView = text("AI reply will appear here.", 16f, false).also(root::addView)
+        responseView = text("AI reply will appear here.", 16f, false).also { root.addView(it) }
         root.addView(button("Choose your reference video") { chooseVideo() })
         videoView = VideoView(this)
         root.addView(videoView, LinearLayout.LayoutParams(
@@ -255,9 +255,9 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK || data == null) return
-        val uri = data.data ?: return
         when (requestCode) {
             REQUEST_MODEL -> {
+                val uri = data.data ?: return
                 contentResolver.openInputStream(uri)?.use { input ->
                     val result = store.importModel(input)
                     modelStatus?.text = result.fold(
@@ -267,8 +267,11 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
                 } ?: run { modelStatus?.text = "Unable to read selected file." }
             }
             REQUEST_VIDEO -> {
+                val uri = data.data ?: return
                 currentVideo = uri
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                runCatching {
+                    contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
                 videoView?.setVideoURI(uri)
                 videoView?.start()
             }
@@ -283,7 +286,7 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         if (status == TextToSpeech.SUCCESS) {
             val result = tts?.setLanguage(Locale("ur", "PK"))
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                tts?.language = Locale.US
+                tts?.setLanguage(Locale.US)
             }
         }
     }
