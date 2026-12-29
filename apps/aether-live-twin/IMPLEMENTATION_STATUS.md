@@ -45,3 +45,13 @@ Open `index.html` in a modern browser. Microphone access and speech recognition 
 
 ## Cost policy
 No paid APIs, subscriptions, hosted inference, or credits are configured. Ask the owner before introducing any cost.
+
+
+## 4 GB Android runtime scaffold (new)
+- Added `android/src/main/kotlin/com/aether/livetwin/runtime/LiveTwinRuntimePolicy.kt`.
+- The scaffold reads currently available RAM and gates model selection: 500M tier at 1.2 GiB available, 360M tier at 800 MiB available, otherwise model loading is blocked.
+- Model files are capped at 550 MiB by the preflight helper.
+- Added a suspend inference-backend contract for a future native runtime adapter.
+- These are conservative preflight thresholds, not measured device results. The scaffold is not yet part of a Gradle Android module and does not load or run a model.
+- Candidate sequence: 360M 4-bit instruction model first; Qwen2.5-0.5B-Instruct 4-bit only if memory preflight allows. Keep model weights separate from the APK.
+- Still required: standalone Android module wiring, llama.cpp/JNI backend, model acquisition/verification, actual handset benchmarks, and Urdu/English quality checks. No model is installed or benchmarked yet.
