@@ -36,3 +36,8 @@ Open `index.html` in a modern browser. The video preview is local to the browser
 A manual workflow is provided at `.github/workflows/aether-live-twin-llama-android.yml`. In GitHub, open Actions → “Build Live Twin llama.cpp Android arm64” → Run workflow on branch `feature/aether-ai-live-twin-v1`. It builds upstream llama.cpp for `arm64-v8a` using the Android NDK and uploads a short-lived build artifact.
 
 Important: this workflow currently builds native llama.cpp libraries only. It does not yet create a JNI bridge, package the libraries into the AETHER APK, download model weights, or prove inference works on the handset. Those steps remain before this can be called an integrated on-device AI engine. The workflow is manual so it does not consume build minutes on every commit.
+
+## Standalone Android runtime module (new)
+- Registered `:live-twin-runtime` as an isolated Android library module at `apps/aether-live-twin/android`; it is not yet a dependency of the main AETHER app, so the existing APK behavior and signing configuration remain untouched.
+- Added `ModelFileStore` for app-private GGUF storage. It accepts a stream supplied by a future Android document-picker UI, enforces the existing 550 MiB cap, validates the `.gguf` extension, and supports deleting the staged model.
+- This is model-file handling only. There is still no JNI bridge, llama.cpp runtime linkage, model download, UI import flow, or actual inference. The module has not been built or device-tested.
