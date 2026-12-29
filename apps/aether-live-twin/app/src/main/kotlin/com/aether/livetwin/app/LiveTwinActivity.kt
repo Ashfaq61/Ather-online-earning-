@@ -3,6 +3,10 @@ package com.aether.livetwin.app
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.media.MediaRecorder
+import android.os.Build
+import android.content.pm.PackageManager
+import java.io.File
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -35,6 +39,8 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
     private var videoView: VideoView? = null
     private var currentVideo: Uri? = null
     private var modelLoaded = false
+    private var voiceRecorder: MediaRecorder? = null
+    private var voiceSampleFile: File? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,6 +83,8 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
             if (reply.isNotBlank()) tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "live-twin-reply")
         })
         root.addView(button("Speak a comment with microphone") { startSpeechInput() })
+        root.addView(button("Record my voice sample") { startVoiceSample() })
+        root.addView(button("Stop voice recording") { stopVoiceSample() })
         responseView = text("AI reply will appear here.", 16f, false).also(root::addView)
         root.addView(button("Choose your reference video") { chooseVideo() })
         videoView = VideoView(this)
@@ -173,6 +181,64 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun startVoiceSample() {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO_PERMISSION)
+            return
+        }
+        if (voiceRecorder != null) {
+            modelStatus?.text = "Voice recording is already running."
+            return
+        }
+        try {
+            val output = File(filesDir, "live-twin-voice-sample.m4a")
+            val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(this) else MediaRecorder()
+            recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            recorder.setAudioSamplingRate(44100)
+            recorder.setAudioEncodingBitRate(128000)
+            recorder.setOutputFile(output.absolutePath)
+            recorder.prepare()
+            recorder.start()
+            voiceRecorder = recorder
+            voiceSampleFile = output
+            modelStatus?.text = "Recording your voice locally. Speak naturally, then press Stop voice recording."
+        } catch (error: Exception) {
+            voiceRecorder?.release()
+            voiceRecorder = null
+            modelStatus?.text = "Could not start recording: \${error.message}"
+        }
+    }
+
+    private fun stopVoiceSample() {
+        val recorder = voiceRecorder ?: run {
+            modelStatus?.text = "No voice recording is active."
+            return
+        }
+        try {
+            recorder.stop()
+            modelStatus?.text = "Voice sample saved privately on this phone (\${voiceSampleFile?.length()?.div(1024) ?: 0} KB). This is a reference recording, not a cloned voice."
+        } catch (error: Exception) {
+            modelStatus?.text = "Recording was too short or failed: \${error.message}"
+            voiceSampleFile?.delete()
+        } finally {
+            recorder.reset()
+            recorder.release()
+            voiceRecorder = null
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_AUDIO_PERMISSION) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startVoiceSample()
+            else modelStatus?.text = "Microphone permission was not granted."
+        }
+    }
+
     private fun startSpeechInput() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -223,6 +289,7 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        if (voiceRecorder != null) stopVoiceSample()
         backend.release()
         tts?.stop()
         tts?.shutdown()
@@ -234,5 +301,6 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         private const val REQUEST_MODEL = 101
         private const val REQUEST_VIDEO = 102
         private const val REQUEST_SPEECH = 103
+        private const val REQUEST_AUDIO_PERMISSION = 104
     }
 }
