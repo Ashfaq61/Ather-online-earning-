@@ -24,4 +24,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Aether AI"
 
-include(":app")
+include(":app", ":live-twin-runtime")
+project(":live-twin-runtime").projectDir = file("apps/aether-live-twin/android")
