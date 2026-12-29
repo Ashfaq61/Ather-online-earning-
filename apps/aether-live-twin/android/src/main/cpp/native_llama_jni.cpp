@@ -12,6 +12,7 @@
 
 namespace {
 std::mutex g_mutex;
+std::once_flag g_backend_once;
 llama_model * g_model = nullptr;
 llama_context * g_context = nullptr;
 llama_sampler * g_sampler = nullptr;
@@ -47,7 +48,7 @@ Java_com_aether_livetwin_runtime_NativeLlamaCppBackend_nativeLoad(
         return make_string(env, "Invalid model path or runtime profile.");
     }
 
-    llama_backend_init();
+    std::call_once(g_backend_once, [] { llama_backend_init(); });
     auto model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0;
     g_model = llama_model_load_from_file(path.c_str(), model_params);
@@ -83,6 +84,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_aether_livetwin_runtime_NativeLlamaCppBackend_nativeGenerate(
     JNIEnv * env, jobject, jstring prompt_value, jint max_new_tokens) {
     std::lock_guard<std::mutex> lock(g_mutex);
+    g_cancelled.store(false);
     if (!g_model || !g_context || !g_sampler) return nullptr;
     const std::string prompt = to_string(env, prompt_value);
     if (prompt.empty() || max_new_tokens < 1 || max_new_tokens > 96) return nullptr;
@@ -98,7 +100,7 @@ Java_com_aether_livetwin_runtime_NativeLlamaCppBackend_nativeGenerate(
             vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
             tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
     }
-    if (token_count <= 0 || static_cast<uint32_t>(token_count) >= llama_n_ctx(g_context)) return nullptr;
+    if (token_count <= 0 || static_cast<uint32_t>(token_count + max_new_tokens) >= llama_n_ctx(g_context)) return nullptr;
     tokens.resize(static_cast<size_t>(token_count));
 
     llama_memory_clear(llama_get_memory(g_context), true);
@@ -108,7 +110,6 @@ Java_com_aether_livetwin_runtime_NativeLlamaCppBackend_nativeGenerate(
 
     std::string output;
     std::vector<char> piece(256);
-    g_cancelled.store(false);
     for (int i = 0; i < max_new_tokens && !g_cancelled.load(); ++i) {
         const llama_token token = llama_sampler_sample(g_sampler, g_context, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
