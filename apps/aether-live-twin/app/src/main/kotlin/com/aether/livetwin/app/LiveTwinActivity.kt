@@ -36,6 +36,7 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
     private var modelStatus: TextView? = null
     private var responseView: TextView? = null
     private var promptInput: EditText? = null
+    private var profileInput: EditText? = null
     private var videoView: VideoView? = null
     private var currentVideo: Uri? = null
     private var modelLoaded = false
@@ -71,6 +72,12 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         modelStatus = text("Checking available RAM…", 14f, true).also { root.addView(it) }
         root.addView(button("Import GGUF model (up to 550 MiB)") { chooseModel() })
         root.addView(button("Load local AI model") { loadModel() })
+        profileInput = EditText(this).apply {
+            hint = "Your approved bio, speaking style, services and common FAQs (stored only on this phone)"
+            minLines = 3
+            setText(getSharedPreferences("live_twin_profile", MODE_PRIVATE).getString("profile", ""))
+        }
+        root.addView(profileInput)
         promptInput = EditText(this).apply {
             hint = "Type a viewer comment or question…"
             minLines = 3
@@ -170,7 +177,9 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val prompt = promptInput?.text?.toString()?.trim().orEmpty()
         if (prompt.isBlank()) return
-        val safePrompt = "You are an AI digital twin assistant. Be transparent that you are AI. Reply briefly and respectfully in the language used by the viewer. Never claim to be the real person. Viewer message: $prompt\nAI reply:"
+        val profile = profileInput?.text?.toString()?.trim().orEmpty()
+        getSharedPreferences("live_twin_profile", MODE_PRIVATE).edit().putString("profile", profile).apply()
+        val safePrompt = "You are an AI digital twin assistant. Be transparent that you are AI. Reply briefly and respectfully in the language used by the viewer. Never claim to be the real person. Use only these user-approved profile facts and do not invent personal details: $profile. Viewer message: $prompt\\nAI reply:"
         modelStatus?.text = "Generating on this phone…"
         worker.execute {
             val result = backend.generateBlocking(safePrompt, 64)
