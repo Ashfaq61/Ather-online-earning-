@@ -205,7 +205,8 @@ class DramaWatchingEngine(
     }
 
     /**
-     * Confirms reward credit when verified by platform statement or receipt.
+     * Records a user-submitted receipt reference for later verification.
+     * This method never confirms provider payment or credits income.
      */
     suspend fun confirmRewardCredit(
         taskId: String,
