@@ -20,6 +20,7 @@ import { PaperclipBridgeService } from "./paperclip/PaperclipBridgeService.js";
 import { PaperclipAdapterType, PaperclipIssue } from "./paperclip/types.js";
 import { PaymentEmpireService } from "./finance/PaymentEmpireService.js";
 import { GlobalEmpireService } from "./finance/GlobalEmpireService.js";
+import { checkFreelanceAction, isMarketplaceId, marketplaceStatus } from "./freelance/MarketplaceWorkflow.js";
 
 dotenv.config();
 
@@ -312,6 +313,48 @@ app.post("/api/sandbox/run", requireAuth, async (req, res) => {
   } finally {
     await fs.rm(sandboxDir, { recursive: true, force: true });
   }
+});
+
+// --- FREELANCE MARKETPLACE CONTROL PLANE (NO LIVE BROWSER EXECUTION) ---
+
+app.get("/api/freelance/status", requireAuth, (_req, res) => {
+  res.json(marketplaceStatus(false));
+});
+
+app.post("/api/freelance/policy/check", requireAuth, (req, res) => {
+  const result = checkFreelanceAction({
+    marketplace: String(req.body?.marketplace || ""),
+    action: String(req.body?.action || ""),
+    browserRuntimeEnabled: false,
+  });
+  res.status(result.execution === "BLOCKED" ? 400 : 200).json(result);
+});
+
+app.post("/api/freelance/tasks", requireAuth, async (req, res) => {
+  if (emergencyStopActive) {
+    res.status(423).json({ error: "Emergency stop is active." });
+    return;
+  }
+  const marketplace = String(req.body?.marketplace || "").toLowerCase();
+  const title = String(req.body?.title || "").trim();
+  const description = String(req.body?.description || "").trim();
+  if (!isMarketplaceId(marketplace) || !title || !description) {
+    res.status(400).json({ error: "A supported marketplace, title and description are required." });
+    return;
+  }
+  const result = await paperclipBridge.createIssue({
+    title: `[${marketplace.toUpperCase()}] ${title}`.slice(0, 180),
+    description: `Marketplace: ${marketplace}. Browser execution is disabled; this is an internal planning task only.\n\n${description}`.slice(0, 8000),
+    department: "FREELANCE",
+    workflowType: "CUSTOMER_ACQUISITION",
+    requiresApproval: false,
+    priority: "MEDIUM",
+  });
+  if (!result.created) {
+    res.status(403).json({ error: result.error || "Freelance task rejected by policy." });
+    return;
+  }
+  res.status(201).json({ task: result.issue, execution: "PLANNING_ONLY", browserExecutionEnabled: false });
 });
 
 // --- REAL PAYMENT EMPIRE ADAPTERS, DIAGNOSTICS & WEBHOOK VERIFICATION ---
