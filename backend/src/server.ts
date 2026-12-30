@@ -206,6 +206,154 @@ app.post("/api/paperclip/mcp/dispatch", requireAuth, async (req, res) => {
   res.status(out.allowed ? 200 : 403).json(out);
 });
 
+import {
+  ACTIVITY_ACCOUNTS, ACTIVITY_STATUSES, EARNING_TYPES, MARKETPLACE_PLATFORMS,
+  WEBSITE_KEYS, boundedDays, isOneOf, safeText, validAmount,
+} from "./analytics.js";
+
+// --- AETHER ACTIVITY, MARKETPLACE LEDGER & WEBSITE METRICS ---
+app.get("/api/dashboard/activity", requireAuth, async (req, res) => {
+  if (!pool) { res.status(503).json({ error: "Database unavailable" }); return; }
+  const account = req.query.account ? String(req.query.account) : "";
+  if (account && !isOneOf(account, ACTIVITY_ACCOUNTS)) {
+    res.status(400).json({ error: "Invalid account filter" }); return;
+  }
+  const days = boundedDays(req.query.days);
+  const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 100));
+  const result = await pool.query(
+    `SELECT id, account_key AS account, activity_type AS "activityType",
+      title, summary, status, source_ref AS "sourceRef", approval_required AS "approvalRequired",
+      created_at AS "createdAt", completed_at AS "completedAt"
+     FROM aether_activity_log
+     WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day')
+       AND ($2::text = '' OR account_key = $2)
+     ORDER BY created_at DESC LIMIT $3`,
+    [days, account, limit]
+  );
+  res.json({ days, account: account || "ALL", activities: result.rows });
+});
+
+app.post("/api/dashboard/activity", requireAuth, async (req, res) => {
+  if (!pool) { res.status(503).json({ error: "Database unavailable" }); return; }
+  const account = req.body?.account;
+  const status = req.body?.status;
+  const title = safeText(req.body?.title, 160);
+  const summary = safeText(req.body?.summary, 1000);
+  const activityType = safeText(req.body?.activityType, 64);
+  const approvalRequired = Boolean(req.body?.approvalRequired ?? false);
+  if (!isOneOf(account, ACTIVITY_ACCOUNTS) || !isOneOf(status, ACTIVITY_STATUSES) ||
+      !title || !activityType) {
+    res.status(400).json({ error: "Valid account, status, title and activityType are required" }); return;
+  }
+  const id = crypto.randomUUID();
+  const completedAt = ["COMPLETED", "FAILED", "CANCELLED"].includes(status) ? new Date() : null;
+  await pool.query(
+    `INSERT INTO aether_activity_log
+      (id, account_key, activity_type, title, summary, status, source_ref, approval_required, metadata, completed_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'{}'::jsonb,$9)`,
+    [id, account, activityType, title, summary, status,
+      safeText(req.body?.sourceRef, 300), approvalRequired, completedAt]
+  );
+  res.status(201).json({ id, account, status, approvalRequired });
+});
+
+app.get("/api/dashboard/earnings", requireAuth, async (req, res) => {
+  if (!pool) { res.status(503).json({ error: "Database unavailable" }); return; }
+  const platform = req.query.platform ? String(req.query.platform) : "";
+  if (platform && !isOneOf(platform, MARKETPLACE_PLATFORMS)) {
+    res.status(400).json({ error: "Invalid marketplace filter" }); return;
+  }
+  const days = boundedDays(req.query.days);
+  const result = await pool.query(
+    `SELECT platform, earning_type AS "earningType", currency,
+       verification_status AS "verificationStatus", SUM(amount)::numeric(14,2) AS amount,
+       COUNT(*)::int AS records
+     FROM aether_marketplace_earnings
+     WHERE recorded_at >= NOW() - ($1::int * INTERVAL '1 day')
+       AND ($2::text = '' OR platform = $2)
+     GROUP BY platform, earning_type, currency, verification_status
+     ORDER BY platform, earning_type, verification_status`,
+    [days, platform]
+  );
+  res.json({ days, platform: platform || "ALL", earnings: result.rows });
+});
+
+app.post("/api/dashboard/earnings", requireAuth, async (req, res) => {
+  if (!pool) { res.status(503).json({ error: "Database unavailable" }); return; }
+  const platform = req.body?.platform;
+  const earningType = req.body?.earningType;
+  const amount = validAmount(req.body?.amount);
+  const currency = safeText(req.body?.currency || "USD", 8).toUpperCase();
+  const externalReference = safeText(req.body?.externalReference, 120);
+  const evidenceRef = safeText(req.body?.evidenceRef, 500);
+  if (!isOneOf(platform, MARKETPLACE_PLATFORMS) || !isOneOf(earningType, EARNING_TYPES) ||
+      amount === null || !/^[A-Z]{3}$/.test(currency) || !externalReference) {
+    res.status(400).json({ error: "Valid platform, earningType, amount, currency and externalReference are required" }); return;
+  }
+  const id = crypto.randomUUID();
+  // Client-originated records can never self-assert VERIFIED.
+  const result = await pool.query(
+    `INSERT INTO aether_marketplace_earnings
+      (id, platform, earning_type, amount, currency, external_reference, evidence_ref, verification_status, recorded_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,'USER_REPORTED','USER')
+     ON CONFLICT (platform, external_reference, earning_type)
+     DO UPDATE SET amount = EXCLUDED.amount, currency = EXCLUDED.currency,
+       evidence_ref = EXCLUDED.evidence_ref, verification_status = 'USER_REPORTED'
+     RETURNING id, platform, earning_type AS "earningType", amount, currency,
+       verification_status AS "verificationStatus"`,
+    [id, platform, earningType, amount, currency, externalReference, evidenceRef]
+  );
+  res.status(201).json(result.rows[0]);
+});
+
+app.get("/api/dashboard/websites", requireAuth, async (req, res) => {
+  if (!pool) { res.status(503).json({ error: "Database unavailable" }); return; }
+  const site = req.query.site ? String(req.query.site) : "";
+  if (site && !isOneOf(site, WEBSITE_KEYS)) {
+    res.status(400).json({ error: "Invalid website filter" }); return;
+  }
+  const days = boundedDays(req.query.days);
+  const result = await pool.query(
+    `SELECT site_key AS site, metric_date AS date, visitors, page_views AS "pageViews",
+       sessions, source, verification_status AS "verificationStatus"
+     FROM aether_website_daily_metrics
+     WHERE metric_date >= CURRENT_DATE - ($1::int - 1)
+       AND ($2::text = '' OR site_key = $2)
+     ORDER BY metric_date ASC, site_key ASC`,
+    [days, site]
+  );
+  res.json({ days, site: site || "ALL", metrics: result.rows });
+});
+
+// Manual/imported website metrics remain unverified until a trusted provider adapter reconciles them.
+app.post("/api/dashboard/websites", requireAuth, async (req, res) => {
+  if (!pool) { res.status(503).json({ error: "Database unavailable" }); return; }
+  const site = req.body?.site;
+  const visitors = Number(req.body?.visitors);
+  const pageViews = Number(req.body?.pageViews);
+  const sessions = Number(req.body?.sessions ?? 0);
+  const metricDate = safeText(req.body?.date, 10);
+  const source = safeText(req.body?.source, 40);
+  const validCount = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= 1_000_000_000;
+  if (!isOneOf(site, WEBSITE_KEYS) || !/^\d{4}-\d{2}-\d{2}$/.test(metricDate) ||
+      !validCount(visitors) || !validCount(pageViews) || !validCount(sessions) || !source) {
+    res.status(400).json({ error: "Valid site, ISO date, non-negative counts and source are required" }); return;
+  }
+  const id = crypto.randomUUID();
+  const result = await pool.query(
+    `INSERT INTO aether_website_daily_metrics
+      (id, site_key, metric_date, visitors, page_views, sessions, source, verification_status)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,'UNVERIFIED')
+     ON CONFLICT (site_key, metric_date, source)
+     DO UPDATE SET visitors = EXCLUDED.visitors, page_views = EXCLUDED.page_views,
+       sessions = EXCLUDED.sessions, verification_status = 'UNVERIFIED'
+     RETURNING id, site_key AS site, metric_date AS date, visitors, page_views AS "pageViews",
+       sessions, source, verification_status AS "verificationStatus"`,
+    [id, site, metricDate, visitors, pageViews, sessions, source]
+  );
+  res.status(201).json(result.rows[0]);
+});
+
 // --- EXISTING AETHER AI ROUTES ---
 
 app.get("/api/mcp/tools", requireAuth, (_req, res) => {
