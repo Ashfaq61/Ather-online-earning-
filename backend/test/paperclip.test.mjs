@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { PaperclipBridgeService } from "../src/paperclip/PaperclipBridgeService.ts";
+import { PaperclipClient } from "../src/paperclip/PaperclipClient.ts";
 
 // Paperclip Bridge governance contract tests (zero external DB / network dependency)
 class InMemoryPaperclipGovernance {
@@ -169,4 +171,21 @@ test("Paperclip Emergency Stop halts heartbeats and source contains zero Firebas
     const src = fs.readFileSync(new URL(`../src/paperclip/${f}`, import.meta.url), "utf8").toLowerCase();
     assert.equal(/(from\s+["']firebase|require\(["']firebase|firebase-admin)/.test(src), false, `Unexpected firebase import in ${f}`);
   }
+});
+
+
+test("Paperclip bridge marks agents idle until a real heartbeat completes", async () => {
+  const bridge = new PaperclipBridgeService(null, new PaperclipClient("", ""));
+  const initial = bridge.getOverview().agents;
+
+  assert.ok(initial.length > 0);
+  assert.ok(initial.every((agent) => agent.status === "IDLE"));
+  assert.ok(initial.every((agent) => agent.lastHeartbeatAt === null));
+
+  const heartbeat = await bridge.executeHeartbeat("agent_ceo", null, false, 0);
+  assert.equal(heartbeat.status, "COMPLETED");
+
+  const ceo = bridge.getOverview().agents.find((agent) => agent.id === "agent_ceo");
+  assert.equal(ceo.status, "ACTIVE");
+  assert.ok(ceo.lastHeartbeatAt);
 });
