@@ -1,0 +1,85 @@
+services:
+  policy-init:
+    image: python:3.12-slim
+    volumes:
+      - task_policies:/run/aether
+    command:
+      - python
+      - -c
+      - |
+        import hashlib,json,os,secrets,time
+        path='/run/aether/task-policies.json'
+        os.makedirs('/run/aether',exist_ok=True)
+        token=secrets.token_urlsafe(32)
+        if len(token)<32: raise SystemExit('proxy task token must be at least 32 characters')
+        with open(path,'w',encoding='utf-8') as f:
+            json.dump([{'task_id':'ci_task_0001','credential_sha256':hashlib.sha256(token.encode()).hexdigest(),'expires_at':time.time()+1800,'allowed_domains':['example.com']}],f)
+        os.chown(path,10002,10003)
+        os.chmod(path,0o640)
+        os.chown('/run/aether',10002,10003)
+        os.chmod('/run/aether',0o2770)
+    restart: "no"
+
+  egress-proxy:
+    build:
+      context: ./backend/agent-sidecar
+      dockerfile: Dockerfile.egress
+    environment:
+      EGRESS_PROXY_BIND: "0.0.0.0"
+      EGRESS_PROXY_PORT: "8888"
+      EGRESS_TASK_POLICY_FILE: "/run/aether/task-policies.json"
+      EGRESS_PROXY_AUTH_MODE: "peer"
+      EGRESS_PROXY_TASK_ID: "ci_task_0001"
+      EGRESS_PROXY_ALLOWED_PEER_IPS: "172.31.0.10"
+    volumes:
+      - task_policies:/run/aether:ro
+    networks:
+      - browser_net
+      - egress_net
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      policy-init:
+        condition: service_completed_successfully
+    restart: "no"
+
+  browser-network-test:
+    build:
+      context: ./backend/agent-sidecar
+      dockerfile: Dockerfile.worker
+    command: ["python", "-c", "import time; time.sleep(3600)"]
+    environment:
+      PYTHONPATH: "/app"
+      AETHER_CONTAINER_ISOLATED: "true"
+      AETHER_CHROMIUM_NO_SANDBOX: "true"
+    volumes:
+      - ./backend/agent-sidecar/integration_test_network.py:/tests/integration_test_network.py:ro
+    networks:
+      browser_net:
+        ipv4_address: 172.31.0.10
+    depends_on:
+      - egress-proxy
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+
+networks:
+  browser_net:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.0.0/24
+  egress_net: {}
+
+volumes:
+  task_policies:
