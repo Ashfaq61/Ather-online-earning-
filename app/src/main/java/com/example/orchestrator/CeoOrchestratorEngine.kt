@@ -82,6 +82,19 @@ class CeoOrchestratorEngine(
 
     suspend fun recoverInterruptedTasksOnStartup(): Int {
         val recoveredCount = dao.markInterruptedRunningTasksAsRecovering()
+        // After process restart, no in-memory agent execution is still active.
+        // Clear stale ACTIVE labels on built-in agents; recovered tasks remain queued for dispatch.
+        val coreAgentIds = setOf(
+            "agent_ceo", "agent_research", "agent_earning_research", "agent_ai_dev",
+            "agent_engineering", "agent_web_automation", "agent_products", "agent_qa",
+            "agent_security", "agent_finance", "agent_marketing"
+        )
+        val staleActiveAgents = dao.getAgentsOnce()
+            .filter { it.id in coreAgentIds && it.status == "ACTIVE" }
+            .map { it.copy(status = "IDLE") }
+        if (staleActiveAgents.isNotEmpty()) {
+            dao.upsertAgents(staleActiveAgents)
+        }
         if (recoveredCount > 0) {
             dao.insertAuditLog(
                 AuditLogEntity(
@@ -561,10 +574,13 @@ class CeoOrchestratorEngine(
                                             otlpEndpoint = otlpEndpoint
                                         )
                                     } finally {
-                                        if (agent != null && wasIdle) {
+                                        if (agent != null) {
                                             withContext(NonCancellable) {
                                                 val latest = dao.getAgentsOnce().firstOrNull { it.id == agent.id }
-                                                if (latest != null && latest.id !in setOf("agent_ceo", "agent_security")) {
+                                                val anotherTaskStillRunning = dao.getAllTasksOnce().any {
+                                                    it.assignedAgentId == agent.id && it.status == "RUNNING"
+                                                }
+                                                if (latest?.status == "ACTIVE" && !anotherTaskStillRunning) {
                                                     dao.upsertAgent(latest.copy(status = "IDLE"))
                                                 }
                                             }
