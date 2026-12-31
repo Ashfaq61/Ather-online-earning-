@@ -8,6 +8,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <queries>
+        <package android:name="com.zhiliaoapp.musically" />
+    </queries>
+
     <application
         android:name=".AetherApplication"
         android:allowBackup="false"
