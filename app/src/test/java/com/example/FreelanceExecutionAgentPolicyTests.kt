@@ -103,6 +103,14 @@ class FreelanceExecutionAgentPolicyTests {
     }
 
     @Test
+    fun staleTelemetryCannotAuthorizea differentForegroundPackage() {
+        assertTrue(FreelanceExecutionAgentPolicy.isAuthorizedForegroundPackage("com.example.aether", "com.example.aether"))
+        assertFalse(FreelanceExecutionAgentPolicy.isAuthorizedForegroundPackage("com.example.aether", "com.other.app"))
+        assertFalse(FreelanceExecutionAgentPolicy.isAuthorizedForegroundPackage("com.example.aether", null))
+        assertFalse(FreelanceExecutionAgentPolicy.isAuthorizedForegroundPackage("", "com.example.aether"))
+    }
+
+    @Test
     fun screenshotCaptureFailsClosedWhenSecurityBarrierIsPresent() {
         assertTrue(FreelanceExecutionAgentPolicy.canCaptureScreenshot(null))
         assertTrue(FreelanceExecutionAgentPolicy.canCaptureScreenshot(""))
