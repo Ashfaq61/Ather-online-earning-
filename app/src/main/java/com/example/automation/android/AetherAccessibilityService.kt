@@ -215,8 +215,12 @@ class AetherAccessibilityService : AccessibilityService() {
             AutomationTelemetryBus.updateLastActionStatus("Blocked: Emergency Stop is active. Resume manually in AETHER before screen control.")
             return false
         }
-        if (state.currentPackageName != packageName) {
-            AutomationTelemetryBus.updateLastActionStatus("Blocked: active screen is outside AETHER marketplace browser.")
+        val activePackage = rootInActiveWindow?.packageName?.toString()
+        if (!FreelanceExecutionAgentPolicy.isAuthorizedForegroundPackage(packageName, activePackage) ||
+            state.currentPackageName != packageName
+        ) {
+            if (activePackage != packageName) AutomationTelemetryBus.setCurrentMarketplaceUrl(null)
+            AutomationTelemetryBus.updateLastActionStatus("Blocked: the freshly inspected foreground screen is outside AETHER marketplace browser.")
             return false
         }
         val decision = FreelanceExecutionAgentPolicy.evaluate(
