@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.media.MediaRecorder
 import android.media.MediaPlayer
+import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.content.pm.PackageManager
 import java.io.File
@@ -113,6 +114,7 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         })
         root.addView(button("Speak a comment with microphone") { startSpeechInput() })
         root.addView(text("Voice sample guide: record 2–5 minutes in a quiet room. Keep the phone 15–20 cm away, speak naturally, and read in Urdu/Punjabi/English with varied sentences. Avoid music, other speakers and whispering. This recording is stored privately on this phone; it is not yet a cloned voice.", 13f, false))
+        root.addView(button("Import my existing voice audio") { chooseVoiceAudio() })
         root.addView(button("Record my voice sample (max 5 minutes)") { startVoiceSample() })
         root.addView(button("Stop voice recording") { stopVoiceSample() })
         root.addView(button("Play saved voice sample") { playVoiceSample() })
@@ -270,10 +272,57 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "audio/mp4"
-            putExtra(Intent.EXTRA_TITLE, "aether-live-twin-voice-sample.m4a")
+            type = "audio/*"
+            putExtra(Intent.EXTRA_TITLE, "aether-live-twin-voice-reference")
         }
         startActivityForResult(intent, REQUEST_EXPORT_VOICE)
+    }
+
+    private fun chooseVoiceAudio() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "audio/*"
+        }
+        startActivityForResult(intent, REQUEST_IMPORT_VOICE)
+    }
+
+    private fun importVoiceAudio(uri: Uri) {
+        modelStatus?.text = "Checking and importing your audio privately…"
+        worker.execute {
+            val result = runCatching {
+                val target = File(filesDir, "live-twin-voice-reference.audio")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("Unable to read selected audio.")
+                require(target.length() in 1..100L * 1024L * 1024L) {
+                    "Audio file is empty or larger than 100 MiB."
+                }
+                val metadata = MediaMetadataRetriever()
+                val durationMs = try {
+                    metadata.setDataSource(target.absolutePath)
+                    metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull() ?: 0L
+                } finally {
+                    metadata.release()
+                }
+                require(durationMs in 10_000L..(5 * 60 * 1000L)) {
+                    "Choose an audio recording between 10 seconds and 5 minutes."
+                }
+                target
+            }
+            runOnUiThread {
+                result.fold(
+                    { file ->
+                        voiceSampleFile = file
+                        modelStatus?.text = "Audio reference imported privately (${file.length() / 1024} KB). Ready for playback/export; no voice model has been trained."
+                    },
+                    { error ->
+                        File(filesDir, "live-twin-voice-reference.audio").delete()
+                        modelStatus?.text = "Audio import failed: ${error.message}"
+                    }
+                )
+            }
+        }
     }
 
     private fun startVoiceSample() {
@@ -361,6 +410,9 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK || data == null) return
         when (requestCode) {
+            REQUEST_IMPORT_VOICE -> {
+                data.data?.let { uri -> importVoiceAudio(uri) }
+            }
             REQUEST_MODEL -> {
                 val uri = data.data ?: return
                 modelStatus?.text = "Importing model into private app storage…"
@@ -451,5 +503,6 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
         private const val REQUEST_SPEECH = 103
         private const val REQUEST_AUDIO_PERMISSION = 104
         private const val REQUEST_EXPORT_VOICE = 105
+        private const val REQUEST_IMPORT_VOICE = 106
     }
 }
