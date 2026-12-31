@@ -112,6 +112,7 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
             }
         })
         root.addView(button("Speak a comment with microphone") { startSpeechInput() })
+        root.addView(text("Voice sample guide: record 2–5 minutes in a quiet room. Keep the phone 15–20 cm away, speak naturally, and read in Urdu/Punjabi/English with varied sentences. Avoid music, other speakers and whispering. This recording is stored privately on this phone; it is not yet a cloned voice.", 13f, false))
         root.addView(button("Record my voice sample (max 5 minutes)") { startVoiceSample() })
         root.addView(button("Stop voice recording") { stopVoiceSample() })
         root.addView(button("Play saved voice sample") { playVoiceSample() })
