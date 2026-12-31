@@ -79,3 +79,9 @@ No paid APIs, subscriptions, hosted inference, or credits are configured. Ask th
 - APK archive inspection confirms the APK contains `libaether_llama_jni.so`, `libggml-base.so`, `libggml-cpu.so`, `libggml.so`, and `libllama.so` for `arm64-v8a`.
 - This confirms packaging/build only. It does not establish successful installation, model loading, Urdu quality, stable inference, or performance on the owner's phone. No model weights are bundled.
 - The Android app is a single standalone Live Twin package (`com.aether.livetwin`). Face animation/lip-sync, cloned voice, and TikTok LIVE integration remain unimplemented.
+
+
+## Private audio reference import (2026-12-31)
+- Android app now has an `Import my existing voice audio` document-picker action, so an already-recorded owner audio file can be selected without recording it again.
+- The app copies the selected audio into app-private storage, rejects empty/over-100 MiB files and recordings outside 10 seconds to 5 minutes, and makes the imported file available to the existing playback, export, and delete controls.
+- This is secure local asset intake only. It does not train a voice model, synthesize the owner's voice, or provide voice cloning. No source audio is committed to Git.
