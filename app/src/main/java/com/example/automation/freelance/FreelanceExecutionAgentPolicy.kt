@@ -137,6 +137,10 @@ object FreelanceExecutionAgentPolicy {
     fun safeAccessibilityLabel(fieldType: String?, label: String): String =
         if (isSensitiveField(fieldType, label)) "[Sensitive field hidden]" else label
 
+    /** A stale telemetry package must never authorize actions on a different live foreground app. */
+    fun isAuthorizedForegroundPackage(expectedPackage: String, activePackage: String?): Boolean =
+        expectedPackage.isNotBlank() && activePackage == expectedPackage
+
     /** Screenshot previews must fail closed whenever the current screen has a security barrier. */
     fun canCaptureScreenshot(securityBarrierDetected: String?): Boolean =
         securityBarrierDetected.isNullOrBlank()
