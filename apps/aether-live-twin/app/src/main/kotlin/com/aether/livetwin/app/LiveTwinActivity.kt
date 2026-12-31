@@ -58,116 +58,136 @@ class LiveTwinActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun buildScreen() {
-        val scroll = ScrollView(this)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(22, 24, 22, 32)
-        }
-        scroll.addView(root)
-        setContentView(scroll)
+        val bg = android.graphics.Color.rgb(8, 13, 29)
+        val panel = android.graphics.Color.rgb(19, 28, 50)
+        val muted = android.graphics.Color.rgb(165, 180, 205)
+        val accent = android.graphics.Color.rgb(55, 220, 190)
+        val scroll = ScrollView(this).apply { setBackgroundColor(bg) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(22), dp(18), dp(34)) }
+        scroll.addView(root); setContentView(scroll)
 
-        root.addView(text("AETHER AI · LIVE TWIN", 26f, true))
-        root.addView(text(
-            "Android local-host prototype · Free-first · Separate from JARVIS-PRO",
-            14f, false
-        ))
-        root.addView(text(
-            "Disclosure: this is an AI digital twin prototype. It uses local AI and your device's system voice. It does not claim to be you, clone your voice, or start a TikTok broadcast.",
-            14f, false
-        ))
-        modelStatus = text("Checking available RAM…", 14f, true).also { root.addView(it) }
-        root.addView(button("Import GGUF model (up to 550 MiB)") { chooseModel() })
-        root.addView(button("Load local AI model") { loadModel() })
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(22), dp(20), dp(22))
+            background = rounded(android.graphics.Color.rgb(25, 55, 83), 24, accent)
+        }
+        hero.addView(text("AETHER AI", 13f, true).apply { setTextColor(accent) })
+        hero.addView(text("LIVE TWIN", 30f, true).apply { setTextColor(android.graphics.Color.WHITE) })
+        hero.addView(text("Your personal AI studio", 15f, false).apply { setTextColor(android.graphics.Color.WHITE) })
+        hero.addView(text("ANDROID  •  ON-DEVICE  •  FREE-FIRST", 11f, true).apply { setTextColor(muted) })
+        root.addView(hero, marginParams(bottom = 14))
+        modelStatus = text("Checking available RAM…", 13f, true).apply {
+            setTextColor(accent); setPadding(dp(14), dp(12), dp(14), dp(12)); background = rounded(panel, 14)
+        }.also { root.addView(it, marginParams(bottom = 14)) }
+
+        root.addView(sectionTitle("01  ·  AI BRAIN"))
+        root.addView(text("Import a compact GGUF model, then load it for private on-device replies.", 13f, false).apply { setTextColor(muted) })
+        root.addView(button("↓   Import GGUF model (up to 550 MiB)") { chooseModel() })
+        root.addView(button("✦   Load local AI model", primary = true) { loadModel() })
         profileInput = EditText(this).apply {
-            hint = "Your approved bio, speaking style, services and common FAQs (stored only on this phone)"
-            minLines = 3
+            hint = "Your approved bio, style, services and FAQs"; minLines = 3
             setText(getSharedPreferences("live_twin_profile", MODE_PRIVATE).getString("profile", ""))
+            setTextColor(android.graphics.Color.WHITE); setHintTextColor(muted); background = rounded(panel, 14)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-        root.addView(profileInput)
-        root.addView(text("Reply language / آواز کی زبان", 14f, true))
+        root.addView(profileInput, marginParams(top = 8, bottom = 12))
+
+        root.addView(sectionTitle("02  ·  VOICE & LANGUAGE"))
+        root.addView(text("Choose the reply language. Speech currently uses your Android system voice.", 13f, false).apply { setTextColor(muted) })
         languageSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@LiveTwinActivity,
-                android.R.layout.simple_spinner_dropdown_item,
-                arrayOf("Urdu (Pakistan)", "English (US)", "Punjabi", "Hindi", "Arabic")
-            )
+            adapter = ArrayAdapter(this@LiveTwinActivity, android.R.layout.simple_spinner_dropdown_item,
+                arrayOf("Urdu (Pakistan)", "English (US)", "Punjabi", "Hindi", "Arabic"))
+            background = rounded(panel, 12)
         }
-        root.addView(languageSpinner)
-        promptInput = EditText(this).apply {
-            hint = "Type a viewer comment or question…"
-            minLines = 3
-            setText("Assalam-o-alaikum! Apna ta'aruf karwa dein.")
-        }
-        root.addView(promptInput)
-        root.addView(button("Generate local AI reply") { generateReply() })
-        root.addView(button("Speak reply (system TTS)") {
-            val reply = responseView?.text?.toString().orEmpty()
-            val languageResult = tts?.setLanguage(selectedLocale())
-            if (reply.isNotBlank() &&
-                languageResult != TextToSpeech.LANG_MISSING_DATA &&
-                languageResult != TextToSpeech.LANG_NOT_SUPPORTED
-            ) {
-                tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "live-twin-reply")
-            } else if (reply.isNotBlank()) {
-                modelStatus?.text = "This language is not installed in Android TTS. Choose another voice in system settings."
-            }
-        })
-        root.addView(button("Speak a comment with microphone") { startSpeechInput() })
-        root.addView(text("Voice sample guide: record 2–5 minutes in a quiet room. Keep the phone 15–20 cm away, speak naturally, and read in Urdu/Punjabi/English with varied sentences. Avoid music, other speakers and whispering. This recording is stored privately on this phone; it is not yet a cloned voice.", 13f, false))
-        root.addView(button("Import my existing voice audio") { chooseVoiceAudio() })
-        root.addView(button("Record my voice sample (max 5 minutes)") { startVoiceSample() })
-        root.addView(button("Stop voice recording") { stopVoiceSample() })
-        root.addView(button("Play saved voice sample") { playVoiceSample() })
-        root.addView(button("Export voice sample (choose location)") { exportVoiceSample() })
-        root.addView(button("Delete private voice sample") {
-            stopVoiceSampleIfActive()
-            stopVoicePlayback()
+        root.addView(languageSpinner, marginParams(top = 8, bottom = 8))
+        root.addView(button("🎙   Speak a comment with microphone") { startSpeechInput() })
+        root.addView(text("VOICE REFERENCE", 12f, true).apply { setTextColor(accent) })
+        root.addView(text("Record in a quiet room, 15–20 cm from the phone. Use natural Urdu, Punjabi or English. Up to 5 minutes. Stored privately; this is not yet a cloned voice.", 13f, false).apply { setTextColor(muted) })
+        root.addView(button("＋   Import my existing voice audio") { chooseVoiceAudio() })
+        root.addView(button("●   Record my voice sample (max 5 minutes)") { startVoiceSample() })
+        root.addView(button("■   Stop voice recording") { stopVoiceSample() })
+        root.addView(button("▶   Play saved voice sample") { playVoiceSample() })
+        root.addView(button("⇧   Export voice sample") { exportVoiceSample() })
+        root.addView(button("Delete private voice sample", danger = true) {
+            stopVoiceSampleIfActive(); stopVoicePlayback()
             val deleted = voiceSampleFile?.delete() ?: File(filesDir, "live-twin-voice-sample.m4a").delete()
+            File(filesDir, "live-twin-voice-reference.audio").delete()
             voiceSampleFile = null
             modelStatus?.text = if (deleted) "Private voice sample deleted from this app." else "No saved voice sample was found."
         })
-        root.addView(button("Delete imported local model") {
+
+        root.addView(sectionTitle("03  ·  LIVE REPLY STUDIO"))
+        promptInput = EditText(this).apply {
+            hint = "Type a viewer comment or question…"; minLines = 3
+            setText("Assalam-o-alaikum! Apna ta'aruf karwa dein.")
+            setTextColor(android.graphics.Color.WHITE); setHintTextColor(muted); background = rounded(panel, 14)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        root.addView(promptInput, marginParams(top = 8, bottom = 8))
+        root.addView(button("✦   Generate local AI reply", primary = true) { generateReply() })
+        responseView = text("Your AI reply will appear here.", 16f, false).apply {
+            setTextColor(android.graphics.Color.WHITE); setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = rounded(panel, 16, android.graphics.Color.rgb(45, 65, 94))
+        }.also { root.addView(it, marginParams(top = 10, bottom = 8)) }
+        root.addView(button("▶   Speak reply (system TTS)") {
+            val reply = responseView?.text?.toString().orEmpty()
+            val languageResult = tts?.setLanguage(selectedLocale())
+            if (reply.isNotBlank() && languageResult != TextToSpeech.LANG_MISSING_DATA && languageResult != TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "live-twin-reply")
+            } else if (reply.isNotBlank()) modelStatus?.text = "This language is not installed in Android TTS."
+        })
+
+        root.addView(sectionTitle("04  ·  YOUR VIDEO REFERENCE"))
+        root.addView(text("Choose a personal reference video. This previews the file; it does not animate a talking face yet.", 13f, false).apply { setTextColor(muted) })
+        root.addView(button("▣   Choose your reference video") { chooseVideo() })
+        videoView = VideoView(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+        root.addView(videoView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)).apply {
+            topMargin = dp(8); bottomMargin = dp(12)
+        })
+        root.addView(button("Delete imported local model", danger = true) {
             worker.execute {
-                backend.release()
-                modelLoaded = false
+                backend.release(); modelLoaded = false
                 val deleted = store.deleteModel()
-                runOnUiThread {
-                    modelStatus?.text = if (deleted) "Local model deleted. Import a GGUF to use AI again." else "Could not delete local model."
-                }
+                runOnUiThread { modelStatus?.text = if (deleted) "Local model deleted." else "Could not delete local model." }
             }
         })
-        responseView = text("AI reply will appear here.", 16f, false).also { root.addView(it) }
-        root.addView(button("Choose your reference video") { chooseVideo() })
-        videoView = VideoView(this)
-        root.addView(videoView, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 220
-        ))
-        root.addView(button("Emergency stop") {
-            backend.cancel()
-            tts?.stop()
-            stopVoiceSampleIfActive()
-            stopVoicePlayback()
-            videoView?.stopPlayback()
-            modelStatus?.text = "Emergency stop active: generation, speech, recording and video playback stopped."
+        root.addView(button("⏹   EMERGENCY STOP", danger = true) {
+            backend.cancel(); tts?.stop(); stopVoiceSampleIfActive(); stopVoicePlayback(); videoView?.stopPlayback()
+            modelStatus?.text = "Emergency stop active."
         })
-        root.addView(text(
-            "The video is a private reference preview only, not a generated talking avatar. Voice output is Android TTS, not a voice clone. TikTok connection and live comment ingestion are not enabled.",
-            13f, false
-        ))
+        root.addView(text("AI digital twin prototype • System TTS, not cloned voice. Face animation, voice cloning and TikTok LIVE are not enabled yet. Disclose AI use to viewers.", 12f, false).apply {
+            setTextColor(muted); gravity = android.view.Gravity.CENTER; setPadding(dp(8), dp(18), dp(8), dp(8))
+        })
     }
 
-    private fun text(value: String, size: Float, bold: Boolean) =
-        TextView(this).apply {
-            text = value
-            textSize = size
-            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(0, 10, 0, 10)
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun rounded(color: Int, radius: Int, stroke: Int? = null): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(color); cornerRadius = dp(radius).toFloat()
+            if (stroke != null) setStroke(dp(1), stroke)
         }
-
-    private fun button(label: String, action: () -> Unit) =
+    private fun marginParams(top: Int = 0, bottom: Int = 0): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(top); bottomMargin = dp(bottom)
+        }
+    private fun sectionTitle(value: String): TextView = text(value, 17f, true).apply {
+        setTextColor(android.graphics.Color.WHITE); setPadding(0, dp(16), 0, dp(6))
+    }
+    private fun text(value: String, size: Float, bold: Boolean) = TextView(this).apply {
+        text = value; textSize = size
+        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setPadding(0, dp(8), 0, dp(8))
+    }
+    private fun button(label: String, primary: Boolean = false, danger: Boolean = false, action: () -> Unit) =
         Button(this).apply {
-            text = label
-            isAllCaps = false
+            text = label; isAllCaps = false; textSize = 14f
+            setTextColor(if (danger) android.graphics.Color.rgb(255, 190, 190) else android.graphics.Color.WHITE)
+            background = rounded(when {
+                primary -> android.graphics.Color.rgb(15, 130, 124)
+                danger -> android.graphics.Color.rgb(75, 34, 49)
+                else -> android.graphics.Color.rgb(35, 49, 76)
+            }, 14, if (primary) android.graphics.Color.rgb(55, 220, 190) else null)
+            minHeight = dp(50); setPadding(dp(12), dp(8), dp(12), dp(8))
+            layoutParams = marginParams(top = 5, bottom = 5)
             setOnClickListener { action() }
         }
 
