@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Northstar | Wealth overview concept</title>
+<style>
+:root{--ink:#17243a;--muted:#718096;--line:#e7ebf0;--bg:#f5f7fa;--navy:#14243b;--teal:#167d78;--amber:#b7791f;--red:#b54747}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+.shell{max-width:1280px;margin:auto;display:grid;grid-template-columns:220px 1fr;min-height:100vh}.side{background:var(--navy);color:#d9e3ef;padding:26px 18px}.brand{font-size:18px;font-weight:700;color:#fff;letter-spacing:.2px}.subbrand{font-size:11px;color:#aebdd0;margin:5px 0 34px}.nav{padding:11px 12px;border-radius:8px;margin:4px 0;color:#c1cede}.nav.active{background:#263b56;color:#fff}.side-note{font-size:11px;color:#9fb0c5;margin-top:50px;line-height:1.6}
+main{padding:28px 34px;min-width:0}.top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:24px}.eyebrow{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:1px}.title{font-size:25px;margin:4px 0;font-weight:650}.meta{color:var(--muted);font-size:12px}.pill{display:inline-block;border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 11px;font-size:11px;color:#536174}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:17px;min-width:0}.metric-label{font-size:11px;color:var(--muted)}.metric{font-size:23px;font-weight:650;letter-spacing:-.5px;margin:7px 0 4px}.delta{font-size:11px;color:var(--teal)}.section{margin-top:17px}.section-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.section-head h2{font-size:15px;margin:0}.small{font-size:11px;color:var(--muted)}
+.split{display:grid;grid-template-columns:1.55fr 1fr;gap:13px}.chart{width:100%;height:190px;display:block}.legend{display:flex;gap:15px;flex-wrap:wrap;color:var(--muted);font-size:11px}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:#167d78}.dot.gold{background:#c49a54}.dot.blue{background:#587aab}
+table{border-collapse:collapse;width:100%;font-size:12px}th{text-align:left;color:var(--muted);font-weight:500;font-size:10px;text-transform:uppercase;letter-spacing:.5px}td,th{padding:11px 8px;border-bottom:1px solid #eef1f4}td:last-child,th:last-child{text-align:right}.status{font-size:10px;border-radius:20px;padding:4px 7px;white-space:nowrap}.ok{background:#e9f5f1;color:#176b5d}.stale{background:#fff3dc;color:#946116}.review{background:#fceaea;color:#a23e3e}.source{display:block;color:var(--muted);font-size:10px;margin-top:3px}.queue{display:grid;gap:10px}.item{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #eef1f4;padding:9px 0}.item:last-child{border:0}.item strong{font-size:12px}.item p{margin:3px 0;color:var(--muted);font-size:10px}.foot{margin-top:18px;color:#8995a5;font-size:10px}
+@media(max-width:900px){.shell{grid-template-columns:1fr}.side{padding:14px 18px;display:flex;align-items:center;gap:18px}.subbrand,.nav:not(.active),.side-note{display:none}.brand{font-size:16px}.nav.active{margin:0}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}main{padding:22px 16px}.split{grid-template-columns:1fr}}
+@media(max-width:520px){.grid{grid-template-columns:1fr 1fr;gap:8px}.card{padding:13px}.metric{font-size:19px}.top{display:block}.pill{margin-top:10px}.title{font-size:22px}td,th{padding:9px 5px;font-size:10px}}
+</style></head>
+<body><div class="shell">
+<aside class="side"><div><div class="brand">NORTHSTAR</div><div class="subbrand">PRIVATE WEALTH · CONCEPT</div></div><div class="nav active">Overview</div><div class="side-note">Illustrative interface only<br>All names and figures are fictional.</div></aside>
+<main>
+<header class="top"><div><div class="eyebrow">Portfolio / consolidated view</div><div class="title">Wealth overview</div><div class="meta">Illustrative family office · Reporting date 14 Dec 2026</div></div><div class="pill">Read-only · Sample data</div></header>
+<section class="grid">
+<div class="card"><div class="metric-label">Total reported wealth</div><div class="metric">£24.86m</div><div class="delta">+2.4% · illustrative period</div></div>
+<div class="card"><div class="metric-label">Liquid assets</div><div class="metric">£8.42m</div><div class="small">34% of reported total</div></div>
+<div class="card"><div class="metric-label">Private holdings</div><div class="metric">£6.18m</div><div class="small">4 positions · 2 sources</div></div>
+<div class="card"><div class="metric-label">Items needing review</div><div class="metric">3</div><div class="small" style="color:var(--amber)">1 stale · 1 disputed · 1 missing</div></div>
+</section>
+<section class="section split">
+<div class="card"><div class="section-head"><h2>Reported wealth over time</h2><span class="small">GBP · sample</span></div>
+<svg class="chart" viewBox="0 0 640 190" role="img" aria-label="Illustrative wealth trend line"><g stroke="#edf0f4" stroke-width="1"><path d="M42 25H620M42 65H620M42 105H620M42 145H620"/></g><g fill="#8a96a6" font-size="10"><text x="4" y="28">26m</text><text x="4" y="68">25m</text><text x="4" y="108">24m</text><text x="4" y="148">23m</text><text x="42" y="174">Jul</text><text x="155" y="174">Aug</text><text x="270" y="174">Sep</text><text x="385" y="174">Oct</text><text x="500" y="174">Nov</text><text x="590" y="174">Dec</text></g><path d="M42 132 C90 126 105 118 155 121 S230 108 270 112 S350 90 385 96 S460 73 500 78 S565 53 620 47" fill="none" stroke="#167d78" stroke-width="3" stroke-linecap="round"/><path d="M42 132 C90 126 105 118 155 121 S230 108 270 112 S350 90 385 96 S460 73 500 78 S565 53 620 47 L620 150 L42 150Z" fill="#167d78" opacity=".08"/><circle cx="620" cy="47" r="4" fill="#167d78"/></svg>
+<div class="legend"><span><i class="dot"></i>Reported total</span><span>Source: consolidated sample ledger · 14 Dec 2026</span></div></div>
+<div class="card"><div class="section-head"><h2>Asset allocation</h2><span class="small">Reported value</span></div>
+<svg class="chart" viewBox="0 0 300 190" role="img" aria-label="Illustrative asset allocation"><circle cx="105" cy="88" r="58" fill="none" stroke="#edf0f4" stroke-width="22"/><circle cx="105" cy="88" r="58" fill="none" stroke="#167d78" stroke-width="22" stroke-dasharray="124 365" transform="rotate(-90 105 88)"/><circle cx="105" cy="88" r="58" fill="none" stroke="#c49a54" stroke-width="22" stroke-dasharray="91 365" stroke-dashoffset="-124" transform="rotate(-90 105 88)"/><circle cx="105" cy="88" r="58" fill="none" stroke="#587aab" stroke-width="22" stroke-dasharray="73 365" stroke-dashoffset="-215" transform="rotate(-90 105 88)"/><g fill="#17243a" text-anchor="middle"><text x="105" y="85" font-size="17" font-weight="700">£24.9m</text><text x="105" y="101" font-size="9" fill="#718096">TOTAL</text></g><g font-size="10" fill="#718096"><text x="190" y="54">Cash 34%</text><text x="190" y="80">Funds 25%</text><text x="190" y="106">Property 20%</text><text x="190" y="132">Private 21%</text></g></svg>
+<div class="small">Allocation is illustrative and not investment advice.</div></div>
+</section>
+<section class="section split">
+<div class="card"><div class="section-head"><h2>Largest reported positions</h2><span class="small">Value & provenance</span></div>
+<table><thead><tr><th>Holding</th><th>Value</th><th>As at</th><th>Status</th></tr></thead><tbody>
+<tr><td>Custodian cash account<span class="source">North Bank · statement</span></td><td>£4.20m</td><td>12 Dec</td><td><span class="status ok">Current</span></td></tr>
+<tr><td>Global index fund<span class="source">Atlas Custody · feed</span></td><td>£3.15m</td><td>13 Dec</td><td><span class="status ok">Current</span></td></tr>
+<tr><td>Commercial property<span class="source">Property schedule</span></td><td>£2.80m</td><td>30 Sep</td><td><span class="status stale">Stale</span></td></tr>
+<tr><td>Private company stake<span class="source">Valuation memo</span></td><td>£2.45m</td><td>10 Dec</td><td><span class="status review">Disputed</span></td></tr>
+</tbody></table></div>
+<div class="card"><div class="section-head"><h2>Review queue</h2><span class="small">3 open items</span></div><div class="queue">
+<div class="item"><div><strong>Property valuation is out of date</strong><p>Last confirmed 30 Sep · request refreshed schedule</p></div><span class="status stale">Stale</span></div>
+<div class="item"><div><strong>Private stake value differs</strong><p>£2.45m memo vs £2.60m owner note</p></div><span class="status review">Disputed</span></div>
+<div class="item"><div><strong>Missing pension statement</strong><p>Latest source not received · value excluded</p></div><span class="status stale">Missing</span></div>
+</div></div>
+</section>
+<div class="foot">Concept prototype for portfolio demonstration. Fictional client, institutions, holdings and values. No live financial data, transactions, trading or advice. Every displayed position identifies a source and reporting date.</div>
+</main></div></body></html>
