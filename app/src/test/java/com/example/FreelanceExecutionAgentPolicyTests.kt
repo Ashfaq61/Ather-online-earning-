@@ -103,7 +103,7 @@ class FreelanceExecutionAgentPolicyTests {
     }
 
     @Test
-    fun staleTelemetryCannotAuthorizea differentForegroundPackage() {
+    fun staleTelemetryCannotAuthorizeDifferentForegroundPackage() {
         assertTrue(FreelanceExecutionAgentPolicy.isAuthorizedForegroundPackage("com.example.aether", "com.example.aether"))
         assertFalse(FreelanceExecutionAgentPolicy.isAuthorizedForegroundPackage("com.example.aether", "com.other.app"))
         assertFalse(FreelanceExecutionAgentPolicy.isAuthorizedForegroundPackage("com.example.aether", null))
