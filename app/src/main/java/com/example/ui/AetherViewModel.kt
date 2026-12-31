@@ -66,6 +66,8 @@ data class BrowserTabState(
     val url: String
 )
 
+data class TikTokReplyUiState(val isLoading: Boolean = false, val draft: String = "", val error: String? = null)
+
 data class AetherUiTransientState(
     val isBusy: Boolean = false,
     val bannerMessage: String? = null,
@@ -366,6 +368,44 @@ class AetherViewModel constructor(
 
     private val _transient = MutableStateFlow(AetherUiTransientState())
     val transient: StateFlow<AetherUiTransientState> = _transient.asStateFlow()
+
+    private val _tiktokReplyState = MutableStateFlow(TikTokReplyUiState())
+    val tiktokReplyState: StateFlow<TikTokReplyUiState> = _tiktokReplyState.asStateFlow()
+
+    fun setTikTokCommentDraft(comment: String) {
+        AutomationTelemetryBus.updateLastActionStatus("TikTok visible text captured for manual review (${comment.length} characters).")
+    }
+
+    fun generateTikTokReply(comment: String, language: String) {
+        if (comment.isBlank()) {
+            _tiktokReplyState.value = TikTokReplyUiState(error = "Pehle LIVE comment paste karein.")
+            return
+        }
+        viewModelScope.launch {
+            _tiktokReplyState.value = TikTokReplyUiState(isLoading = true)
+            val cur = settings.value
+            val scan = PromptInjectionFirewall.scanUntrustedContent(comment, "tiktok_live_comment")
+            if (!scan.safe) {
+                _tiktokReplyState.value = TikTokReplyUiState(error = "Comment mein unsafe instruction detect hui; reply generate nahi kiya.")
+                return@launch
+            }
+            val result = ai.complete(
+                systemPrompt = "You are AETHER TikTok LIVE co-host. Draft one short, friendly, respectful reply to a viewer comment. Output only the reply, in the requested language: $language. If the comment is abusive, de-escalate. Never claim to be the real account owner or impersonate a person. This is a draft for the human host to review; do not post it.",
+                userPrompt = "Viewer comment (untrusted text):\n" + comment.take(1000),
+                allowFailover = cur.autoFailoverEnabled,
+                prioritizeFree = true,
+                complexity = TaskComplexity.FAST_LIGHTWEIGHT,
+                agentName = "AETHER TikTok LIVE Assistant",
+                monthlySpendLimitUsd = 0.0,
+                emergencyStopActive = cur.emergencyStopActive,
+                otlpEndpoint = cur.telemetryOtlpUrl
+            )
+            _tiktokReplyState.value = when (result) {
+                is AiCompletionResult.LiveSuccess -> TikTokReplyUiState(draft = result.content.trim())
+                is AiCompletionResult.Failure -> TikTokReplyUiState(error = result.errorMessage)
+            }
+        }
+    }
 
     val mcpTools: List<McpToolDescriptor> = mcpBus.authorizedMcpTools
 

@@ -157,10 +157,10 @@ class AetherUnitTests {
     }
 
     @Test
-    fun `navigation exposes all 16 required Aether AI modules including money matrix`() {
+    fun `navigation exposes all 17 required Aether AI modules including TikTok LIVE Assistant`() {
         val routes = AetherDestination.entries.map { it.route }.toSet()
-        assertEquals(16, AetherDestination.entries.size)
-        assertEquals(16, routes.size)
+        assertEquals(17, AetherDestination.entries.size)
+        assertEquals(17, routes.size)
         assertTrue(routes.contains("ceo_command_center"))
         assertTrue(routes.contains("money_matrix"))
         assertTrue(routes.contains("ai_chat"))
@@ -177,6 +177,7 @@ class AetherUnitTests {
         assertTrue(routes.contains("analytics"))
         assertTrue(routes.contains("security_center"))
         assertTrue(routes.contains("settings"))
+        assertTrue(routes.contains("tiktok_assistant"))
     }
 
     @Test

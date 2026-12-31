@@ -66,6 +66,7 @@ import com.example.ui.screens.EarningPlatformsScreen
 import com.example.ui.screens.FinanceAndEarningsScreen
 import com.example.ui.screens.SecurityCenterScreen
 import com.example.ui.screens.SettingsApiCenterScreen
+import com.example.ui.screens.TikTokAssistantScreen
 import com.example.ui.theme.DeepSlate
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightNavy
@@ -157,6 +158,7 @@ fun AetherRootApp(
     val discoveredModelsBySlot by viewModel.discoveredModelsBySlot.collectAsStateWithLifecycle()
     val fallbackHistory by viewModel.fallbackHistory.collectAsStateWithLifecycle()
     val transient by viewModel.transient.collectAsStateWithLifecycle()
+    val tiktokReplyState by viewModel.tiktokReplyState.collectAsStateWithLifecycle()
     val payoneerMode = remember(paymentAccounts) {
         com.example.finance.FinancialManager.resolvePayoneerConnectionMode(paymentAccounts)
     }
@@ -594,6 +596,13 @@ fun AetherRootApp(
                             onMergePullRequest = { prNum, title -> viewModel.mergePullRequest(prNum, title, approvalGranted = false) },
                             onReadRepoFile = viewModel::readGitHubSourceFile,
                             onCommitFixOnSameBranch = viewModel::commitFixOnExistingBranch
+                        )
+                        AetherDestination.TIKTOK_ASSISTANT -> TikTokAssistantScreen(
+                            replyState = tiktokReplyState,
+                            automationState = androidAutoState,
+                            onUseVisibleText = { visibleText -> viewModel.setTikTokCommentDraft(visibleText) },
+                            onRefreshScreen = { com.example.automation.android.AetherAccessibilityService.instance?.refreshSnapshot() },
+                            onGenerateReply = viewModel::generateTikTokReply
                         )
                         AetherDestination.SETTINGS -> SettingsApiCenterScreen(
                             apiSlots = apiSlots,
