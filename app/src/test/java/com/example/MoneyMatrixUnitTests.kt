@@ -66,6 +66,9 @@ class MoneyMatrixUnitTests {
         assertTrue(platforms.any { it.name.contains("SnackVideo") })
         assertTrue(platforms.any { it.name.contains("Swagbucks") })
         assertTrue(platforms.any { it.name.contains("MyPoints") })
+        // Catalogue entries must not imply verified payouts without independent evidence.
+        assertTrue(platforms.all { !it.isVerifiedPaying })
+        assertTrue(platforms.all { it.notes.contains("AETHER has not independently verified") })
     }
 
     @Test
