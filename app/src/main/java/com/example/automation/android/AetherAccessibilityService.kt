@@ -148,7 +148,8 @@ class AetherAccessibilityService : AccessibilityService() {
         val fieldHints = listOfNotNull(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) focused.hintText?.toString() else null,
             focused.contentDescription?.toString(),
-            focused.viewIdResourceName
+            focused.viewIdResourceName,
+            focused.text?.toString()
         ).joinToString(" ").lowercase()
         val fieldType = when {
             focused.isPassword -> "password"
