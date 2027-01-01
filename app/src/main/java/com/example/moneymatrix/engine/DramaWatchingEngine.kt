@@ -26,7 +26,7 @@ class DramaWatchingEngine(
             minWithdrawalPkr = 50.0,
             isVerifiedPaying = false,
             scamRiskScore = 0.05,
-            notes = "Legitimate Pakistani entertainment platform. Daily check-in and promo watch coins redeemable via JazzCash."
+            notes = "AETHER has not independently verified current reward availability or JazzCash redemption; check the official app and current terms."
         ),
         EvaluatedDramaPlatform(
             name = "Tapmad Rewards",
@@ -36,7 +36,7 @@ class DramaWatchingEngine(
             minWithdrawalPkr = 100.0,
             isVerifiedPaying = false,
             scamRiskScore = 0.08,
-            notes = "Pakistani sports and drama streaming service with seasonal watch-and-win promo campaigns."
+            notes = "AETHER has not independently verified any current watch-and-win campaign or payout; check the official service and current terms."
         ),
         EvaluatedDramaPlatform(
             name = "SnackVideo Creator & Watch Program",
@@ -46,7 +46,7 @@ class DramaWatchingEngine(
             minWithdrawalPkr = 25.0,
             isVerifiedPaying = false,
             scamRiskScore = 0.12,
-            notes = "Short drama series and entertainment videos. Daily coin conversion to PKR with direct JazzCash/Easypaisa payout."
+            notes = "AETHER has not independently verified any current coin conversion or direct JazzCash/Easypaisa payout; check the official app and current terms."
         ),
         EvaluatedDramaPlatform(
             name = "MyPoints Video / Watch",
@@ -56,7 +56,7 @@ class DramaWatchingEngine(
             minWithdrawalPkr = 2785.0, // $10
             isVerifiedPaying = false,
             scamRiskScore = 0.04,
-            notes = "Long-standing US loyalty portal paying for viewing news, entertainment clips, and trailer playlists."
+            notes = "AETHER has not independently verified current paid video availability or redemption eligibility; check the official service and current terms."
         ),
         EvaluatedDramaPlatform(
             name = "Swagbucks Watch",
@@ -66,7 +66,7 @@ class DramaWatchingEngine(
             minWithdrawalPkr = 1392.5, // $5
             isVerifiedPaying = false,
             scamRiskScore = 0.03,
-            notes = "Verified global rewards portal with curated media playlists and verified PayPal/Payoneer redemption."
+            notes = "AETHER has not independently verified current reward availability or PayPal/Payoneer redemption; check the official service and current terms."
         ),
         EvaluatedDramaPlatform(
             name = "ClipClaps Rewards",
@@ -76,7 +76,7 @@ class DramaWatchingEngine(
             minWithdrawalPkr = 278.5, // $1
             isVerifiedPaying = false, // Monitored: delayed payouts reported
             scamRiskScore = 0.65,
-            notes = "High scam alert: Users report delayed withdrawals and increased thresholds. Monitored with caution."
+            notes = "AETHER has not independently verified current payout status; treat withdrawal claims cautiously and check current official terms."
         ),
         EvaluatedDramaPlatform(
             name = "Givvy Videos",
@@ -86,7 +86,7 @@ class DramaWatchingEngine(
             minWithdrawalPkr = 100.0,
             isVerifiedPaying = false,
             scamRiskScore = 0.20,
-            notes = "Music and drama video listening platform with low minimum withdrawal ($0.19 to $1.00)."
+            notes = "AETHER has not independently verified current reward rates, minimum withdrawals or payout availability; check official terms."
         )
     )
 
