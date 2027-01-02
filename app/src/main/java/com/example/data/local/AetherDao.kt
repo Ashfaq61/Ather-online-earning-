@@ -79,8 +79,11 @@ interface AetherDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertClientLead(lead: ClientLeadEntity)
 
-    @Query("SELECT * FROM client_leads WHERE stage = 'DISCOVERED' AND proposalDraft = '' ORDER BY updatedAt DESC LIMIT :limit")
+    @Query("SELECT * FROM client_leads WHERE stage IN ('DISCOVERED', 'PROPOSAL_DRAFTED', 'DRAFT') AND (proposalDraft IS NULL OR TRIM(proposalDraft) = '') ORDER BY updatedAt DESC LIMIT :limit")
     suspend fun getUndraftedClientLeads(limit: Int = 5): List<ClientLeadEntity>
+
+    @Query("SELECT * FROM client_leads WHERE TRIM(proposalDraft) != '' AND stage NOT IN ('SENT', 'SUBMITTED', 'PENDING_RESPONSE')")
+    suspend fun getSavedUnsentProposalLeadsOnce(): List<ClientLeadEntity>
 
     // Finance
     @Query("SELECT * FROM finance_entries ORDER BY createdAt DESC")
@@ -114,6 +117,10 @@ interface AetherDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertApproval(request: ApprovalRequestEntity)
+
+    // Never replace an existing approval decision when backfilling legacy proposal drafts.
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertApprovalIfMissing(request: ApprovalRequestEntity): Long
 
     // Append-only Audit Log: agents cannot overwrite, edit, or delete existing entries.
     @Query("SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT 200")

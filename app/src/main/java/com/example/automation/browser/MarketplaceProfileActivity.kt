@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.example.AetherApplication
 import com.example.automation.android.FreelanceNotificationHelper
+import com.example.automation.android.AutomationTelemetryBus
 import com.example.ai.AiCompletionResult
 import com.example.ai.TaskComplexity
 import com.example.data.local.ClientLeadEntity
@@ -143,6 +144,13 @@ abstract class MarketplaceProfileActivity : Activity() {
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(browser, true)
         browser.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                // A previous page's approved URL must not authorize actions while a new
+                // destination is still loading or cannot yet be validated.
+                AutomationTelemetryBus.setCurrentMarketplaceUrl(null)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean {
                 val target = request.url.toString()
                 val allowed = isMarketplaceAddress(target)
@@ -152,6 +160,7 @@ abstract class MarketplaceProfileActivity : Activity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                AutomationTelemetryBus.setCurrentMarketplaceUrl(url)
                 if (!url.isNullOrBlank()) {
                     address.setText(url)
                     profilePreferences.edit().putString("last_url", url).apply()
@@ -417,6 +426,8 @@ abstract class MarketplaceProfileActivity : Activity() {
     }
 
     override fun onPause() {
+        // The foreground marketplace URL is no longer authoritative while this Activity is paused.
+        AutomationTelemetryBus.setCurrentMarketplaceUrl(null)
         if (::browser.isInitialized) {
             browser.url?.let { profilePreferences.edit().putString("last_url", it).apply() }
             browser.onPause()
@@ -427,10 +438,17 @@ abstract class MarketplaceProfileActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::browser.isInitialized) browser.onResume()
+        if (::browser.isInitialized) {
+            browser.onResume()
+            val currentUrl = browser.url
+            AutomationTelemetryBus.setCurrentMarketplaceUrl(
+                currentUrl?.takeIf { MarketplaceBrowserPolicy.evaluateNavigation(it).allowed }
+            )
+        }
     }
 
     override fun onDestroy() {
+        AutomationTelemetryBus.setCurrentMarketplaceUrl(null)
         if (::browser.isInitialized) {
             CookieManager.getInstance().flush()
             (browser.parent as? ViewGroup)?.removeView(browser)

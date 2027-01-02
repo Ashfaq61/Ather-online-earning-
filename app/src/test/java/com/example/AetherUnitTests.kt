@@ -3030,7 +3030,9 @@ internal class InMemoryAetherDao : AetherDao {
     override suspend fun getClientLeadByIdOnce(id: String): ClientLeadEntity? =
         leadsList.firstOrNull { it.id == id }
     override suspend fun getUndraftedClientLeads(limit: Int): List<ClientLeadEntity> =
-        leadsList.filter { it.proposalDraft.isNullOrBlank() && it.stage == "DISCOVERED" }.take(limit)
+        leadsList.filter { it.proposalDraft.isNullOrBlank() && it.stage in setOf("DISCOVERED", "PROPOSAL_DRAFTED", "DRAFT") }.take(limit)
+    override suspend fun getSavedUnsentProposalLeadsOnce(): List<ClientLeadEntity> =
+        leadsList.filter { !it.proposalDraft.isNullOrBlank() && it.stage !in setOf("SENT", "SUBMITTED", "PENDING_RESPONSE") }
     override suspend fun upsertClientLead(lead: ClientLeadEntity) {
         leadsList.removeAll { it.id == lead.id }
         leadsList.add(lead)
@@ -3058,6 +3060,11 @@ internal class InMemoryAetherDao : AetherDao {
     override suspend fun upsertApproval(request: ApprovalRequestEntity) {
         approvalsList.removeAll { it.id == request.id }
         approvalsList.add(request)
+    }
+    override suspend fun insertApprovalIfMissing(request: ApprovalRequestEntity): Long {
+        if (approvalsList.any { it.id == request.id }) return -1L
+        approvalsList.add(request)
+        return approvalsList.lastIndex.toLong()
     }
 
     override fun observeAuditLogs(): Flow<List<AuditLogEntity>> = MutableStateFlow(auditList)

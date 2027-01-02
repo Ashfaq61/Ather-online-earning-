@@ -26,7 +26,9 @@ data class AndroidAutomationState(
     val notificationListenerConnected: Boolean = false,
     val foregroundServiceRunning: Boolean = false,
     val automationArmedByUser: Boolean = false,
+    val emergencyStopActive: Boolean = false,
     val currentPackageName: String = "None",
+    val currentMarketplaceUrl: String = "",
     val visibleNodes: List<UiNodeSummary> = emptyList(),
     val screenTextPreview: String = "",
     val securityBarrierDetected: String? = null,
@@ -61,6 +63,16 @@ object AutomationTelemetryBus {
         }
     }
 
+    fun setEmergencyStopActive(active: Boolean) {
+        _state.update {
+            it.copy(
+                emergencyStopActive = active,
+                automationArmedByUser = if (active) false else it.automationArmedByUser,
+                lastActionStatus = if (active) "Emergency Stop active — screen automation blocked" else "Emergency Stop cleared by owner"
+            )
+        }
+    }
+
     fun setAutomationArmed(armed: Boolean) {
         _state.update {
             it.copy(
@@ -68,6 +80,10 @@ object AutomationTelemetryBus {
                 lastActionStatus = if (armed) "Visible automation session armed" else "Automation disarmed"
             )
         }
+    }
+
+    fun setCurrentMarketplaceUrl(url: String?) {
+        _state.update { it.copy(currentMarketplaceUrl = url.orEmpty().take(2_048)) }
     }
 
     fun updateVisibleUiTree(
