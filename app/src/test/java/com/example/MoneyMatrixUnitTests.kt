@@ -158,7 +158,7 @@ class MoneyMatrixUnitTests {
     fun `ads engine keeps unverified seeded rewards at zero and blocks execution`() = runTest {
         val epm = adsEngine.calculateEarningsPerMinute(rewardUsd = 0.03, viewingTimeSeconds = 60)
         assertEquals(0.03, epm, 0.001)
-        assertEquals(0.0, adsEngine.calculateEarningsPerMinute(0.03, 0))
+        assertEquals(0.0, adsEngine.calculateEarningsPerMinute(0.03, 0), 0.001)
 
         adsEngine.seedInitialAdTasksIfEmpty()
         val adTasks = dao.getAdTasksOnce()
