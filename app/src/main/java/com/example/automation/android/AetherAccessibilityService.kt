@@ -288,7 +288,11 @@ class AetherAccessibilityService : AccessibilityService() {
             node.viewIdResourceName,
             label
         ).joinToString(" ")
-        val fieldType = if (node.isPassword) "password" else "text"
+        val fieldType = when {
+            node.isPassword -> "password"
+            (node.inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_PHONE -> "tel"
+            else -> "text"
+        }
         val safeLabel = FreelanceExecutionAgentPolicy.safeAccessibilityLabel(fieldType, fieldHints)
             .let { if (it == "[Sensitive field hidden]") it else label }
         onInspect(node, safeLabel)
